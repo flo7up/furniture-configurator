@@ -33,7 +33,8 @@ HEADER = """\
 #
 # expect: product, option (id or list), buildable, length_mm / width_mm / height_mm ([min, max] of the
 # finished piece), size_mark (number or [min, max]), tier (id or list), max_price (CHF), unchanged (the
-# design must stay as it started: for requests the configurator cannot build).
+# design must stay as it started: for requests the configurator cannot build), drawers (number or [min, max]),
+# fronts_include (front kinds the shelf must have), prefs_include (build preferences that must be on).
 # start: the design open in the editor when the brief is sent (same fields as the designer's inputs).
 """
 
@@ -57,6 +58,9 @@ class Expect(BaseModel):
     tier: str | list[str] | None = None
     max_price: float | None = None
     unchanged: bool | None = None
+    drawers: int | Range | None = None
+    fronts_include: list[str] | None = None
+    prefs_include: list[str] | None = None
 
 
 class Case(BaseModel):
@@ -169,6 +173,17 @@ def check(case: Case, gen: dict[str, Any]) -> list[dict[str, Any]]:
         total = (design.get("price") or {}).get("total")
         out.append({"name": f"Costs at most CHF {e.max_price:g}", "ok": total is not None and total <= e.max_price,
                     "detail": "no price (not buildable)" if total is None else f"CHF {total:g}"})
+    if e.drawers is not None:
+        out.append({"name": f"Drawers {_show(e.drawers)}", "ok": _in(spec.get("drawers") or 0, e.drawers),
+                    "detail": str(spec.get("drawers") or 0)})
+    if e.fronts_include:
+        fronts = spec.get("fronts") or []
+        out.append({"name": "Fronts include " + ", ".join(e.fronts_include),
+                    "ok": all(k in fronts for k in e.fronts_include), "detail": ", ".join(fronts) or "none"})
+    if e.prefs_include:
+        prefs = spec.get("prefs") or []
+        out.append({"name": "Build settings include " + ", ".join(e.prefs_include),
+                    "ok": all(k in prefs for k in e.prefs_include), "detail": ", ".join(prefs) or "none"})
     if e.unchanged is not None:
         start, final = gen.get("start_spec") or {}, gen.get("final_spec") or {}
         same = {k: v for k, v in final.items() if v is not None} == {k: v for k, v in start.items() if v is not None}

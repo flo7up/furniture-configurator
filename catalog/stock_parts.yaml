@@ -341,3 +341,15 @@ stock_parts:
   - CN-28
   notes: Hettich gives 400 mm high and 600 mm wide as the most for a flap, hinged at the top with cup hinges
   source: Hornbach CH listing 7832616; Hettich product page 9079593
+- id: CP-40
+  category: Fitting
+  item: Deckelstütze für Spielzeugkisten, Soft-Close (toy-box lid support that holds the lid in any position)
+  standard_sizes: A pair, one each side; rated by lid weight (choose a pair rated for the lid the guide names)
+  material_grade: Steel, spring or friction brake
+  used_in:
+  - CN-30
+  notes: >-
+    Not stocked at Hornbach CH or OBI CH (checked 2026-12-12). Sold online and in fitting shops as a toy-box or
+    toy-chest lid support (Spielzeugkisten-Deckelstütze, Soft-Close-Deckelhalter); buy one whose description says
+    the lid stays in any position. A plain folding lid stay that only locks fully open is not enough (SF-16).
+  source: US CPSC advice on toy chests (a spring-loaded lid support that keeps the lid open in any position)

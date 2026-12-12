@@ -68,13 +68,17 @@ class Context:
 
 
 def _registry() -> dict[str, Callable[[Context], Assembly]]:
-    from . import st01_frame, st02_direct_legs, st03_slab, st04_shelf
+    from . import st01_frame, st02_direct_legs, st03_slab, st04_chest, st04_shelf
+
+    def st04(ctx: Context) -> Assembly:
+        # ST-04 boxes: a storage bench is a closed box under a lid, everything else an upright carcass
+        return st04_chest.generate(ctx) if ctx.option.product == "bench" else st04_shelf.generate(ctx)
 
     return {
         "ST-01": st01_frame.generate,
         "ST-02": st02_direct_legs.generate,
         "ST-03": st03_slab.generate,
-        "ST-04": st04_shelf.generate,
+        "ST-04": st04,
     }
 
 

@@ -62,6 +62,8 @@ export interface OptionInfo {
   roles: Record<string, { kind: string | null; tier_role: string }>;
   /** What a compartment can have in front of it, in the order to offer them. */
   fronts?: { id: string; label: string }[];
+  /** Storage benches: how the seat lid opens. */
+  lid?: "lift_off" | "hinged" | null;
 }
 
 export interface ProductInfo {

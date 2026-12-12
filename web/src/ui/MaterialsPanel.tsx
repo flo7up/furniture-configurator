@@ -5,7 +5,8 @@ import { IconCopy, IconDownload, IconTree, IconWarn } from "./icons";
 
 const ROLE_LABEL: Record<string, string> = {
   top: "Top", legs: "Legs", aprons: "Aprons", ends: "End panels", rail: "Rail", sides: "Sides", shelves: "Shelves",
-  rails: "Back rails",
+  rails: "Back rails", fronts: "Fronts", drawer_box: "Drawer boxes", drawer_bottoms: "Drawer bottoms",
+  runners: "Runner strips", walls: "Front and back walls", bottom: "Bottom", cleats: "Lid strips",
 };
 const KIND_LABEL: Record<string, string> = { wood: "Solid wood", hardware: "Hardware", finish: "Finish" };
 

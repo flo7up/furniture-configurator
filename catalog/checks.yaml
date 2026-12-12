@@ -80,6 +80,21 @@ flap_hold:
     chests (a lid must not drop more than 12.7 mm from any position between 50.8 mm open and 60 degrees), as
     summarised by the US CPSC, applied here to flaps that open up
 
+# SF-16 Toy chests and storage benches: the lid must not fall on a child or lock one in, and air must get in.
+chest_lid:
+  rule: SF-16
+  min_volume_m3: 0.031        # smaller boxes are outside the rule's scope
+  min_inner_mm: 152           # a child cannot get in when one inside size is smaller
+  vent_area_mm2: 1290         # 2 square inches in total
+  vent_count: 2
+  vent_apart_mm: 254          # 10 inches between the openings' edges
+  vent_band: 0.25             # openings in the top quarter of the wall height
+  lift_off_max_kg: 5          # project value: a child inside can push up a lid this heavy (about 50 N)
+  basis: secondary
+  source: >-
+    ASTM F834 lid-support rule and scope (published sample); Minnesota Rules 2630.3200 for vents and latches;
+    the lift-off lid weight is a project value
+
 # FR-08 Load on a flap that opens down: its own weight plus what is put on it, within the stays' rating.
 flap_load:
   rule: FR-08

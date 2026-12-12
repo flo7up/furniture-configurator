@@ -4,7 +4,8 @@
 #
 # expect: product, option (id or list), buildable, length_mm / width_mm / height_mm ([min, max] of the
 # finished piece), size_mark (number or [min, max]), tier (id or list), max_price (CHF), unchanged (the
-# design must stay as it started: for requests the configurator cannot build).
+# design must stay as it started: for requests the configurator cannot build), drawers (number or [min, max]),
+# fronts_include (front kinds the shelf must have), prefs_include (build preferences that must be on).
 # start: the design open in the editor when the brief is sent (same fields as the designer's inputs).
 cases:
 - id: play-table-four-year-old
@@ -83,3 +84,60 @@ cases:
   start: {option: PT-A, size_mark: 2}
   expect:
     unchanged: true
+- id: drawers-under-play-table
+  brief: füge schubladen unter dem tisch hinzu
+  start: {option: PT-A, size_mark: 2, length_mm: 800, width_mm: 600, tier: premium}
+  expect:
+    option: PT-A
+    buildable: true
+    drawers: [1, 3]
+    length_mm: [790, 810]
+  note: >-
+    The Azure demo (older build) answered that the configurator cannot build drawers. Frame play tables take
+    0-3 drawers under the top.
+- id: drawers-minimal-table-switches-style
+  brief: Can this table get a drawer for pencils?
+  start: {option: PT-B, size_mark: 2, length_mm: 1000, width_mm: 600}
+  expect:
+    option: PT-A
+    buildable: true
+    drawers: [1, 3]
+  note: The Minimal style has no aprons, so drawers mean switching to the Frame style; the reply should say so.
+- id: desk-two-drawers
+  brief: A desk for my teenager, 120 x 60 cm, with two drawers.
+  expect:
+    product: desk
+    option: DK-A
+    buildable: true
+    drawers: 2
+    length_mm: [1150, 1250]
+- id: shelf-doors-and-drawer
+  brief: Ein Regal 80 cm breit, etwa 1.2 m hoch, mit Türen in der Mitte und einer Schublade unten.
+  expect:
+    product: shelf
+    option: SH-B
+    buildable: true
+    fronts_include: [doors, drawer]
+    length_mm: [750, 850]
+- id: shelf-fold-down-desk
+  brief: A tall wall shelf for a kid's room with a flap that folds down so they can write on it.
+  expect:
+    product: shelf
+    option: SH-B
+    buildable: true
+    fronts_include: [flap_down]
+- id: storage-bench-toys
+  brief: Eine Sitzbank mit Stauraum für Spielzeug, der Deckel muss kindersicher sein.
+  expect:
+    product: bench
+    option: [BN-C, BN-D]
+    buildable: true
+- id: drawers-wood-only
+  brief: Bitte nur Holzverbindungen, keine Metallbeschläge, und eine Schublade.
+  start: {option: PT-A, size_mark: 2, length_mm: 900, width_mm: 600}
+  expect:
+    option: PT-A
+    buildable: true
+    drawers: [1, 3]
+    prefs_include: [wood]
+  note: With the wood preference the drawer runs on beech strips with a travel stop; the reply names what stays metal.
