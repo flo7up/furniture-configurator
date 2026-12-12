@@ -201,3 +201,23 @@ export const IconChart = (p: SVGProps<SVGSVGElement>) => (
 export const IconBack = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="M15 6l-6 6 6 6" /></svg>
 );
+
+const FINISH: Record<string, string> = { wood: "#b98a5a", black: "#2b2b2b", leather: "#b8895a", steel: "#9da2a8" };
+
+/** A small drawing of a handle from its catalog shape: knob, bar, leather pull or finger hole. */
+export function HandleGlyph({ shape, finish }: { shape: string; finish: string }) {
+  const c = FINISH[finish] ?? FINISH.wood;
+  return (
+    <svg className="handle-glyph" viewBox="0 0 28 16" width="28" height="16" aria-hidden>
+      {shape === "knob" && <circle cx="14" cy="8" r="5" fill={c} />}
+      {shape === "bar" && (
+        <g stroke={c} strokeLinecap="round" fill="none">
+          <path d="M4 8h20" strokeWidth="3" />
+          <path d="M7 8v5M21 8v5" strokeWidth="2" />
+        </g>
+      )}
+      {shape === "pull" && <path d="M5 11c3-8 15-8 18 0" stroke={c} strokeWidth="3.4" strokeLinecap="round" fill="none" />}
+      {shape === "hole" && <circle cx="14" cy="8" r="5" fill="none" stroke="#8b7f72" strokeWidth="2" />}
+    </svg>
+  );
+}

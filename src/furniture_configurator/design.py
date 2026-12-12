@@ -16,9 +16,9 @@ from .checks import CheckResult
 from .generators import Context, DesignError, generate
 from .instructions import Step, manual
 from .materials import MaterialError, available_leg_sections, species_order
-from .preferences import Choices, resolve, used
+from .preferences import Choices, offered, resolve, used
 from .purchase import Purchase, plan
-from .spec import DesignSpec, option_and_template, validate, with_defaults
+from .spec import DesignSpec, label_joint, option_and_template, validate, with_defaults
 
 
 @dataclass
@@ -65,7 +65,7 @@ def _context(spec: DesignSpec, cat: Catalog) -> Context:
     return Context(
         cat=cat, shop=shop, spec=spec, option=option, template=template,
         tier=tier, table_height_mm=table, seat_height_mm=seat,
-        choices=resolve(template, spec.prefs, cat, shop) if spec.prefs else None,
+        choices=resolve(template, spec.prefs, cat, shop, spec.hardware) if spec.prefs or spec.hardware else None,
     )
 
 
@@ -129,7 +129,10 @@ def quote_tiers(spec: DesignSpec, cat: Catalog) -> list[TierQuote]:
         if failed:
             q.reason = "Fails the " + " and ".join(f.lower() for f in failed) + " check"
         else:
-            q.total = plan(asm, cat, ctx.shop, spec.prefs).totals["total"]
+            try:
+                q.total = plan(asm, cat, ctx.shop, spec.prefs).totals["total"]
+            except ValueError as e:  # a part larger than any board the shop sells
+                q.ok, q.reason = False, f"{e}. Make the piece or its fronts smaller."
         quotes.append(q)
     return quotes
 
@@ -160,7 +163,13 @@ def build(spec: DesignSpec, cat: Catalog, tiers: bool = True) -> DesignResult:
             spec=spec, ok=False, errors=[f"{r.title}: {r.summary}" for r in failed], assembly=asm,
             tiers=quotes, leg_sections=sections, checks=results, choices=_report(ctx, asm),
         )
-    buy = plan(asm, cat, ctx.shop, spec.prefs)
+    try:
+        buy = plan(asm, cat, ctx.shop, spec.prefs)
+    except ValueError as e:  # a part larger than any board the shop sells
+        return DesignResult(
+            spec=spec, ok=False, errors=[f"{e}. Make the piece or its fronts smaller."], assembly=asm,
+            tiers=quotes, leg_sections=sections, checks=results, choices=_report(ctx, asm),
+        )
     return DesignResult(
         spec=spec, ok=True, errors=[], assembly=asm, purchase=buy, steps=manual(asm, ctx, buy, results),
         tiers=quotes, leg_sections=sections, checks=results, choices=_report(ctx, asm),
@@ -207,6 +216,30 @@ def _prefs_json(r: DesignResult, cat: Catalog) -> dict[str, Any]:
     }
 
 
+def _hardware_json(r: DesignResult, cat: Catalog) -> list[dict[str, Any]]:
+    """Each joint of this design that offers a choice of hardware: what it uses now and what it could use."""
+    a = r.assembly
+    t = cat.options[a.option].design if a else None
+    if a is None or t is None:
+        return []
+    out = []
+    for kind in dict.fromkeys(j.kind for j in a.joints):
+        if kind not in t.joints or len(offered(t, kind)) < 2:
+            continue
+        conns = [cat.connections[j.connection] for j in offered(t, kind)]
+        out.append({
+            "joint": kind, "label": label_joint(cat, kind),
+            "value": next(j.connection for j in a.joints if j.kind == kind),
+            "picked": kind in r.spec.hardware,
+            "count": sum(1 for j in a.joints if j.kind == kind),
+            "options": [{"id": c.id, "name": c.short or c.connection, "blurb": c.blurb, "tool_tier": c.tool_tier,
+                         "metal": c.metal} for c in conns],
+        })
+    # what people look at first (handles, hinges) before how the frame is joined: part_edits.yaml's order
+    order = list(cat.part_edits.get("hardware", {}))
+    return sorted(out, key=lambda h: order.index(h["joint"]) if h["joint"] in order else len(order))
+
+
 def to_json(r: DesignResult, cat: Catalog) -> dict[str, Any]:
     out: dict[str, Any] = {
         "spec": r.spec.model_dump(),
@@ -239,6 +272,7 @@ def to_json(r: DesignResult, cat: Catalog) -> dict[str, Any]:
             },
             "parts": [_part_json(p, cat) for p in a.parts],
             "joints": [_joint_json(j) for j in a.joints],
+            "hardware": _hardware_json(r, cat),
             "movers": [asdict(m) for m in a.movers],
             "measurements": [asdict(m) for m in a.measurements],
             "notes": a.notes,

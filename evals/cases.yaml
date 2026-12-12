@@ -5,7 +5,8 @@
 # expect: product, option (id or list), buildable, length_mm / width_mm / height_mm ([min, max] of the
 # finished piece), size_mark (number or [min, max]), tier (id or list), max_price (CHF), unchanged (the
 # design must stay as it started: for requests the configurator cannot build), drawers (number or [min, max]),
-# fronts_include (front kinds the shelf must have), prefs_include (build preferences that must be on).
+# fronts_include (front kinds the shelf must have), prefs_include (build preferences that must be on),
+# hardware (joint kind to the connection id it must use, e.g. {knob: CN-33}).
 # start: the design open in the editor when the brief is sent (same fields as the designer's inputs).
 cases:
 - id: play-table-four-year-old
@@ -141,3 +142,19 @@ cases:
     drawers: [1, 3]
     prefs_include: [wood]
   note: With the wood preference the drawer runs on beech strips with a travel stop; the reply names what stays metal.
+- id: leather-handles
+  brief: Die Schubladen sollen Ledergriffe statt Holzknöpfe bekommen.
+  start: {option: DK-A, drawers: 2}
+  expect:
+    option: DK-A
+    buildable: true
+    drawers: 2
+    hardware: {knob: CN-33}
+- id: soft-close-doors
+  brief: Can the doors close softly? And no metal shelf pins please, wooden ones.
+  start: {option: SH-B, shelves: 5, fronts: [doors, drawer, open, open]}
+  expect:
+    option: SH-B
+    buildable: true
+    fronts_include: [doors]
+    hardware: {door_hinge: CN-39, loose_shelf: CN-38}

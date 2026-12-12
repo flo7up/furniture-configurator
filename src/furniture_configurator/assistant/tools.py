@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from ..catalog import Catalog
 from ..design import build, to_json
 from ..models import FRONT_KINDS
+from ..preferences import offered
 from ..spec import DesignSpec
 
 
@@ -24,10 +25,24 @@ def nullable(kind: str, description: str, **extra: Any) -> dict[str, Any]:
     return {"anyOf": [{"type": kind, **extra}, {"type": "null"}], "description": description}
 
 
+def choosable(cat: Catalog) -> dict[str, dict[str, list[str]]]:
+    """Per style: the joints that offer a choice of fitting, and the connection ids each offers."""
+    out: dict[str, dict[str, list[str]]] = {}
+    for o in cat.options.values():
+        t = o.design
+        if t is None:
+            continue
+        out[o.id] = {k: [j.connection for j in offered(t, k)] for k in t.joints if len(offered(t, k)) > 1}
+    return out
+
+
 def spec_fields(cat: Catalog) -> dict[str, dict[str, Any]]:
     """The inputs Claude may set, with the catalog's option and tier ids as enums."""
     options = sorted(o.id for o in cat.options.values() if o.design is not None)
     tiers = [t.id for t in cat.materials.tiers]
+    picks = choosable(cat)
+    joints = sorted({k for per in picks.values() for k in per})
+    fittings = sorted({c for per in picks.values() for ids in per.values() for c in ids})
     return {
         "option": nullable("string", "Design option (style) id. See list_options.", enum=options),
         "size_mark": nullable("integer", "Size mark: sets table or seat height for the user's age (see list_options)."),
@@ -57,6 +72,18 @@ def spec_fields(cat: Catalog) -> dict[str, dict[str, Any]]:
             "wants doors, drawers or flaps in a shelf.",
             items={"type": "string", "enum": list(FRONT_KINDS)},
         ),
+        "hardware": nullable(
+            "array",
+            "Fittings to pick, only the joints to change: handles on drawers, doors and flaps (joint knob), door "
+            "hinges, shelf pins, drawer runners, leg and bearer joints. list_options gives, per style, which "
+            "fittings each joint offers (connection ids with names). fitting 'auto' hands the joint back to the "
+            "cost level and build preferences. A pick beats a build preference; the design says so. A long handle "
+            "that does not fit a small front is refused with the reason.",
+            items=strict_object({
+                "joint": {"type": "string", "enum": joints},
+                "fitting": {"type": "string", "enum": [*fittings, "auto"]},
+            }),
+        ),
         "tier": nullable("string", "Cost level.", enum=tiers),
         "prefs": nullable(
             "array",
@@ -67,6 +94,15 @@ def spec_fields(cat: Catalog) -> dict[str, dict[str, Any]]:
             items={"type": "string", "enum": list(cat.preferences)},
         ),
     }
+
+
+class HardwarePick(BaseModel):
+    """One fitting to use for one joint kind; 'auto' removes the pick."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    joint: str
+    fitting: str
 
 
 class SpecChanges(BaseModel):
@@ -86,6 +122,7 @@ class SpecChanges(BaseModel):
     drawers: int | None = None
     drawer_travel_mm: int | None = None
     fronts: list[str] | None = None
+    hardware: list[HardwarePick] | None = None
     tier: str | None = None
     prefs: list[str] | None = None
 
@@ -149,9 +186,21 @@ class DesignSession:
                 keep["size_mark"] = data["size_mark"]
             if "fronts" in t.controls and data.get("fronts"):
                 keep["fronts"] = data["fronts"]
+            # fittings the new style offers too (the same handle on a desk as on the table)
+            offers = choosable(self.cat).get(option_id, {})
+            keep["hardware"] = {k: v for k, v in (data.get("hardware") or {}).items() if v in offers.get(k, [])}
             data = keep
             notes.append("Switched style; sizes the new style does not allow went back to its defaults.")
+        picks = given.pop("hardware", None)
         data.update(given)
+        if picks:
+            hardware = dict(data.get("hardware") or {})
+            for p in picks:
+                if p["fitting"] == "auto":
+                    hardware.pop(p["joint"], None)
+                else:
+                    hardware[p["joint"]] = p["fitting"]
+            data["hardware"] = hardware
         if data.get("drawer_travel_mm") == 0 or not data.get("drawers"):
             data["drawer_travel_mm"] = None  # automatic
         unknown = [p for p in data.get("prefs") or [] if p not in self.cat.preferences]
@@ -226,6 +275,13 @@ def summary(r: dict[str, Any]) -> dict[str, Any]:
         }
     if r["spec"].get("fronts"):
         out["fronts_top_to_bottom"] = r["spec"]["fronts"]
+    if r.get("hardware"):
+        names = {o["id"]: o["name"] for h in r["hardware"] for o in h["options"]}
+        out["fittings"] = [
+            {"joint": h["joint"], "label": h["label"], "now": h["value"], "name": names.get(h["value"], h["value"]),
+             "count": h["count"], "picked_by_person": h["picked"]}
+            for h in r["hardware"]
+        ]
     if r.get("purchase"):
         p = r["purchase"]
         out["price"] = {"currency": p["currency"], **{k: money(v) for k, v in p["totals"].items()}}
@@ -281,6 +337,12 @@ def options_overview(cat: Catalog, option: str | None = None) -> dict[str, Any]:
                 "controls": {k: o["limits"].get(k) for k in o["controls"]},
                 **({"fronts": [f["id"] for f in o["fronts"]]} if o.get("fronts") else {}),
                 **({"lid": o["lid"]} if o.get("lid") else {}),
+                # fittings to pick per joint (the hardware input): the first is the cost level's default
+                **({"fittings": {
+                    joint: [{"id": i, "name": cat.connections[i].short or cat.connections[i].connection,
+                             "about": cat.connections[i].blurb} for i in ids]
+                    for joint, ids in o["hardware"].items()
+                }} if o.get("hardware") else {}),
                 "size_marks": [
                     {"size_mark": s, "who": marks.get(s, {}).get("age_indication") or o["heights"][str(s)]["label"],
                      "height_mm": o["heights"][str(s)]["height_mm"]}
@@ -345,7 +407,8 @@ def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
                 "view": {"type": "string", "enum": VIEWS},
                 "exploded": {"type": "boolean"},
                 "highlight": {"type": "array", "items": {"type": "string"}},
-                "step": nullable("integer", "Build step to show (1-based), or null for the whole piece."),
+                # a plain integer, not nullable: strict schemas allow 16 union-typed fields per request
+                "step": {"type": "integer", "description": "Build step to show (1-based), or 0 for the whole piece."},
             }),
         },
         {

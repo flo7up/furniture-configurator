@@ -103,6 +103,7 @@ stock_parts:
   material_grade: Beech
   used_in:
   - CN-02
+  - CN-38
   source: OBI listing
 - id: CP-13
   category: Fitting
@@ -353,3 +354,62 @@ stock_parts:
     toy-chest lid support (Spielzeugkisten-Deckelstütze, Soft-Close-Deckelhalter); buy one whose description says
     the lid stays in any position. A plain folding lid stay that only locks fully open is not enough (SF-16).
   source: US CPSC advice on toy chests (a spring-loaded lid support that keeps the lid open in any position)
+# Handles, a soft-close hinge and its plate (added 2026-12-12); prices read on the Hornbach CH category pages
+- id: CP-41
+  category: Fitting
+  item: Möbelgriff Gehrungsgriff Holz Kiefer roh (wooden handle)
+  standard_sizes: 141 x 19 x 38 mm, holes 128 mm apart
+  material_grade: Pine, unfinished (oil it with the rest)
+  used_in:
+  - CN-32
+  source: Hornbach CH listing 8095174
+- id: CP-42
+  category: Fitting
+  item: Möbelgriff Leder beige (leather pull)
+  standard_sizes: 140 x 25 x 10 mm, holes 128 mm apart
+  material_grade: Leather
+  used_in:
+  - CN-33
+  source: Hornbach CH listing 12382391
+- id: CP-43
+  category: Fitting
+  item: Möbelgriff Metall schwarz matt (black bar handle)
+  standard_sizes: 149 x 20 x 25 mm, holes 128 mm apart
+  material_grade: Metal, matt black
+  used_in:
+  - CN-34
+  source: Hornbach CH listing 12469385
+- id: CP-44
+  category: Fitting
+  item: Stangengriff Edelstahl gebürstet (steel bar handle)
+  standard_sizes: 136 x 12 x 35 mm, holes 96 mm apart
+  material_grade: Stainless steel, brushed
+  used_in:
+  - CN-35
+  source: Hornbach CH listing 8095140
+- id: CP-45
+  category: Fitting
+  item: Möbelknopf Aluminium schwarz matt (black knob)
+  standard_sizes: Ø 30 x 19 mm
+  material_grade: Aluminium, matt black
+  used_in:
+  - CN-36
+  source: Hornbach CH listing 12469388
+- id: CP-46
+  category: Fitting
+  item: Anschraub-Topfscharnier Sensys 35 mm für innenliegende Tür (cup hinge, inset, soft close)
+  standard_sizes: Cup Ø 35 mm, 12.8 mm deep; doors 15-22 mm thick; opens 110°
+  material_grade: Steel, nickel-plated; integrated damper
+  used_in:
+  - CN-39
+  notes: The listing does not say whether a mounting plate comes with the hinge; CP-47 is bought for it
+  source: Hornbach CH listing 6805732 (Hettich)
+- id: CP-47
+  category: Fitting
+  item: Kreuzmontageplatte für Ø 35 mm Topfscharniere (cross mounting plate)
+  standard_sizes: 2 per pack
+  material_grade: Steel
+  used_in:
+  - CN-39
+  notes: Check in store that the plate fits Sensys hinges
+  source: Hornbach CH listing 8675841 (Hettich)

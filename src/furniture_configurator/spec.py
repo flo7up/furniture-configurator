@@ -32,6 +32,10 @@ class DesignSpec(BaseModel):
         default=None,
         description="One front per compartment, top to bottom: open, doors, drawer, flap_down or flap_up",
     )
+    hardware: dict[str, str] = Field(
+        default_factory=dict,
+        description="Hardware picked per joint, e.g. {'knob': 'CN-33'}: the joint's own connection or one of its alternatives",
+    )
     prefs: list[str] = Field(
         default_factory=list, description="Build preferences from preferences.yaml (wood, one_shop, hand_tools, beginner)",
     )
@@ -94,6 +98,10 @@ def label(t: DesignTemplate, key: str) -> str:
     return t.labels.get(key, defaults.get(key, key))
 
 
+def label_joint(cat: Catalog, joint: str) -> str:
+    return cat.joint_labels.get(joint, joint.replace("_", " ").capitalize())
+
+
 def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
     """Return readable errors for inputs the catalog does not allow. Expects defaults filled in."""
     errors: list[str] = []
@@ -138,6 +146,14 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
             errors.append(f"{option.id} has no part role '{role}'")
         if sp not in known:
             errors.append(f"Unknown species {sp}")
+    for joint, cn in spec.hardware.items():
+        if joint not in t.joints:
+            errors.append(f"{option.id} has no joint '{joint}' to pick hardware for")
+            continue
+        offered = [t.joints[joint].connection, *(a.connection for a in t.alternatives.get(joint, []))]
+        if cn not in offered:
+            names = ", ".join(f"{c} ({cat.connections[c].short or cat.connections[c].connection})" for c in offered)
+            errors.append(f"{cn} is not offered for {label_joint(cat, joint).lower()} (choose from {names})")
     for p in spec.prefs:
         if p not in cat.preferences:
             errors.append(f"Unknown build preference {p} (choose from {', '.join(cat.preferences)})")

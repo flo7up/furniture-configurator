@@ -24,7 +24,8 @@ from pydantic import ValidationError
 from .assembly import Part
 from .catalog import Catalog
 from .design import DesignResult, build
-from .spec import DesignSpec, label, option_and_template, with_defaults
+from .preferences import offered
+from .spec import DesignSpec, label, label_joint, option_and_template, with_defaults
 
 MEASURES = ("length", "width", "thickness")
 EPS = 0.5  # mm: smaller differences are rounding
@@ -189,6 +190,7 @@ class Session:
         used = {e["control"] for e in edits}
         edits += self._setting_edits(used)
         edits += self._front_edit()
+        edits += self._hardware_edits()
         edits.append(self._species_edit())
         return edits
 
@@ -342,6 +344,66 @@ class Session:
             "note": "", "group": False,
         }]
 
+    # ---- fittings ------------------------------------------------------------------------------------
+
+    def hw_names(self, kind: str) -> tuple[str, str]:
+        n = self.cfg.get("hardware", {}).get(kind, {})
+        return n.get("one", kind.replace("_", " ")), n.get("many", kind.replace("_", " "))
+
+    def per_front(self, kind: str) -> bool:
+        return bool(self.cfg.get("hardware", {}).get(kind, {}).get("per_front"))
+
+    def hw_count(self, v: Variant, kind: str) -> int:
+        """How many fittings of this kind the piece has, or for handles the fronts that carry one."""
+        a = v.result.assembly
+        if a is None:
+            return 0
+        joints = [j for j in a.joints if j.kind == kind]
+        return len({pid for j in joints for pid in j.parts}) if self.per_front(kind) else len(joints)
+
+    def hw_count_label(self, kind: str, n: int) -> str:
+        one, many = self.hw_names(kind)
+        if n == 1:
+            return f"the {one}"
+        return f"the {many} on all {n} fronts" if self.per_front(kind) else f"all {n} {many}"
+
+    def hw_scope(self, kind: str, n: int) -> str:
+        """The short badge beside the setting: all 4 fronts, all 4 hinges."""
+        return f"all {n} fronts" if self.per_front(kind) else f"all {n} {self.hw_names(kind)[1]}"
+
+    def hardware_patch(self, kind: str, connection: str) -> dict[str, Any]:
+        return {"hardware": {**self.spec.hardware, kind: connection}}
+
+    def _hardware_edits(self) -> list[dict[str, Any]]:
+        """A choice of fitting for each joint on this part that offers one: handles, hinges, shelf pins,
+        runners, corner joints. The pick holds for every such fitting on the piece."""
+        a = self.base.result.assembly
+        out: list[dict[str, Any]] = []
+        if a is None:
+            return out
+        for kind in dict.fromkeys(j.kind for j in a.joints if self.part.id in j.parts):
+            if kind not in self.t.joints or len(offered(self.t, kind)) < 2:
+                continue
+            now = next(j.connection for j in a.joints if j.kind == kind)
+            n = self.hw_count(self.base, kind)
+            choices = []
+            for js in offered(self.t, kind):
+                c = self.cat.connections[js.connection]
+                ch = self._choice(c.id, c.short or c.connection, self.hardware_patch(kind, c.id))
+                ch["blurb"] = c.blurb
+                if c.params.get("shape"):
+                    ch["shape"], ch["finish"] = c.params["shape"], c.params.get("finish", "wood")
+                choices.append(ch)
+            cfg = self.cfg.get("hardware", {}).get(kind, {})
+            out.append({
+                "id": f"hardware:{kind}", "label": cfg.get("label", label_joint(self.cat, kind)), "kind": "choice",
+                "control": "hardware", "measure": None, "value": now, "joint": kind,
+                "value_label": self.cat.connections[now].short or self.cat.connections[now].connection,
+                "choices": choices, "note": self.cat.connections[now].blurb, "group": n > 1,
+                "scope": self.hw_scope(kind, n) if n > 1 else "",
+            })
+        return out
+
     def species_patch(self, roles: list[str], species: str) -> dict[str, Any]:
         return {"species": {**self.spec.species, **dict.fromkeys(roles, species)}}
 
@@ -449,6 +511,21 @@ class Session:
 
         totals = {role: sum(1 for p in base.parts.values() if p.role == role) for role in {k[0] for k in groups}}
         changes = []
+        a, b = base.result.assembly, v.result.assembly
+        hw_kind = edit.split(":", 1)[1] if edit and edit.startswith("hardware:") else None
+        if a and b:
+            for kind in dict.fromkeys(j.kind for j in a.joints):
+                was = [j for j in a.joints if j.kind == kind]
+                now = [j for j in b.joints if j.kind == kind]
+                if not now or {j.connection for j in was} == {j.connection for j in now}:
+                    continue
+                c0, c1 = self.cat.connections[was[0].connection], self.cat.connections[now[0].connection]
+                who = self.hw_count_label(kind, self.hw_count(v, kind))
+                on = sorted({pid for j in now for pid in j.parts if pid in base.parts
+                             and base.parts[pid].role == self.role} or {pid for j in now for pid in j.parts if pid in base.parts})
+                changes.append({"label": who[:1].upper() + who[1:],
+                                "detail": f"{(c0.short or c0.connection).lower()} → {(c1.short or c1.connection).lower()}",
+                                "parts": on, "role": f"hardware:{kind}"})
         for key, ids in groups.items():
             role = key[0]
             parts = base.parts if key[1] != "added" else v.parts
@@ -458,13 +535,13 @@ class Session:
                 who = self.count_label(role, len(ids), totals.get(role, 0))
             changes.append({"label": who[:1].upper() + who[1:], "detail": self.detail(key, parts[ids[0]]),
                             "parts": ids, "role": role})
-        # the clicked part's own group first, then by size of the change
-        changes.sort(key=lambda c: (self.part.id not in c["parts"], c["role"] != self.role, -len(c["parts"])))
+        # the fitting that was picked, then the clicked part's own group, then by size of the change
+        changes.sort(key=lambda c: (c["role"] != f"hardware:{hw_kind}", self.part.id not in c["parts"],
+                                    c["role"] != self.role, -len(c["parts"])))
         # the parts that change the way the clicked part does: the group a change applies to
         mine = next((len(ids) for ids in groups.values() if self.part.id in ids), 0)
 
         dims = []
-        a, b = base.result.assembly, v.result.assembly
         if a and b:
             for key, name in (("length_mm", label(self.t, "length_mm")), ("width_mm", label(self.t, "width_mm")),
                               ("height_mm", "Height")):
@@ -489,20 +566,27 @@ class Session:
         moved = [m for _, m in sorted(moved, key=lambda x: -x[0])]
 
         group = mine >= 2 and edit != "front"  # a front belongs to its compartment, not to the other fronts
+        group_label = self.count_label(self.role, mine, len(self.siblings)) if group else ""
+        why = self.why(edit) if group else ""
+        if hw_kind:
+            n = self.hw_count(v if v.built else base, hw_kind)
+            group = n >= 2
+            group_label = self.hw_count_label(hw_kind, n) if group else ""
+            why = self.cfg.get("hardware", {}).get(hw_kind, {}).get("why", "") if group else ""
         if not v.built:
             title = "This can't be built"
         elif not changes:
             title = "Nothing changes"
         elif group:
-            title = f"Apply to {self.count_label(self.role, mine, len(self.siblings))}?"
+            title = f"Apply to {group_label}?"
         else:
             title = "Apply this change?"
         currency = base.result.purchase.currency if base.result.purchase else "CHF"
         return {
             "title": title,
-            "why": self.why(edit) if group else "",
+            "why": why,
             "group": group,
-            "group_label": self.count_label(self.role, mine, len(self.siblings)) if group else "",
+            "group_label": group_label,
             "changes": changes[:MAX_CHANGES],
             "more": max(0, len(changes) - MAX_CHANGES),
             "focus": sorted({pid for c in changes for pid in c["parts"] if pid in base.parts}),
@@ -517,7 +601,8 @@ class Session:
     def way(self, scope: str, label_: str, patch: dict[str, Any], edit: str | None) -> dict[str, Any]:
         s = self.summary(self.variant(patch), edit)
         if not label_:
-            label_ = s["group_label"][:1].upper() + s["group_label"][1:] if s["group"] else "Apply"
+            gl = s["group_label"].removeprefix("the ")  # "the handles on all 4 fronts" -> "Handles on ..."
+            label_ = gl[:1].upper() + gl[1:] if s["group"] else "Apply"
         return {"scope": scope, "label": label_, "patch": patch, "summary": s}
 
     def options(self, patch: dict[str, Any], edit: str | None, value: Any) -> list[dict[str, Any]]:
