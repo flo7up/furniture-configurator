@@ -11,3 +11,5 @@ out/
 *.step
 *.glb
 wheelhouse/
+node_modules/
+*.tsbuildinfo

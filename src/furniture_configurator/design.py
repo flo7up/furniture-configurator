@@ -26,6 +26,7 @@ class TierQuote:
     materials: dict[str, str] = field(default_factory=dict)
     hardwood_share: float = 0.0
     reason: str = ""
+    fallbacks: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -83,10 +84,19 @@ def quote_tiers(spec: DesignSpec, cat: Catalog) -> list[TierQuote]:
         except (MaterialError, DesignError) as e:
             quotes.append(TierQuote(tier.id, tier.label, tier.pitch, ok=False, reason=str(e)))
             continue
+        fallbacks = []
+        for role, m in asm.materials.items():
+            wanted = tier.species.get(role, [])
+            if wanted and m.species != wanted[0]:
+                fallbacks.append(
+                    f"{role.capitalize()}: no {cat.species_name(wanted[0]).lower()} in this size, "
+                    f"uses {m.species_name.lower()}"
+                )
         quotes.append(
             TierQuote(
                 tier.id, tier.label, tier.pitch, ok=True, total=buy.totals["total"],
                 materials=_material_summary(asm, cat), hardwood_share=_hardwood_share(asm, cat),
+                fallbacks=fallbacks,
             )
         )
     return quotes
@@ -133,7 +143,7 @@ def _joint_json(j) -> dict[str, Any]:
         "id": j.id, "kind": j.kind, "connection": j.connection, "parts": j.parts,
         "position": list(j.position), "direction": list(j.direction), "explode": list(j.explode),
         "hardware": [h.model_dump() for h in j.hardware],
-        "params": {k: v for k, v in j.params.items() if k != "ends"},
+        "params": {k: [list(e) for e in v] if k == "ends" else v for k, v in j.params.items()},
     }
 
 

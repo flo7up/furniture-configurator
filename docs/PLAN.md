@@ -1,6 +1,6 @@
 # Build plan
 
-Status: M0 done (2026-12-12). Next: M1 vertical slice for the play table.
+Status (2026-12-12): M0 and M1 done. First versions of M3 (shop list), M5 (build manual) and M6 (web designer) pulled forward so the design can be seen and priced. Next: M2 checks engine, which then gates the build outputs.
 
 ## Goal
 
@@ -44,14 +44,16 @@ catalog/*.yaml ──► DesignSpec ──► Generator (per ST pattern) ──�
 | Module | Purpose | Status |
 |---|---|---|
 | `models.py`, `catalog.py`, `cli.py` | Catalog models, loading, cross-reference check, CLI | Done |
-| `spec.py`, `assembly.py` | DesignSpec, Part, Joint, Assembly | M1 |
-| `generators/st01_frame.py`, `st02_direct_legs.py` | Parametric builders for the first play-table options | M1 |
-| `joints/` | Per `CN-xx`: hardware count and drilling features | M1 |
-| `checks/` | `stability.py`, `ergonomics.py`, `safety.py`, `stock_fit.py` | M2 |
-| `bom.py`, `cutplan.py` | Hardware/shop list; guillotine packing onto stock sizes with saw kerf | M3 |
-| `geometry.py`, `drawings.py` | build123d model, GLB/STEP export, 1:1 drilling templates | M4 |
-| `instructions.py` | Ordered assembly steps from the joint graph | M5 |
-| `api.py`, `web/` | FastAPI backend, React + react-three-fiber viewer | M6 |
+| `spec.py`, `assembly.py` | DesignSpec, Part, Joint, Assembly | Done |
+| `generators/st01_frame.py`, `st02_direct_legs.py` | Parametric builders for the first play-table options | Done |
+| `joints/` | Per `CN-xx`: hardware count and drilling features | Replaced by data: `hardware` and `params` on each connection in `connections.yaml`; generators place joints |
+| `materials.py` | Species and stock size per part for a cost level (`materials.yaml`) | Done |
+| `checks/` | `stability.py`, `ergonomics.py`, `safety.py`, `stock_fit.py` | M2 (stock fit done inside `materials.py`) |
+| `purchase.py` | Shop list: 1D first-fit-decreasing packing of timber with kerf, one board per top, hardware packs, oil by area | First version (M3) |
+| `cutplan.py` | Guillotine packing onto stock boards for several board parts | M3 |
+| `geometry.py`, `drawings.py` | build123d model, GLB/STEP export, 1:1 drilling templates | M4 (the viewer draws parts as rounded boxes from the assembly for now) |
+| `instructions.py` | Assembly steps per structure with 3D view hints | First version (M5) |
+| `design.py`, `api.py`, `web/` | FastAPI backend, React + three.js (react-three-fiber) designer | First version (M6) |
 
 ## Milestones
 
@@ -69,7 +71,16 @@ Size: S = an evening, M = a weekend, L = several weekends.
 | M7 | First real build | Buy parts, build, load and tip test, record findings | Findings fed back into rules and parameters | M |
 | M8 | More patterns | Stools and benches (ST-04 box, ST-16 flip cube), ST-03 slab-end bench table | Each new pattern passes M2 checks and has a build | L |
 
-### M1 detail (next)
+### What the first web version does (2026-12-12)
+
+- **Live 3D preview** of the exact parts the generator produces: solid-wood textures per species, assembled and exploded views, dimension lines, a stool at the matching seat height, hover for part size and stock.
+- **Cost levels.** Every design is priced at Essential (spruce), Select (beech top, spruce base) and Premium (oak where stocked). A level that cannot be built from stock is shown as unavailable with the reason; a level that falls back to another species says so.
+- **Shopping list** per shop with article numbers and dated indicative prices (`catalog/shops/hornbach-ch.yaml`), CSV export and a cut list for the shop's cutting service. Items without a mapped article are listed without a price.
+- **Build guide** with one 3D view per step and a printable manual (browser print to PDF).
+- **Saving.** Autosaved draft, named designs in the browser with thumbnails, share links that carry the whole design, design files to download and import.
+- **Not yet:** the M2 checks. The guide says so and builds the project's SF rules into the step text; it does not claim the design passed checks.
+
+### M1 detail (done)
 
 1. `spec.py`: `DesignSpec` with validation against the catalog (structure exists, size mark has heights).
 2. `assembly.py`: `Part`, `Joint`, `Assembly`; parts carry `CP-xx` refs.
@@ -99,7 +110,7 @@ Keep the core free of GPL dependencies so the licence decision stays open.
 
 1. **Sit at or sit on?** Do children sit at the table on stools/benches, or also sit and climb on the top? Sitting on the top turns it into a seat for load and tip checks and rules out PT-B.
 2. **Target size mark(s).** Sets heights and which options make sense (PT-D covers several).
-3. **Shops.** Which Swiss shops to map first (Hornbach, Jumbo, Bauhaus, OBI) for SKUs and cut service.
+3. **Shops.** Which Swiss shops to map first (Hornbach, Jumbo, Bauhaus, OBI) for SKUs and cut service. Hornbach CH is mapped first (prices retrieved 2026-12-12); corner brackets, tabletop clips and screws still need articles, and the cut service's kerf and minimum piece size are assumptions.
 4. **Standards.** Buy EN 17191, EN 1729-1/-2 and CEN/TR 17202 to replace secondary-source thresholds and get test loads.
 5. **Source of truth.** Proposed: YAML in this repo; the Sheet becomes a view regenerated from it.
 6. **Licence and visibility** of the repo.

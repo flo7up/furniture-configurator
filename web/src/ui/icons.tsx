@@ -1,0 +1,79 @@
+import type { SVGProps } from "react";
+
+const base = (p: SVGProps<SVGSVGElement>) => ({
+  width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
+  strokeWidth: 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, ...p,
+});
+
+export const IconSave = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M5 4h11l3 3v13H5z" /><path d="M8 4v5h8V4" /><path d="M8 20v-6h8v6" /></svg>
+);
+export const IconShare = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>
+);
+export const IconFolder = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M3 6h6l2 2h10v11H3z" /></svg>
+);
+export const IconExplode = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M4 4l5 5M20 4l-5 5M4 20l5-5M20 20l-5-5" /><rect x="10" y="10" width="4" height="4" /></svg>
+);
+export const IconCube = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" /><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" /></svg>
+);
+export const IconRuler = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><rect x="3" y="8" width="18" height="8" rx="1" /><path d="M7 8v3M11 8v4M15 8v3M19 8v4" /></svg>
+);
+export const IconChair = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M6 11h12M7 11v9M17 11v9M7 15h10" /></svg>
+);
+export const IconReset = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M4 12a8 8 0 1 0 2.3-5.6" /><path d="M4 4v4h4" /></svg>
+);
+export const IconPrint = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M7 9V3h10v6" /><rect x="3" y="9" width="18" height="8" rx="1.5" /><path d="M7 14h10v7H7z" /></svg>
+);
+export const IconDownload = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M12 4v11M7 10l5 5 5-5M4 20h16" /></svg>
+);
+export const IconUpload = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M12 20V9M7 14l5-5 5 5M4 4h16" /></svg>
+);
+export const IconCopy = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V4H4v12h4" /></svg>
+);
+export const IconTrash = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>
+);
+export const IconCheck = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M5 12l5 5L20 7" /></svg>
+);
+export const IconClose = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M6 6l12 12M18 6L6 18" /></svg>
+);
+export const IconArrow = ({ dir = "right", ...p }: SVGProps<SVGSVGElement> & { dir?: "left" | "right" }) => (
+  <svg {...base(p)}>{dir === "right" ? <path d="M9 5l7 7-7 7" /> : <path d="M15 5l-7 7 7 7" />}</svg>
+);
+export const IconTree = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M12 3l6 8h-3l4 6H5l4-6H6z" /><path d="M12 17v4" /></svg>
+);
+export const IconWarn = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M12 4l9 16H3z" /><path d="M12 10v4M12 17v.5" /></svg>
+);
+export const IconDuplicate = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M14 11v6M11 14h6" /><path d="M16 8V4H4v12h4" /></svg>
+);
+
+/** Pictogram of a play-table option, drawn from its structure. */
+export function TablePictogram({ structure }: { structure: string }) {
+  const frame = structure === "ST-01";
+  return (
+    <svg viewBox="0 0 64 40" width="64" height="40" aria-hidden>
+      <rect x="4" y="8" width="56" height="5" rx="1.5" fill="#c99a63" />
+      {frame && <rect x="10" y="13" width="44" height="5" rx="1" fill="#b8854f" />}
+      <rect x={frame ? 7 : 11} y="13" width={frame ? 6 : 4} height="24" rx="1.2" fill="#a8743f" />
+      <rect x={frame ? 51 : 49} y="13" width={frame ? 6 : 4} height="24" rx="1.2" fill="#a8743f" />
+      {!frame && <rect x="9" y="13" width="8" height="1.6" fill="#9aa0a6" />}
+      {!frame && <rect x="47" y="13" width="8" height="1.6" fill="#9aa0a6" />}
+    </svg>
+  );
+}
