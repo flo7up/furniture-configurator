@@ -1,0 +1,67 @@
+# PT - play table v0 composition options
+# Source of truth for the configurator. Edit here, not in the Sheet.
+options:
+- id: PT-A
+  concept: 'Classic: framed table + matching stools'
+  structures:
+  - ST-01
+  - ST-11
+  connections:
+  - CN-05
+  - CN-07
+  - CN-11
+  stock_parts_note: CP-02 top 800x600x28, CP-07 legs, CP-10 aprons
+  stock_parts:
+  - CP-02
+  - CP-07
+  - CP-10
+  size_mark: 2
+  tool_tier: T1
+  pros: Rigid, no exposed hardware, knock-down
+  cons: Most cutting and drilling
+- id: PT-B
+  concept: 'Fast: thick top on screw-in legs'
+  structures:
+  - ST-02
+  connections:
+  - CN-08
+  - CN-19
+  stock_parts_note: CP-02 top 800x600x28, CP-06 legs cut to length, CP-18 mounting plates
+  stock_parts:
+  - CP-02
+  - CP-06
+  - CP-18
+  size_mark: 2
+  tool_tier: T0
+  pros: One afternoon, cheapest
+  cons: Side wobble; weakest if kids sit on top
+- id: PT-C
+  concept: 'Bench table: slab ends with box benches'
+  structures:
+  - ST-03
+  - ST-04
+  connections:
+  - CN-12
+  - CN-05
+  - CN-02
+  stock_parts_note: CP-04 Multiplex 21 mm, cut to size
+  stock_parts:
+  - CP-04
+  size_mark: 2
+  tool_tier: T0
+  pros: Sit at and sit on; benches store toys
+  cons: Heavier; more panels
+- id: PT-D
+  concept: Grow-along flip cube
+  structures:
+  - ST-16
+  connections:
+  - CN-12
+  - CN-02
+  stock_parts_note: CP-04 Multiplex 18 mm
+  stock_parts:
+  - CP-04
+  size_mark: 1
+  tool_tier: T0
+  pros: One object serves several size marks
+  cons: Each orientation needs its own check

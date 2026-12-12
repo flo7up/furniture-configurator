@@ -1,0 +1,262 @@
+# ST - structural patterns
+# Source of truth for the configurator. Edit here, not in the Sheet.
+structures:
+- id: ST-01
+  pattern: Leg-and-apron frame (Zargentisch)
+  how_it_works: Four legs joined by aprons (rails) under the top; top fastened with clips
+  load_path_stability: Top -> aprons -> legs; aprons resist racking
+  typical_furniture: Tables, desks, benches, stools
+  stock_parts:
+  - CP-01
+  - CP-02
+  - CP-06
+  - CP-07
+  - CP-10
+  connections:
+  - CN-05
+  - CN-07
+  - CN-02
+  - CN-11
+  tool_tier: T1
+  kid_fit: High
+  strengths: Rigid, classic, knock-down possible, hardware hidden
+  weaknesses: Apron depth eats knee room on low tables
+- id: ST-02
+  pattern: Direct-mount legs (no apron)
+  how_it_works: Legs with M8 hanger bolts screwed into mounting plates under a thick top
+  load_path_stability: Bending moment concentrated at each plate
+  typical_furniture: Coffee tables, kids' tables, benches
+  stock_parts:
+  - CP-02
+  - CP-06
+  - CP-18
+  connections:
+  - CN-08
+  - CN-19
+  tool_tier: T0
+  kid_fit: Medium
+  strengths: Fastest and cheapest build; full knee room
+  weaknesses: Wobbles under side push; needs 27-28 mm top or added stretchers
+- id: ST-03
+  pattern: Slab ends (Wangen)
+  how_it_works: Two side panels carry the top; a back panel or stretcher stops racking
+  load_path_stability: Top -> panels -> floor; stretcher for racking
+  typical_furniture: Desks, benches, tables with integrated bench
+  stock_parts:
+  - CP-01
+  - CP-02
+  - CP-04
+  connections:
+  - CN-12
+  - CN-04
+  - CN-05
+  - CN-09
+  - CN-02
+  tool_tier: T0
+  kid_fit: High
+  strengths: Closed sides, large flat parts suit shop cutting, easy to round off
+  weaknesses: Heavier; side panels limit leg room at the ends
+- id: ST-04
+  pattern: Box / carcass
+  how_it_works: Four to six panels form a closed box
+  load_path_stability: Shear walls; very stiff
+  typical_furniture: Storage, toy chest, stool-box, cube seat, bench with storage
+  stock_parts:
+  - CP-01
+  - CP-04
+  - CP-05
+  connections:
+  - CN-12
+  - CN-04
+  - CN-01
+  - CN-02
+  - CN-18
+  tool_tier: T0
+  kid_fit: High
+  strengths: Strong, doubles as storage, few parts
+  weaknesses: Lids bring pinch and entrapment risks; check hole sizes
+- id: ST-05
+  pattern: Trestle + loose top
+  how_it_works: Two independent H- or A-shaped supports linked by a stretcher; top laid on or clipped
+  load_path_stability: Top -> trestles; stretcher for racking
+  typical_furniture: Work tables, large craft tables
+  stock_parts:
+  - CP-02
+  - CP-06
+  - CP-10
+  connections:
+  - CN-05
+  - CN-01
+  - CN-11
+  tool_tier: T1
+  kid_fit: Medium
+  strengths: Easy to take apart and store
+  weaknesses: Loose top must be secured against sliding and tipping
+- id: ST-06
+  pattern: Splayed legs / A-frame
+  how_it_works: Legs angled out in one or two directions, footprint wider than top
+  load_path_stability: Wide base resists tipping
+  typical_furniture: Stools, picnic tables, easels
+  stock_parts:
+  - CP-06
+  - CP-07
+  - CP-10
+  connections:
+  - CN-05
+  - CN-13
+  - CN-01
+  tool_tier: T1
+  kid_fit: High
+  strengths: Very stable against tipping
+  weaknesses: Angled cuts; splayed feet can trip
+- id: ST-07
+  pattern: Sled / runner base
+  how_it_works: Legs joined at floor level by continuous runners
+  load_path_stability: Closed frame; load spread on runners
+  typical_furniture: Chairs, stools, benches
+  stock_parts:
+  - CP-06
+  - CP-10
+  connections:
+  - CN-05
+  - CN-02
+  tool_tier: T1
+  kid_fit: Medium
+  strengths: Stable on soft floors, no individual feet
+  weaknesses: Slides when pushed; runner is a trip edge
+- id: ST-08
+  pattern: Pedestal / column
+  how_it_works: Single central column on a cross or disc foot
+  load_path_stability: All load through one column; small tip margin at edges
+  typical_furniture: Bistro tables, side tables
+  stock_parts:
+  - CP-07
+  - CP-08
+  - CP-04
+  connections:
+  - CN-06
+  - CN-09
+  tool_tier: T1
+  kid_fit: Low
+  strengths: Free leg room all round
+  weaknesses: Tips when a child leans or sits on an edge
+- id: ST-09
+  pattern: Cantilever
+  how_it_works: Seat or top carried from one side only
+  load_path_stability: Large bending moment at the root
+  typical_furniture: Wall desks, cantilever chairs
+  stock_parts:
+  - CP-19
+  connections:
+  - CN-14
+  - CN-15
+  tool_tier: T1
+  kid_fit: Low
+  strengths: Light look
+  weaknesses: Needs steel or engineered parts; poor fit for kids
+- id: ST-10
+  pattern: Slot-together (cross-lap)
+  how_it_works: Panels with half-depth slots slide into each other
+  load_path_stability: Interlocking panels; friction holds
+  typical_furniture: Stools, shelves, quick tables
+  stock_parts:
+  - CP-04
+  - CP-05
+  connections:
+  - CN-13
+  - CN-01
+  tool_tier: T1
+  kid_fit: Medium
+  strengths: Tool-free assembly, flat-pack
+  weaknesses: Slots loosen over time; add screws or locks
+- id: ST-11
+  pattern: Stretcher-braced frame
+  how_it_works: Legs linked near the floor by H- or box stretchers (alone or with aprons)
+  load_path_stability: Stretchers resist racking without a deep apron
+  typical_furniture: Tables, stools, benches
+  stock_parts:
+  - CP-06
+  - CP-07
+  - CP-10
+  connections:
+  - CN-05
+  - CN-02
+  - CN-03
+  tool_tier: T1
+  kid_fit: High
+  strengths: Stiff while keeping knee room; stretcher can be a footrest
+  weaknesses: Feet catch on stretchers
+- id: ST-12
+  pattern: Tube frame with clamp fittings
+  how_it_works: Round tube cut to length, joined by cast fittings with set screws; panel top attached with flanges
+  load_path_stability: Rigid nodes; very strong
+  typical_furniture: Work tables, shelving, benches
+  stock_parts:
+  - CP-19
+  connections:
+  - CN-14
+  tool_tier: T0
+  kid_fit: Medium
+  strengths: Strong, reconfigurable, no woodworking
+  weaknesses: Metal ends, set screws and weight need covering
+- id: ST-13
+  pattern: Modular cube grid
+  how_it_works: Standard cubes on a fixed module, bolted or stacked
+  load_path_stability: Each cube a box; joined cubes act as a wall
+  typical_furniture: Shelving, seating, play landscapes
+  stock_parts:
+  - CP-04
+  - CP-05
+  - CP-15
+  connections:
+  - CN-06
+  - CN-12
+  - CN-04
+  tool_tier: T0
+  kid_fit: High
+  strengths: One part type, endless layouts, grows with the child
+  weaknesses: Needs inter-cube locking and wall anchoring when tall
+- id: ST-14
+  pattern: Folding / hinged
+  how_it_works: Parts rotate on hinges to fold flat
+  load_path_stability: Locked state must be as stiff as a fixed frame
+  typical_furniture: Wall tables, folding stools
+  stock_parts:
+  - CP-04
+  connections:
+  - CN-18
+  tool_tier: T1
+  kid_fit: Low
+  strengths: Saves space
+  weaknesses: Shear and crush points (see SF-02, SF-03)
+- id: ST-15
+  pattern: Stacking / nesting
+  how_it_works: Pieces stack on each other or slide into each other
+  load_path_stability: Must stay stable stacked
+  typical_furniture: Stools, side tables
+  stock_parts:
+  - CP-04
+  - CP-06
+  connections:
+  - CN-05
+  - CN-01
+  tool_tier: T1
+  kid_fit: Medium
+  strengths: Storage-friendly
+  weaknesses: Stacks can be climbed and toppled
+- id: ST-16
+  pattern: Convertible / flip
+  how_it_works: One object gives different seat or table heights depending on orientation
+  load_path_stability: Each orientation is its own stability case
+  typical_furniture: Cube chairs, flip stools, kid table-seat combos
+  stock_parts:
+  - CP-04
+  - CP-01
+  connections:
+  - CN-12
+  - CN-02
+  - CN-01
+  tool_tier: T0
+  kid_fit: High
+  strengths: Grows across size marks; seat and table in one
+  weaknesses: Every orientation must pass every check

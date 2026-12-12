@@ -1,0 +1,212 @@
+# CN - connections (shop-bought hardware + simple drilling)
+# Source of truth for the configurator. Edit here, not in the Sheet.
+connections:
+- id: CN-01
+  connection: Butt joint + screws + glue
+  shop_term: Holzschraube, Holzleim D3
+  hardware_spec: Wood screws approx. 3.5-5 mm (typical), D3 wood glue
+  drilling: Pilot hole and countersink
+  strength: Medium (weak into end grain)
+  knock_down: Only without glue
+  tool_tier: T0
+  min_thickness: 15 mm
+  kid_notes: Countersink and plug or cap screw heads
+  source: Typical practice
+- id: CN-02
+  connection: Dowel joint
+  shop_term: Holzdübel geriffelt
+  hardware_spec: Fluted beech dowels, e.g. 6/8/10 mm
+  drilling: Dowel jig, depth just over half dowel length
+  strength: High with glue
+  knock_down: 'No'
+  tool_tier: T1
+  min_thickness: 15-18 mm
+  kid_notes: Invisible, no hardware exposed
+  source: OBI listing (6 mm dowels)
+- id: CN-03
+  connection: Pocket-hole screw
+  shop_term: Taschenlochschraube
+  hardware_spec: Pocket-hole screws + jig
+  drilling: Angled hole from jig
+  strength: Medium
+  knock_down: Partly
+  tool_tier: T1
+  min_thickness: 15 mm
+  kid_notes: Holes on hidden faces only
+  source: Typical practice
+- id: CN-04
+  connection: Cam lock connector
+  shop_term: Exzenterverbinder (e.g. Rastex 15)
+  hardware_spec: Ø15 cam housing + steel bolt (Einschraubdübel)
+  drilling: Ø15 bore in face, Ø5 for bolt
+  strength: Medium
+  knock_down: 'Yes'
+  tool_tier: T1
+  min_thickness: 15 mm
+  kid_notes: Can loosen; avoid as the only load path in seating
+  source: OBI / Hornbach listings
+- id: CN-05
+  connection: Connector bolt + cross dowel
+  shop_term: Verbindungsschraube M6 + Quermutterbolzen
+  hardware_spec: M6 bolt + barrel nut M6x10x13/16
+  drilling: Through bore + 10 mm cross bore
+  strength: High
+  knock_down: 'Yes'
+  tool_tier: T1
+  min_thickness: 34 mm legs / 18 mm rails
+  kid_notes: Preferred knock-down joint for legs and rails
+  source: moebel.de / OBI listings
+- id: CN-06
+  connection: Threaded insert + machine screw
+  shop_term: Einschraubmuffe M6/M8, Hülsenmutter
+  hardware_spec: Hex-drive inserts M4-M10; flat-head screws
+  drilling: Bore per insert spec
+  strength: High, repeatable
+  knock_down: 'Yes'
+  tool_tier: T1
+  min_thickness: 18 mm
+  kid_notes: Good for modules that are rebuilt often
+  source: eBay / moebel.de listings
+- id: CN-07
+  connection: Corner bracket + hanger bolt
+  shop_term: Tischbein-Eckbeschlag, Stockschraube M8
+  hardware_spec: Steel corner plate in apron kerf; M8 hanger bolt in leg
+  drilling: Kerf in aprons; pilot for hanger bolt
+  strength: High
+  knock_down: 'Yes'
+  tool_tier: T1
+  min_thickness: Legs 44 mm+
+  kid_notes: Classic leg-apron corner; plate on the inside
+  source: Typical practice
+- id: CN-08
+  connection: Leg mounting plate
+  shop_term: Anschraubplatte (gerade / schräg)
+  hardware_spec: Plate with M8 thread; leg with hanger bolt or screw-on furniture leg
+  drilling: Screws into top underside
+  strength: Medium (moment-limited)
+  knock_down: 'Yes'
+  tool_tier: T0
+  min_thickness: 27-28 mm top (project rule)
+  kid_notes: Check wobble under side push
+  source: Kaufland listing (screw-on legs)
+- id: CN-09
+  connection: Angle bracket
+  shop_term: Stuhlwinkel / Winkelverbinder
+  hardware_spec: e.g. 50x50x15, 20x20x15 mm steel
+  drilling: Pilot holes
+  strength: Medium
+  knock_down: 'Yes'
+  tool_tier: T0
+  min_thickness: 15 mm
+  kid_notes: Inside only; edges need covering
+  source: OBI (Hettich) listing
+- id: CN-10
+  connection: Flat plate connector
+  shop_term: Verbindungsblech
+  hardware_spec: e.g. 15x40, 60x15 mm
+  drilling: Pilot holes
+  strength: Low-medium
+  knock_down: 'Yes'
+  tool_tier: T0
+  min_thickness: 15 mm
+  kid_notes: Underside only
+  source: Hornbach / OBI (Hettich) listings
+- id: CN-11
+  connection: Tabletop fastener
+  shop_term: Tischplattenhalter (Z-clip / figure-8)
+  hardware_spec: Clip lets a solid-wood top move with humidity
+  drilling: Small recess in apron
+  strength: Low (holds, does not carry)
+  knock_down: 'Yes'
+  tool_tier: T1
+  min_thickness: '-'
+  kid_notes: Stops Leimholz tops from splitting
+  source: Typical practice
+- id: CN-12
+  connection: Confirmat screw
+  shop_term: Euroschraube / Confirmat
+  hardware_spec: Euro screws, e.g. 7x50
+  drilling: Stepped drill
+  strength: Medium-high
+  knock_down: 2-3 cycles
+  tool_tier: T0
+  min_thickness: 15-19 mm panels
+  kid_notes: Cover heads with caps not reachable by under-3s
+  source: eBay listing
+- id: CN-13
+  connection: Half-lap / cross-lap
+  shop_term: Überblattung / Kreuzschlitz
+  hardware_spec: Sawn notch half depth
+  drilling: '-'
+  strength: Medium-high with screw
+  knock_down: Possible
+  tool_tier: T1
+  min_thickness: 18 mm
+  kid_notes: Sand notch edges smooth
+  source: Typical practice
+- id: CN-14
+  connection: Tube clamp fitting
+  shop_term: Rohrverbinder
+  hardware_spec: Cast fittings with set screw for round tube
+  drilling: Tube cut to length
+  strength: High
+  knock_down: 'Yes'
+  tool_tier: T0
+  min_thickness: '-'
+  kid_notes: Cap tube ends, cover set screws
+  source: Typical practice
+- id: CN-15
+  connection: Aluminium system connector
+  shop_term: combitech connect (alfer)
+  hardware_spec: Plug-in connectors 90°/45° for 23.5 mm system profiles
+  drilling: Drill alignment groove in profile
+  strength: Low-medium
+  knock_down: 'Yes'
+  tool_tier: T0
+  min_thickness: '-'
+  kid_notes: Light duty; not for seating loads (project rule)
+  source: alfer product pages
+- id: CN-16
+  connection: Biscuit / flat dowel
+  shop_term: Flachdübel
+  hardware_spec: Biscuits + biscuit jointer
+  drilling: Slot cutter
+  strength: Medium
+  knock_down: 'No'
+  tool_tier: T2
+  min_thickness: 15 mm
+  kid_notes: Alignment only
+  source: Typical practice
+- id: CN-17
+  connection: Edge / face lamination
+  shop_term: Verleimen
+  hardware_spec: Glue boards edge-to-edge or face-to-face (e.g. 2x18 mm for a 36 mm leg)
+  drilling: Clamps
+  strength: High
+  knock_down: 'No'
+  tool_tier: T1
+  min_thickness: '-'
+  kid_notes: Thicker parts from standard stock
+  source: Typical practice
+- id: CN-18
+  connection: Hinge + lid stay
+  shop_term: Klavierband, Deckelstütze
+  hardware_spec: Piano hinge; lid stay that holds the lid in any position
+  drilling: Pilot holes
+  strength: '-'
+  knock_down: 'Yes'
+  tool_tier: T0
+  min_thickness: 12 mm
+  kid_notes: Mandatory lid stay for toy boxes; see SF-02
+  source: Typical practice
+- id: CN-19
+  connection: Floor interface
+  shop_term: Möbelgleiter, Stellfüße
+  hardware_spec: Felt or plastic glides; levelling feet
+  drilling: Pilot hole / M8 insert
+  strength: '-'
+  knock_down: 'Yes'
+  tool_tier: T0
+  min_thickness: '-'
+  kid_notes: Levelers fix wobble; glides protect floor
+  source: Typical practice

@@ -1,0 +1,102 @@
+# RP - existing projects assessed for reuse
+# Source of truth for the configurator. Edit here, not in the Sheet.
+repos:
+- id: RP-01
+  project: build123d
+  what_it_is: Python parametric BREP CAD on Open Cascade, derived from CadQuery; STEP/STL export
+  license: Apache 2.0
+  use_for_us: Geometry of parts, drill holes, exploded views
+  verdict: Use (core)
+  link: https://github.com/gumyr/build123d
+- id: RP-02
+  project: rectpack
+  what_it_is: '2D bin packing heuristics: MaxRects, Skyline, Guillotine'
+  license: Check
+  use_for_us: Cut plan of parts onto stock boards; Guillotine matches panel-saw cuts
+  verdict: Use
+  link: https://github.com/secnot/rectpack
+- id: RP-03
+  project: COMPAS Timber (ETH Zurich)
+  what_it_is: Timber frame design; joints chosen by topology (L, T, X)
+  license: Check
+  use_for_us: Model joint rules by topology for CN selection
+  verdict: Borrow model
+  link: https://github.com/gramaziokohler/compas_timber
+- id: RP-04
+  project: FreeCAD Woodworking workbench
+  what_it_is: Cabinet design and cut lists on the FreeCAD kernel
+  license: 'MIT (FreeCAD: LGPL)'
+  use_for_us: Desktop check of generated designs
+  verdict: Reference
+  link: https://github.com/dprojects/Woodworking
+- id: RP-05
+  project: OpenCutList
+  what_it_is: 'SketchUp extension: cut lists, cutting diagrams, labels, cost and weight'
+  license: Copyleft (GPL)
+  use_for_us: UX reference for BOM and cut list output
+  verdict: Reference
+  link: https://github.com/lairdubois/lairdubois-opencutlist-sketchup-extension
+- id: RP-06
+  project: Boxes.py
+  what_it_is: Parametric laser-cut generators; finger and dovetail joints, kerf compensation
+  license: GPL-3.0
+  use_for_us: Parameter UI and joint-generator patterns; needs laser/CNC
+  verdict: Borrow ideas
+  link: https://github.com/florianfesti/boxes
+- id: RP-07
+  project: O-LAP
+  what_it_is: JavaScript framework for parametric furniture designs in the browser
+  license: Check
+  use_for_us: Web configurator architecture reference
+  verdict: Reference
+  link: https://github.com/O-LAP/home
+- id: RP-08
+  project: Fabrication-aware flat-pack design
+  what_it_is: 'Research tool: parameterized component library; finger-finger, finger-hole, slot-slot joints; designs
+    in YAML'
+  license: CC BY (paper)
+  use_for_us: 'Schema idea: components + typed connections in YAML'
+  verdict: Borrow schema
+  link: https://arxiv.org/abs/2104.05052
+- id: RP-09
+  project: PartNet / StructureNet
+  what_it_is: Hierarchical part annotations for 26,671 shapes incl. chairs, tables, cabinets
+  license: Research data
+  use_for_us: Part hierarchy for the taxonomy
+  verdict: Borrow taxonomy
+  link: https://partnet.cs.stanford.edu
+- id: RP-10
+  project: Tsugite
+  what_it_is: Research prototype for interactive wood-joint design for 3-axis CNC
+  license: Check
+  use_for_us: None under the Baumarkt rule
+  verdict: Skip
+  link: https://github.com/marialarsson/tsugite
+- id: RP-11
+  project: Opendesk archive
+  what_it_is: CNC plywood furniture; mix of CC-BY, CC0 and CC-BY-NC; official downloads restricted
+  license: Mixed
+  use_for_us: Design reference only
+  verdict: Reference
+  link: https://github.com/airfoof/Opendesk
+- id: RP-12
+  project: 50 Digital Wood Joints
+  what_it_is: Frame, board and carcass joints for CNC by Jochen Gros
+  license: CC BY-NC-SA 3.0
+  use_for_us: Joint reference
+  verdict: Reference
+  link: https://www.archdaily.com/797107/50-downloadable-digital-joints-for-woodworking
+- id: RP-13
+  project: standesk
+  what_it_is: Parametric desk milled from one 2.5x1.25 m sheet
+  license: Check
+  use_for_us: Example of a parametric single-sheet design
+  verdict: Reference
+  link: https://github.com/jsphpl/standesk
+- id: RP-14
+  project: Enzo Mari, Autoprogettazione (1974)
+  what_it_is: 19 furniture designs from standard boards and nails
+  license: Book
+  use_for_us: Precedent for standard-parts-only design
+  verdict: Concept
+  link: https://en.wikipedia.org/wiki/Enzo_Mari

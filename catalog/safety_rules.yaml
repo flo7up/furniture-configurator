@@ -1,0 +1,90 @@
+# SF - child-safety rules
+# Source of truth for the configurator. Edit here, not in the Sheet.
+safety_rules:
+- id: SF-01
+  rule: Static holes (finger entrapment)
+  threshold: No accessible holes 8-12 mm in diameter unless under 10 mm deep
+  applies_to: All accessible parts
+  type: Standard-derived
+  source: CATAS summary of CEN/TR 17202
+- id: SF-02
+  rule: Gaps between moving parts
+  threshold: Not between 8 and 18 mm (fingers); 25 mm minimum where thumbs can enter
+  applies_to: Hinges, lids, folding parts
+  type: Standard-derived
+  source: CATAS summary of CEN/TR 17202
+- id: SF-03
+  rule: Folding shear / crush
+  threshold: Allowed only where the user controls the movement and can stop at once
+  applies_to: ST-14, CN-18
+  type: Standard-derived
+  source: CATAS summary of CEN/TR 17202
+- id: SF-04
+  rule: Edges and corners
+  threshold: Rounded or chamfered, burr-free (source gives no number); project default radius to be set
+  applies_to: All accessible edges
+  type: Standard-derived + project rule
+  source: CATAS
+- id: SF-05
+  rule: Accessible zones
+  threshold: 'Tables: 500 mm in from edges where users sit, 200 mm from other edges; seats: 120 mm from sides and
+    front'
+  applies_to: Where SF-01..04 apply
+  type: Standard-derived
+  source: CATAS
+- id: SF-06
+  rule: Storage reach
+  threshold: Parts under 1000 mm above any surface a child can stand on count as reachable
+  applies_to: ST-04, ST-13
+  type: Standard-derived
+  source: CATAS citing EN 1176-1
+- id: SF-07
+  rule: Age scope of finger rules
+  threshold: CEN/TR 17202 covers adults and children over 36 months; under 36 months see CEN/TR 13387 series
+  applies_to: Target-age choice
+  type: Standard-derived
+  source: BSI (PD CEN/TR 17202)
+- id: SF-08
+  rule: Children's seating
+  threshold: EN 17191:2021 - seating for children who walk and sit by themselves; floor-placed, domestic and non-domestic,
+    indoor and outdoor; seating function only
+  applies_to: Benches, stools, seat surfaces
+  type: Standard-derived
+  source: BSI / EVS pages on EN 17191
+- id: SF-09
+  rule: Educational furniture
+  threshold: EN 1729-2 (2023, A1 Nov 2026) adds early-years requirements, a corner stability test and extra rules
+    for size marks 0-3
+  applies_to: If used in kindergartens or schools
+  type: Standard-derived
+  source: SATRA; ANSI preview
+- id: SF-10
+  rule: Sit-on tops
+  threshold: If children may sit or stand on a tabletop, check it as a seat for load and tip-over
+  applies_to: Play table
+  type: Project rule
+  source: Project rule
+- id: SF-11
+  rule: No rough timber
+  threshold: No rough-sawn or splintering surfaces within reach; sand smooth
+  applies_to: CP-11
+  type: Project rule
+  source: Project rule
+- id: SF-12
+  rule: Hardware cover
+  threshold: No protruding screw tips or heads; covers must not become small detachable parts for under-3s
+  applies_to: All CN
+  type: Project rule
+  source: Project rule
+- id: SF-13
+  rule: Finish
+  threshold: Paint, oil or lacquer declared to EN 71-3
+  applies_to: All visible surfaces
+  type: Project rule
+  source: Project rule
+- id: SF-14
+  rule: Load-bearing knock-down joints
+  threshold: Prefer CN-05 / CN-06 over cam locks in seating; plan a re-tighten check
+  applies_to: Seating, sit-on tops
+  type: Project rule
+  source: Project rule

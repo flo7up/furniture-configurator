@@ -1,0 +1,191 @@
+# CP - stock parts available at a Baumarkt / online shop
+# Source of truth for the configurator. Edit here, not in the Sheet.
+stock_parts:
+- id: CP-01
+  category: Board
+  item: Leimholzplatte 18 mm
+  standard_sizes: 800 / 1200 / 2000 long x 200 / 400 / 600 wide x 18
+  material_grade: Fichte, Kiefer, Buche; B/C or A/B; D3 glue
+  used_in: []
+  notes: Common default thickness
+  source: Hornbach DE / AT listings
+- id: CP-02
+  category: Board
+  item: Leimholzplatte 27-28 mm
+  standard_sizes: 800x600x28, 1200x200x28; Eiche 1200x600x27
+  material_grade: Fichte A/B, Eiche
+  used_in: []
+  notes: Enough screw depth for leg plates
+  source: Hornbach DE listings
+- id: CP-03
+  category: Board
+  item: Massivholzplatte 28 mm large
+  standard_sizes: 2500x1230x28
+  material_grade: Fichte, sanded
+  used_in: []
+  notes: Cut in store
+  source: Hornbach AT listing
+- id: CP-04
+  category: Sheet
+  item: Multiplexplatte Birke
+  standard_sizes: 2500x1250 or 2440x1220; 9/12/15/18/21/24 (30) mm
+  material_grade: Birch or eucalyptus/birch, BB/BB, phenolic glue
+  used_in: []
+  notes: Cut-to-size service at Hornbach / Bauhaus / toom
+  source: zeg-holz, Hornbach, toom, OBI
+- id: CP-05
+  category: Sheet
+  item: Fixmaß Multiplex
+  standard_sizes: 1200x600x12
+  material_grade: Birch BB/WG
+  used_in: []
+  notes: No cutting needed for some parts
+  source: Hornbach DE listing
+- id: CP-06
+  category: Timber
+  item: Kantholz gehobelt 44x44
+  standard_sizes: 44x44 x 2500 / 3000
+  material_grade: Fichte/Tanne, 4 sides planed, chamfered
+  used_in: []
+  notes: Smallest sensible leg section
+  source: Hornbach AT, Bauhaus listings
+- id: CP-07
+  category: Timber
+  item: Kantholz gehobelt 54x54
+  standard_sizes: 54x54 x 2500
+  material_grade: Fichte, planed
+  used_in: []
+  source: Hornbach DE listing
+- id: CP-08
+  category: Timber
+  item: Kantholz gehobelt 70x70 / 74x74
+  standard_sizes: 70x70 x 2000; 74x74 x 2500
+  material_grade: Fichte, planed
+  used_in: []
+  source: Hornbach DE / AT listings
+- id: CP-09
+  category: Timber
+  item: Rahmenholz gehobelt 34x34 / 45x45
+  standard_sizes: 34x34 x 1000; 45x45 x 2400
+  material_grade: Fichte/Tanne, Fichte/Kiefer
+  used_in: []
+  source: OBI, Hornbach AT listings
+- id: CP-10
+  category: Timber
+  item: Kantholz / Latte gehobelt (flat)
+  standard_sizes: 24x44, 24x74, 34x54, 44x74, 24x94 x 2500-3000
+  material_grade: Fichte, planed
+  used_in: []
+  source: Hornbach DE / AT listings
+- id: CP-11
+  category: Timber
+  item: Rahmenholz sägerau
+  standard_sizes: 38x58 x 2000 / 2500
+  material_grade: Fichte, rough sawn
+  used_in: []
+  notes: Not on reachable surfaces (splinters) - see SF-11
+  source: Bauhaus listing
+- id: CP-12
+  category: Dowel
+  item: Holzdübel geriffelt
+  standard_sizes: Ø6 / 8 / 10
+  material_grade: Beech
+  used_in:
+  - CN-02
+  source: OBI listing
+- id: CP-13
+  category: Fitting
+  item: Exzenterverbinder + Einschraubdübel
+  standard_sizes: Ø15 cam, Ø5 bolt bore; series for 12-15 mm and thicker panels
+  material_grade: Zinc die-cast / steel
+  used_in:
+  - CN-04
+  source: OBI / Hornbach (Hettich) listings
+- id: CP-14
+  category: Fitting
+  item: Verbindungsschraube + Quermutterbolzen
+  standard_sizes: M6; barrel nuts M6x10x13 / 16
+  material_grade: Steel, zinc-plated
+  used_in:
+  - CN-05
+  source: moebel.de (HEXATON), OBI listings
+- id: CP-15
+  category: Fitting
+  item: Einschraubmuffe / Hülsenmutter
+  standard_sizes: M4-M10 inserts; M6 sleeve nuts, Ø15 flat head
+  material_grade: Steel
+  used_in:
+  - CN-06
+  source: eBay, moebel.de listings
+- id: CP-16
+  category: Fitting
+  item: Stuhlwinkel / Verbindungsblech
+  standard_sizes: 50x50x15, 20x20x15; 15x40, 60x15
+  material_grade: Steel
+  used_in:
+  - CN-09
+  - CN-10
+  source: OBI / Hornbach (Hettich) listings
+- id: CP-17
+  category: Fitting
+  item: Euroschraube (Confirmat)
+  standard_sizes: e.g. 7x50
+  material_grade: Steel
+  used_in:
+  - CN-12
+  source: eBay listing
+- id: CP-18
+  category: Legs
+  item: Möbelfüße / Tischbeine + Anschraubplatte
+  standard_sizes: e.g. 150 mm conical beech sets; longer legs with M8
+  material_grade: Beech, metal
+  used_in:
+  - ST-02
+  - CN-08
+  notes: 'Kid-table heights need 400-600 mm legs: check availability'
+  source: Kaufland listing
+- id: CP-19
+  category: Profile
+  item: Aluminium system profiles + connectors
+  standard_sizes: 23.5 mm system; 7.5 mm model system
+  material_grade: Aluminium, PA connectors
+  used_in:
+  - ST-09
+  - ST-12
+  - CN-15
+  notes: Light duty
+  source: alfer product pages
+- id: CP-20
+  category: Consumable
+  item: Holzleim D3
+  standard_sizes: '-'
+  material_grade: PVAc, water resistant
+  used_in:
+  - CN-01
+  - CN-02
+  - CN-17
+  source: OBI listing
+- id: CP-21
+  category: Consumable
+  item: Kid-safe finish
+  standard_sizes: '-'
+  material_grade: Oil or lacquer declared to EN 71-3
+  used_in: []
+  notes: Project rule - see SF-13
+  source: Project rule
+- id: CP-22
+  category: Consumable
+  item: Möbelgleiter / Stellfüße
+  standard_sizes: Felt / plastic; M8 levelers
+  material_grade: '-'
+  used_in:
+  - CN-19
+  source: Typical practice
+- id: CP-23
+  category: Service
+  item: Zuschnitt (cut-to-size)
+  standard_sizes: Straight cuts from sheets and timber
+  material_grade: '-'
+  used_in: []
+  notes: Configurator output = cut list per shop
+  source: Bauhaus, Hornbach, toom pages
