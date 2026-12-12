@@ -33,17 +33,16 @@ import uuid
 from collections import OrderedDict
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
 from ..catalog import Catalog
+from ..provider import credentials_hint, fallback_args, make_client, provider_name
 from ..spec import DesignSpec
 from .team import (
     ADVICE_SCHEMA,
     AGENTS,
     COMMON,
     DESIGNER,
-    FALLBACK_BETA,
     REVIEW_ROUNDS,
     REVIEWER_TASK,
     SPECIALISTS,
@@ -118,18 +117,13 @@ def status() -> dict[str, Any]:
     """Whether chat can run here, without calling the API."""
     forced = os.environ.get("FC_ASSISTANT", "").strip().lower()
     agents = [{"id": a.id, "name": a.name, "color": a.color, "role": a.role} for a in AGENTS]
-    base = {"model": model_name(), "agents": agents}
+    base = {"model": model_name(), "provider": provider_name(), "agents": agents}
     if forced in {"0", "off", "false", "no"}:
         return {**base, "available": False, "reason": "The design assistant is switched off (FC_ASSISTANT=0)."}
-    has_env = any(os.environ.get(k) for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"))
-    config = Path(os.environ.get("ANTHROPIC_CONFIG_DIR", Path.home() / ".config" / "anthropic"))
-    if forced in {"1", "on", "true", "yes"} or has_env or config.is_dir():
+    hint = credentials_hint()
+    if forced in {"1", "on", "true", "yes"} or not hint:
         return {**base, "available": True, "reason": ""}
-    return {
-        **base, "available": False,
-        "reason": "No Claude API credentials on the server. Run `ant auth login` or set ANTHROPIC_API_KEY, "
-                  "then restart `fc serve`.",
-    }
+    return {**base, "available": False, "reason": hint}
 
 
 def to_param(block: Any) -> dict[str, Any]:
@@ -229,6 +223,8 @@ class Assistant:
         self.autograde = autograde
         self._system: tuple[int, str] = (-1, SYSTEM)
         self._background: set[asyncio.Task[Any]] = set()
+        # Called after every turn (also a failed or abandoned one) with the model and its token counts.
+        self.on_usage: Any = None
 
     # -- prompt ----------------------------------------------------------------------------------
 
@@ -258,9 +254,7 @@ class Assistant:
     @property
     def client(self) -> Any:
         if self._client is None:
-            import anthropic
-
-            self._client = anthropic.AsyncAnthropic()
+            self._client = make_client()
         return self._client
 
     def conversation(self, conversation_id: str | None) -> Conversation:
@@ -306,6 +300,11 @@ class Assistant:
                 if not task.done():
                     task.cancel()
                 conv.session.on_event = lambda event: None
+                if self.on_usage is not None:
+                    try:
+                        self.on_usage(self.model, dict(conv.log.usage))
+                    except Exception:
+                        log.exception("Could not record the turn's usage")
         if generation:
             yield {"type": "generation", "id": generation}
         yield {"type": "done"}
@@ -458,8 +457,7 @@ class Assistant:
                     messages=conv.messages,
                     output_config={"effort": LEAD_EFFORT},
                     cache_control={"type": "ephemeral"},
-                    betas=[FALLBACK_BETA],
-                    fallbacks="default",
+                    **fallback_args(),
                 ) as stream:
                     async for event in stream:
                         if event.type == "text":

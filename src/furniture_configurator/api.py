@@ -7,7 +7,11 @@ POST /api/part/preview  what one change to a part does, with every way to apply 
 GET  /api/assistant  whether the chat design assistant can run here, its model and agents
 POST /api/chat       one chat turn with the design assistant, streamed as server-sent events
 /api/quality/...     ratings, criteria, generations and eval runs (see quality_api)
+GET  /healthz        liveness probe
 The built web app (web/dist) is served at / when present.
+
+For a public deployment, guard.py adds an access code, a daily spend cap and a per-visitor chat limit
+(FC_ACCESS_CODE, FC_DAILY_BUDGET_USD, FC_CHAT_PER_HOUR); all are off unless set.
 
 Every chat turn is stored for rating in data/quality.sqlite3 (FC_DATA_DIR moves it; FC_RECORD=0 turns
 recording off).
@@ -21,14 +25,15 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .catalog import Catalog
 from .design import build, to_json
-from .evals.store import Store
+from .evals.store import Store, data_dir
+from .guard import ChatGuard, install_access_gate
 from .part_edits import PartError, inspect, preview
 from .preferences import offered
 from .quality_api import quality_router
@@ -145,6 +150,10 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
     `store` the quality store (tests pass one in a temporary folder)."""
     app = FastAPI(title="Furniture configurator", version="0.5.0")
     state: dict[str, Any] = {"assistant": assistant, "store": store}
+    guard = ChatGuard(data_dir())
+    install_access_gate(app)
+    if assistant is not None and hasattr(assistant, "on_usage"):
+        assistant.on_usage = guard.record
 
     def get_store() -> Store | None:
         if state["store"] is None and recording_on():
@@ -157,6 +166,7 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
             from .assistant import Assistant
 
             state["assistant"] = Assistant(catalog(), store=get_store())
+            state["assistant"].on_usage = guard.record
         return state["assistant"]
 
     def assistant_ready() -> tuple[bool, str]:
@@ -168,6 +178,10 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
             return False, "Install the api extra to use the design assistant."
         info = status()
         return info["available"], info["reason"]
+
+    @app.get("/healthz", include_in_schema=False)
+    def healthz() -> dict:
+        return {"ok": True}
 
     @app.get("/api/catalog")
     def get_catalog() -> dict:
@@ -202,11 +216,17 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
         info = status()
         if state["assistant"] is not None:
             info = {**info, "available": True, "reason": "", "model": state["assistant"].model}
-        return info
+        return {**info, "budget": guard.budget.status()}
 
     @app.post("/api/chat")
-    async def post_chat(req: ChatRequest) -> StreamingResponse:
+    async def post_chat(req: ChatRequest, request: Request) -> StreamingResponse:
+        refusal = guard.refuse(request)
+
         async def events() -> AsyncIterator[str]:
+            if refusal:
+                yield sse({"type": "error", "message": refusal})
+                yield sse({"type": "done"})
+                return
             try:
                 from .assistant import status
 
