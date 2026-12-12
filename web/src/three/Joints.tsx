@@ -266,6 +266,65 @@ function body(j: JointData, parts: Map<string, PartData>, params: Record<string,
         </mesh>
       );
     }
+    case "CN-26": {
+      // Cup hinge: the cup in the back of the door, an arm across to the cross plate on the cabinet side.
+      const r = (num(j.params.cup_d_mm, num(params.cup_d_mm, 35)) / 2) * M;
+      const dx = num(j.params.side_x, P[0]) - P[0];
+      const plateY = num(j.params.plate_y, P[1] + 37) - P[1];
+      const s = Math.sign(dx) || 1;
+      return (
+        <>
+          <Rod a={off(0, -1, 0)} b={off(0, -12, 0)} r={r} mat={steel} seg={24} />
+          <Box at={off(dx / 2, 7, 0).toArray()} size={[Math.abs(dx) * M, 14 * M, 12 * M]} mat={steel} />
+          <Box at={off(dx - s * 2, plateY, 0).toArray()} size={[3 * M, 52 * M, 18 * M]} mat={darkSteel} />
+        </>
+      );
+    }
+    case "CN-27": {
+      // Flap opening down: a piano hinge along the bottom edge, a folding stay each side, a magnetic catch.
+      const len = num(j.params.hinge_mm, 600) * M;
+      const w = num(j.params.width_mm, 32);
+      const stays = (j.params.stays as number[][] | undefined) ?? [];
+      const c = nums(j.params.catch);
+      return (
+        <>
+          <mesh material={steel} position={off(0, 1.5, 0)} rotation={[0, 0, Math.PI / 2]} castShadow>
+            <cylinderGeometry args={[0.0028, 0.0028, len, 10]} />
+          </mesh>
+          <Box at={off(0, w / 4 + 3, 0.6).toArray()} size={[len, 1.2 * M, (w / 2) * M]} mat={steel} />
+          {stays.map((t, i) => (
+            <Rod key={i} a={off(t[0] - P[0], t[1] - P[1], t[2] - P[2])} b={off(t[3] - P[0], t[4] - P[1], t[5] - P[2])}
+                 r={0.003} mat={steel} seg={8} />
+          ))}
+          {c.length === 3 && (
+            <Box at={off(c[0] - P[0], c[1] - P[1], c[2] - P[2]).toArray()} size={[75 * M, 17 * M, 19 * M]} mat={darkSteel} />
+          )}
+        </>
+      );
+    }
+    case "CN-28": {
+      // Flap opening up: two cup hinges under the shelf above, a spring stay on the side.
+      const r = (num(j.params.cup_d_mm, 35) / 2) * M;
+      const hinges = (j.params.hinges as number[][] | undefined) ?? [];
+      const stays = (j.params.stays as number[][] | undefined) ?? [];
+      const above = num(j.params.above_z, P[2]);
+      return (
+        <>
+          {hinges.map((h, i) => (
+            <group key={i} position={off(h[0] - P[0], h[1] - P[1], h[2] - P[2])}>
+              <Rod a={off(0, -1, 0)} b={off(0, -12, 0)} r={r} mat={steel} seg={24} />
+              <Box at={off(0, 18, (above - h[2]) / 2).toArray()} size={[14 * M, (above - h[2]) * M, 30 * M]} mat={steel} />
+            </group>
+          ))}
+          {stays.map((t, i) => (
+            <group key={i}>
+              <Rod a={off(t[0] - P[0], t[1] - P[1], t[2] - P[2])} b={off(t[3] - P[0], t[4] - P[1], t[5] - P[2])}
+                   r={0.007} mat={darkSteel} seg={12} />
+            </group>
+          ))}
+        </>
+      );
+    }
     default:
       return (
         <mesh material={steel}>

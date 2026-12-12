@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from ..catalog import Catalog
 from ..design import build, to_json
+from ..models import FRONT_KINDS
 from ..spec import DesignSpec
 
 
@@ -47,6 +48,15 @@ def spec_fields(cat: Catalog) -> dict[str, dict[str, Any]]:
             "How far the drawers may open. 0 = automatic: as far as the runners go while the open-drawer tip check "
             "passes (a travel stop is fitted when needed). Leave null unless the person asks.",
         ),
+        "fronts": nullable(
+            "array",
+            "Shelf with fronts (styles that list 'fronts' in their controls) only: what is in front of each "
+            "compartment, top to bottom, the whole list, one per compartment (shelves - 1). open; doors (cup hinges, "
+            "two doors when the opening is wide); drawer; flap_down (opens down to a small desk); flap_up (opens up; "
+            "it fails the safety check below a child's reach). Switch to the style with fronts first when the person "
+            "wants doors, drawers or flaps in a shelf.",
+            items={"type": "string", "enum": list(FRONT_KINDS)},
+        ),
         "tier": nullable("string", "Cost level.", enum=tiers),
         "prefs": nullable(
             "array",
@@ -75,6 +85,7 @@ class SpecChanges(BaseModel):
     sit_on: bool | None = None
     drawers: int | None = None
     drawer_travel_mm: int | None = None
+    fronts: list[str] | None = None
     tier: str | None = None
     prefs: list[str] | None = None
 
@@ -136,6 +147,8 @@ class DesignSession:
                     keep[key] = value
             if data.get("size_mark") in t.size_marks:
                 keep["size_mark"] = data["size_mark"]
+            if "fronts" in t.controls and data.get("fronts"):
+                keep["fronts"] = data["fronts"]
             data = keep
             notes.append("Switched style; sizes the new style does not allow went back to its defaults.")
         data.update(given)
@@ -211,6 +224,8 @@ def summary(r: dict[str, Any]) -> dict[str, Any]:
                         for c in prefs.get("changes", [])],
             "stays": [f"{k['label']}: {k['name'].lower()}. {k['note']}" for k in prefs.get("kept", [])],
         }
+    if r["spec"].get("fronts"):
+        out["fronts_top_to_bottom"] = r["spec"]["fronts"]
     if r.get("purchase"):
         p = r["purchase"]
         out["price"] = {"currency": p["currency"], **{k: money(v) for k, v in p["totals"].items()}}

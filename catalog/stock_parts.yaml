@@ -298,3 +298,46 @@ stock_parts:
   used_in:
   - CN-25
   source: Hornbach CH listing 8867532
+- id: CP-35
+  category: Fitting
+  item: Topfscharnier Ø 35 mm für innenliegende Türen (cup hinge, inset)
+  standard_sizes: Cup Ø 35 mm, 12 mm deep; doors 15-22 mm thick; opens 110°
+  material_grade: Steel, nickel-plated; clip-on arm, cross mounting plate and screws in the pack
+  used_in:
+  - CN-26
+  - CN-28
+  source: Hornbach CH listing 7781516 (Hettich)
+- id: CP-36
+  category: Fitting
+  item: Stangenscharnier 32 mm (piano hinge)
+  standard_sizes: 32 x 600 mm, 32 x 1200 mm; cut to length with a hacksaw
+  material_grade: Steel, nickel-plated
+  used_in:
+  - CN-27
+  source: Hornbach CH listings 5651967 (600 mm), 5651968 (1200 mm) (Hettich)
+- id: CP-37
+  category: Fitting
+  item: Universal-Klappenbeschlag 180 mm (flap stays, a pair)
+  standard_sizes: 180 mm long, 2 per pack
+  material_grade: Steel, nickel-plated; 12 kg per the listing
+  used_in:
+  - CN-27
+  notes: The listing does not say the stays brake the flap, so the checks treat them as unbraked
+  source: Hornbach CH listing 6794604 (Hettich)
+- id: CP-38
+  category: Fitting
+  item: XXL-Magnetschnäpper (magnetic catch)
+  standard_sizes: 75 x 19 x 17 mm, 10 per pack
+  material_grade: Plastic housing, steel counter plate; holds up to 10 kg
+  used_in:
+  - CN-27
+  source: Hornbach CH listing 8673890 (Hettich)
+- id: CP-39
+  category: Fitting
+  item: Klappenstütze Lift Basic (lift-up flap stay)
+  standard_sizes: 250 mm, spring; one for flaps up to 300 x 500 mm and 1.6 kg, two up to 500 x 600 mm and 3.2 kg
+  material_grade: Steel and plastic
+  used_in:
+  - CN-28
+  notes: Hettich gives 400 mm high and 600 mm wide as the most for a flap, hinged at the top with cup hinges
+  source: Hornbach CH listing 7832616; Hettich product page 9079593

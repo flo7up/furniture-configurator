@@ -68,6 +68,25 @@ moving_gaps:
   basis: secondary
   source: CATAS summary of CEN/TR 17202
 
+# SF-03 Flaps that fall: a flap must not fall shut (or open) on a child by itself. A flap that opens up must
+# stay where it is let go, the way toy-box lids must; one within a child's reach (SF-06) fails if its stay is
+# not sold as doing that. A flap that opens down and drops freely is flagged as a warning.
+flap_hold:
+  rule: SF-03
+  reach_mm: 1000              # SF-06: parts lower than this above the floor count as reachable
+  basis: secondary
+  source: >-
+    CATAS summary of CEN/TR 17202 (movement only where the user controls it); ASTM F834 lid support rule for toy
+    chests (a lid must not drop more than 12.7 mm from any position between 50.8 mm open and 60 degrees), as
+    summarised by the US CPSC, applied here to flaps that open up
+
+# FR-08 Load on a flap that opens down: its own weight plus what is put on it, within the stays' rating.
+flap_load:
+  rule: FR-08
+  load_kg: 5                  # things on the open flap, or a child's arms leaning on it
+  basis: project
+  source: Stay rating from the Hornbach CH listing; the load on the flap is a project value
+
 # FR-06 Shelf sag under books.
 shelf_sag:
   rule: FR-06

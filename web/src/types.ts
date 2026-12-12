@@ -17,13 +17,15 @@ export interface DesignSpec {
   leg_inset_mm?: number | null;
   drawers?: number | null;
   drawer_travel_mm?: number | null;
+  /** One per compartment, top to bottom (shelf with fronts). */
+  fronts?: string[] | null;
   prefs?: string[];
   shop?: string;
 }
 
 export type Control =
   | "size_mark" | "length_mm" | "width_mm" | "height_mm" | "shelves" | "leg_section_mm" | "leg_inset_mm" | "sit_on"
-  | "drawers";
+  | "drawers" | "fronts";
 
 export interface Preset {
   label: string;
@@ -32,6 +34,7 @@ export interface Preset {
   height_mm?: number;
   shelves?: number;
   leg_inset_mm?: number;
+  fronts?: string[];
 }
 
 export interface OptionInfo {
@@ -46,7 +49,7 @@ export interface OptionInfo {
   structure: { id: string; pattern: string };
   defaults: {
     size_mark?: number; length_mm: number; width_mm: number; height_mm?: number; shelves?: number;
-    tier: string; leg_inset_mm: number; drawers?: number;
+    tier: string; leg_inset_mm: number; drawers?: number; fronts?: string[];
   };
   limits: Record<string, [number, number]>;
   size_marks: number[];
@@ -57,6 +60,8 @@ export interface OptionInfo {
   presets: Preset[];
   labels: Record<string, string>;
   roles: Record<string, { kind: string | null; tier_role: string }>;
+  /** What a compartment can have in front of it, in the order to offer them. */
+  fronts?: { id: string; label: string }[];
 }
 
 export interface ProductInfo {

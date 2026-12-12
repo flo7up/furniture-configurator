@@ -157,6 +157,7 @@ export default function App() {
       leg_section_mm: spec.leg_section_mm ?? null,
       leg_inset_mm: spec.leg_inset_mm ?? resolved?.leg_inset_mm ?? d.leg_inset_mm,
       drawers: option.controls.includes("drawers") ? (spec.drawers ?? resolved?.drawers ?? d.drawers ?? 0) : null,
+      fronts: option.controls.includes("fronts") ? (spec.fronts ?? resolved?.fronts ?? d.fronts ?? []) : null,
       species: spec.species ?? {},
       prefs: spec.prefs ?? resolved?.prefs ?? [],
     };
@@ -291,6 +292,7 @@ export default function App() {
         shelves: o.controls.includes("shelves") && within(o, "shelves", values.shelves) ? values.shelves : null,
         sit_on: o.controls.includes("sit_on") && option?.controls.includes("sit_on") ? values.sit_on : undefined,
         drawers: o.controls.includes("drawers") && within(o, "drawers", values.drawers) ? values.drawers : null,
+        fronts: o.controls.includes("fronts") && values.fronts?.length ? values.fronts : null,
         tier: values.tier,
         species: {},
         prefs: values.prefs,
@@ -484,6 +486,8 @@ export default function App() {
   const total = good?.purchase.totals.total;
   const okTiers = result?.tiers.filter((t) => t.ok) ?? [];
   const pairable = option.product !== "shelf";
+  // what the open toggle moves: drawers only, or doors and flaps too
+  const openWhat = (current?.movers ?? []).some((m) => m.kind === "hinge") ? "doors, flaps and drawers" : "drawers";
   const figureSpecsFor = capture ? [] : figureSpecs(figures, catalog.size_marks, values.size_mark);
   const pairTitle = option.product === "bench" ? "Matching table height" : "Matching seat height";
   const tabs: [Tab, string][] = [
@@ -595,8 +599,8 @@ export default function App() {
                   setOpened(!opened);
                   if (!opened) setExploded(false);
                 }}
-                title={opened ? "Close the drawers" : "Open the drawers"}
-                aria-label={opened ? "Close the drawers" : "Open the drawers"}
+                title={`${opened ? "Close" : "Open"} the ${openWhat}`}
+                aria-label={`${opened ? "Close" : "Open"} the ${openWhat}`}
                 aria-pressed={opened}
                 disabled={guideStep !== null}
               >

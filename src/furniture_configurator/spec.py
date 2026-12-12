@@ -28,6 +28,10 @@ class DesignSpec(BaseModel):
         default=None,
         description="How far the drawers open; unset = as far as the runners allow while the tip check passes",
     )
+    fronts: list[str] | None = Field(
+        default=None,
+        description="One front per compartment, top to bottom: open, doors, drawer, flap_down or flap_up",
+    )
     prefs: list[str] = Field(
         default_factory=list, description="Build preferences from preferences.yaml (wood, one_shop, hand_tools, beginner)",
     )
@@ -52,14 +56,25 @@ def with_defaults(spec: DesignSpec, cat: Catalog) -> DesignSpec:
         value = getattr(spec, name)
         return value if value is not None else d.get(name, fallback)
 
+    fronts = spec.fronts  # kept for an option without fronts, so validate() can name the problem
+    if "fronts" in t.controls:
+        # one per compartment; when the shelf count changes, the list keeps its bottom end (drawers stay low)
+        fronts = list(spec.fronts if spec.fronts is not None else d.get("fronts", []))
+        n = (pick("shelves") or 2) - 1
+        fronts = (["open"] * max(0, n - len(fronts)) + fronts)[-n:] if n > 0 else []
+
     return spec.model_copy(
         update={
+            "fronts": fronts,
             "size_mark": pick("size_mark") if t.size_marks else None,
             "length_mm": pick("length_mm"),
             "width_mm": pick("width_mm"),
             "height_mm": pick("height_mm") if t.height_from == "free" else None,
             "shelves": pick("shelves") if "shelves" in t.limits else None,
-            "drawers": pick("drawers", 0) if "drawers" in t.limits else (spec.drawers or None),
+            "drawers": (
+                pick("drawers", 0) if "drawers" in t.limits
+                else fronts.count("drawer") if "fronts" in t.controls else (spec.drawers or None)
+            ),
             "tier": pick("tier"),
             # catalog order, no repeats; unknown ids stay so validate() can name them
             "prefs": [p for p in cat.preferences if p in spec.prefs] + [p for p in spec.prefs if p not in cat.preferences],
@@ -74,7 +89,7 @@ def label(t: DesignTemplate, key: str) -> str:
     defaults = {
         "length_mm": "Length", "width_mm": "Depth", "height_mm": "Height", "shelves": "Shelves",
         "leg_inset_mm": "Leg inset", "leg_section_mm": "Leg section", "size_mark": "Size mark",
-        "drawers": "Drawers", "drawer_travel_mm": "Drawer travel",
+        "drawers": "Drawers", "drawer_travel_mm": "Drawer travel", "fronts": "Fronts",
     }
     return t.labels.get(key, defaults.get(key, key))
 
@@ -101,7 +116,13 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
             f"{label(t, 'width_mm')} must not exceed {label(t, 'length_mm').lower()} "
             "(the grain runs along the length)"
         )
-    if spec.drawers and "drawers" not in t.limits:
+    kinds = t.params.get("fronts", {}).get("kinds", {}) if "fronts" in t.controls else {}
+    if not kinds and any(f != "open" for f in spec.fronts or []):
+        errors.append(f"The {t.name} style ({option.id}) has no fronts; choose the style with fronts")
+    for f in spec.fronts or []:
+        if kinds and f not in kinds:
+            errors.append(f"Unknown front {f} (choose from {', '.join(kinds)})")
+    if spec.drawers and "drawers" not in t.limits and not kinds:
         errors.append(f"The {t.name} style ({option.id}) cannot take drawers yet")
     if not spec.drawers and spec.drawer_travel_mm is not None:
         errors.append(f"{option.id} has no drawers, so it has no drawer travel")

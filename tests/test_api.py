@@ -14,7 +14,7 @@ def client():
 def test_catalog_lists_products_options_tiers_and_size_marks(client):
     j = client.get("/api/catalog").json()
     assert [p["id"] for p in j["products"]] == ["play-table", "desk", "bench", "shelf"]
-    assert {o["id"] for o in j["options"]} == {"PT-A", "PT-B", "DK-A", "DK-B", "BN-A", "BN-B", "SH-A"}
+    assert {o["id"] for o in j["options"]} == {"PT-A", "PT-B", "DK-A", "DK-B", "BN-A", "BN-B", "SH-A", "SH-B"}
     assert [t["id"] for t in j["tiers"]] == ["essential", "select", "premium"]
     assert any(m["size_mark"] == 2 and m["table_height_mm"] == 530 for m in j["size_marks"])
     desk = next(o for o in j["options"] if o["id"] == "DK-A")

@@ -568,3 +568,125 @@ connections:
     params_source: >-
       Two thirds of the depth is the usual most a drawer on wooden runners opens; strip size from the Hornbach CH
       listing; clearance typical practice
+- id: CN-26
+  connection: Cup hinge, inset door
+  shop_term: Topfscharnier Ø 35 mm für innenliegende Türen
+  hardware_spec: >-
+    The hinge's cup sits in a 35 mm hole in the back of the door; its arm clips onto a cross mounting plate
+    screwed to the inside of the cabinet side. Screws come with the hinge
+  drilling: 35 mm Forstner bit, 13 mm deep, square to the face (a drill guide or drill stand); pilot holes for the plate
+  strength: Two hinges for a door up to 900 mm high, three up to 1600 mm, four up to 2000 mm
+  knock_down: 'Yes'
+  tool_tier: T1
+  metal: true
+  power_tools: true
+  min_thickness: Door 15-22 mm
+  kid_notes: The hinge sits inside the cabinet; the 3 mm gaps around the door stay well under 8 mm (SF-02)
+  source: Hornbach CH listing 7781516 (Hettich, opens 110°, doors 15-22 mm, cup 12 mm deep)
+  hardware:
+  - component: cup-hinge-inset
+    label: Cup hinge 35 mm, inset, with mounting plate
+    stock: CP-35
+    qty: 1
+  params:
+    cup_d_mm: 35
+    cup_depth_mm: 13            # the cup is 12 mm deep; 1 mm more so it sits flat
+    cup_from_edge_mm: 21.5      # cup centre from the hinge edge of the door: half the cup + 4 mm
+    plate_from_front_mm: 37     # mounting plate's centre line from the front edge of the side
+    from_end_mm: 100            # top and bottom hinge from the ends of the door
+    opening_deg: 110
+    door_thickness_mm: [15, 22]
+    hinges_by_height: [[900, 2], [1600, 3], [2000, 4]]   # door height up to, hinges
+    holes:
+    - {d_mm: 35, depth_mm: 13, open: false}
+    params_source: >-
+      Cup, depth, door thickness and angle from the Hornbach CH listing; 4 mm boring distance, 37 mm plate line
+      (System 32) and the hinge count per door height are hinge makers' usual figures: the hinge's own leaflet wins
+- id: CN-27
+  connection: Flap opening down (piano hinge, flap stays, magnetic catch)
+  shop_term: Stangenscharnier, Klappenhalter, Magnetschnäpper
+  hardware_spec: >-
+    A piano hinge along the bottom edge joins the flap to the shelf below. Two stays, one each side, hold it
+    level when open; a magnetic catch under the shelf above keeps it shut
+  drilling: Pilot holes only; the piano hinge is cut to length with a hacksaw
+  strength: 12 kg on the pair of stays (Hornbach listing)
+  knock_down: 'Yes'
+  tool_tier: T1
+  metal: true
+  min_thickness: Flap 15 mm+
+  kid_notes: >-
+    The stays stop the flap level, so it becomes a small desk. They do not brake it: the flap drops open by its
+    own weight once the catch lets go (SF-03)
+  source: Hornbach CH listings 5651967, 5651968, 6794604, 8673890 (Hettich)
+  hardware:
+  - component: piano-hinge-{length}
+    label: Piano hinge 32 x {length} mm
+    stock: CP-36
+    qty: 1
+  - component: flap-stay-pair
+    label: Flap stays 180 mm (a pair)
+    stock: CP-37
+    qty: 1
+  - component: magnet-catch
+    label: Magnetic catch
+    stock: CP-38
+    qty: 1
+  - component: wood-screw-4x16
+    label: Wood screw 4 x 16 mm
+    stock: CP-28
+    qty: 16
+    length_mm: 16
+    through_mm: 0
+    into: surface
+  params:
+    lengths_mm: [600, 1200]     # piano hinge lengths the shop sells
+    hinge_margin_mm: 20         # the hinge stops this far short of each end of the flap
+    hinge_width_mm: 32
+    stay_mm: 180
+    stay_load_kg: 12            # the pair together
+    braked: false               # the listing names no brake
+    opening_deg: 90
+    params_source: Hinge lengths, stay length and load from the Hornbach CH listings; margin typical practice
+- id: CN-28
+  connection: Flap opening up (cup hinges, lift-up stays)
+  shop_term: Topfscharnier, Klappenstütze Lift Basic
+  hardware_spec: >-
+    Two cup hinges along the top edge join the flap to the shelf above; a spring stay on one side (two for a
+    bigger flap) pushes it up and holds it open
+  drilling: 35 mm Forstner bit for the hinge cups; pilot holes for the stays
+  strength: One stay for flaps up to 300 x 500 mm and 1.6 kg, two up to 400 x 600 mm and 3.2 kg
+  knock_down: 'Yes'
+  tool_tier: T1
+  metal: true
+  power_tools: true
+  min_thickness: Flap 15-22 mm
+  kid_notes: >-
+    The stay holds the flap fully open; it is not sold as holding it in every position, so a flap that is let go
+    half open falls shut (SF-03)
+  source: Hornbach CH listings 7781516, 7832616; Hettich product page 9079593
+  hardware:
+  - component: cup-hinge-inset
+    label: Cup hinge 35 mm, inset, with mounting plate
+    stock: CP-35
+    qty: 2
+  - component: flap-stay-lift
+    label: Lift-up flap stay
+    stock: CP-39
+    qty: 1
+  params:
+    cup_d_mm: 35
+    cup_depth_mm: 13
+    cup_from_edge_mm: 21.5
+    hinge_from_end_mm: 80       # hinges this far in from each end of the flap
+    plate_from_front_mm: 37     # mounting plates under the shelf above, centre line from its front edge
+    opening_deg: 95
+    holds_any_position: false   # neither listing says it stops in every position
+    stay_component: flap-stay-lift
+    stays:                      # the first rule the flap fits picks the number of stays
+    - {count: 1, max_width_mm: 500, max_height_mm: 300, max_kg: 1.6}
+    - {count: 2, max_width_mm: 600, max_height_mm: 400, max_kg: 3.2}
+    holes:
+    - {d_mm: 35, depth_mm: 13, open: false}
+    params_source: >-
+      Stay limits from the Hornbach CH listing (one or two stays) and Hettich (400 mm high, 600 mm wide at most);
+      opening angle from the Hettich page

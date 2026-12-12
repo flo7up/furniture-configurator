@@ -86,11 +86,12 @@ catalog/            Pattern library (source of truth), one YAML per layer
   shops/*.yaml          dated SKU and price tables (Hornbach CH, OBI CH)
   repos.yaml            RP existing projects assessed for reuse
 src/furniture_configurator/   models, catalog loader, CLI
-  generators/           parametric builders per structure (ST-01 frame, ST-02 direct legs)
+  generators/           parametric builders per structure (ST-01 frame, ST-02 direct legs, ST-04 shelf);
+                        fronts.py builds drawers, doors on cup hinges and flaps (down or up) for any of them
   materials.py          pick a species and stock size per part for a cost level
   purchase.py           shopping list: timber packed onto stock lengths with saw kerf, boards, hardware packs, oil
   instructions.py       build manual steps with hints for the 3D step view
-  checks.py             tip-over, knee room, sag and sway checks (limits in catalog/checks.yaml)
+  checks.py             tip-over, knee room, sag, sway, open-front and flap checks (limits in catalog/checks.yaml)
   preferences.py        build preferences: switch joints to the option's alternatives, report what stays
   design.py, api.py     one design end to end; FastAPI app
   assistant/            chat design assistant: tools for Claude, reviewer and specialists, the lead designer's loop

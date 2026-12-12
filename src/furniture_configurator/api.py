@@ -70,6 +70,10 @@ def catalog_json(cat: Catalog) -> dict:
                 "labels": {k: label(d, k) for k in
                            ("length_mm", "width_mm", "height_mm", "shelves", "leg_inset_mm", "leg_section_mm")},
                 "roles": {k: {"kind": r.kind, "tier_role": r.tier_role or k} for k, r in d.roles.items()},
+                # what each compartment can have in front of it (SH-B), in the order to offer them
+                "fronts": [{"id": k, "label": v.get("label", k)}
+                           for k, v in d.params.get("fronts", {}).get("kinds", {}).items()]
+                if "fronts" in d.controls else [],
             }
         )
     products = [

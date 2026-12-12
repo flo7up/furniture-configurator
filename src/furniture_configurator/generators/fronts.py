@@ -1,9 +1,9 @@
-"""Moving fronts shared by the generators: drawers on runners (doors and flaps follow the same pattern).
+"""Moving fronts shared by the generators: drawers on runners, doors on cup hinges, flaps.
 
 A generator describes each opening as a Bay: a rectangle in the front plane, the free depth behind it
-and the parts on either side the runners screw to. `drawer()` turns a bay into the drawer's parts,
-its joints and a Mover the 3D view animates. Every size comes from the bay, the template's
-`params.drawers` and the runner connection's params in the catalog.
+and the parts around it the hardware screws to. `drawer()`, `doors()` and `flap()` turn a bay into the
+front's parts, its joints and the Movers the 3D view animates. Every size comes from the bay, the
+template's `params.drawers` / `params.fronts` and the connection's params in the catalog.
 """
 from __future__ import annotations
 
@@ -32,6 +32,21 @@ class Bay:
     front_drop: float = 0.0  # the front hangs this far below z0 (keeps a gap at the top without ripping)
     reveal: float = 3.0  # gap left and right of the front, and above it
     explode: tuple[float, float, float] = (0.0, -1.0, 0.0)  # direction the drawer comes out
+    below: str = ""  # part id under the opening (a shelf), for flaps hinged at the bottom
+    name: str = ""  # "Drawer 2"; empty: the generator's default
+    carrier: str = "bearer"  # what the fixed runner strips are glued to, in part names
+    deeper: str = "Choose a deeper top."  # the fix when the runners do not fit behind the front
+    room: str = "the aprons give"  # what limits the height, in messages
+
+
+@dataclass
+class Front:
+    """A door pair, a door or a flap built in a bay."""
+
+    parts: list[Part]
+    joints: list[Joint]
+    movers: list[Mover]
+    info: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -55,7 +70,7 @@ def wooden(rp: dict) -> bool:
     return "lengths_mm" not in rp
 
 
-def runner_length(ctx: Context, free_depth: float) -> int:
+def runner_length(ctx: Context, free_depth: float, deeper: str = "Choose a deeper top.") -> int:
     """Longest runner whose length plus the catalog's extra depth fits behind the front.
 
     Wooden strips are cut to the box depth: the free depth less the extra, rounded down to the step.
@@ -66,7 +81,7 @@ def runner_length(ctx: Context, free_depth: float) -> int:
         if n < p["min_length_mm"]:
             raise DesignError(
                 f"There is {free_depth:.0f} mm behind the drawer front; a drawer on wooden runners needs "
-                f"{p['min_length_mm'] + p.get('depth_extra_mm', 0)} mm. Choose a deeper top."
+                f"{p['min_length_mm'] + p.get('depth_extra_mm', 0)} mm. {deeper}"
             )
         return n
     fits = [n for n in p["lengths_mm"] if n + p.get("depth_extra_mm", 0) <= free_depth]
@@ -74,7 +89,7 @@ def runner_length(ctx: Context, free_depth: float) -> int:
         need = min(p["lengths_mm"]) + p.get("depth_extra_mm", 0)
         raise DesignError(
             f"There is {free_depth:.0f} mm behind the drawer front; the shortest drawer runner needs {need} mm. "
-            "Choose a deeper top."
+            + deeper
         )
     return max(fits)
 
@@ -106,7 +121,7 @@ def drawer(ctx: Context, bay: Bay, front_m: Material, box_m: Material, bottom_m:
     fw, fh = fx1 - fx0, fz1 - fz0
     y_inner = bay.y_face + ft  # back face of the front
 
-    length = runner_length(ctx, bay.y_back - y_inner)
+    length = runner_length(ctx, bay.y_back - y_inner, bay.deeper)
     bd = float(length)  # box depth = runner length
     bw = bay.x1 - bay.x0 - 2 * sp
     zb = bay.z0 + rp.get("bottom_space_mm", 0)  # underside of the bottom
@@ -117,7 +132,7 @@ def drawer(ctx: Context, bay: Bay, front_m: Material, box_m: Material, bottom_m:
     if hs < min_side:
         need = min_side + tb + rp.get("bottom_space_mm", 0) + dp["top_space_mm"]
         raise DesignError(
-            f"Drawers need {need:.0f} mm of height under the top for the runners; the aprons give {bay.z1 - bay.z0:.0f} mm."
+            f"Drawers need {need:.0f} mm of height for the runners; {bay.room} {bay.z1 - bay.z0:.0f} mm."
         )
     if bw - 2 * ts < 100:
         raise DesignError(f"Drawer {i} would be only {bw - 2 * ts:.0f} mm wide inside. Choose fewer drawers.")
@@ -140,7 +155,8 @@ def drawer(ctx: Context, bay: Bay, front_m: Material, box_m: Material, bottom_m:
     xm = (bay.x0 + bay.x1) / 2
     ex = bay.explode
     pid = f"drawer-{i}"
-    name = f"Drawer {i}" if ctx.spec.drawers and ctx.spec.drawers > 1 else "Drawer"
+    many = bool(ctx.spec.drawers and ctx.spec.drawers > 1)
+    name = bay.name or (f"Drawer {i}" if many else "Drawer")
     out = lambda k: (ex[0] * k, ex[1] * k, ex[2] * k)
     parts = [
         Part(
@@ -189,7 +205,7 @@ def drawer(ctx: Context, bay: Bay, front_m: Material, box_m: Material, bottom_m:
             fixed.append(
                 Part(
                     id=f"{pid}-rail-{k}", label=f"B{i}{k.upper()}S", role="runners",
-                    name=f"Runner strip on the {side} bearer" + (f", drawer {i}" if ctx.spec.drawers and ctx.spec.drawers > 1 else ""),
+                    name=f"Runner strip on the {side} {bay.carrier}" + (f", {name.lower()}" if many else ""),
                     material=strip_m, length_mm=rail_len, width_mm=sh, thickness_mm=sth,
                     center=(x_bear, y_inner + rail_len / 2, bay.z0 + sh / 2), size=(sth, rail_len, sh), grain="y",
                     explode=(sgn * 30, 0, -120),
@@ -286,6 +302,177 @@ def drawer(ctx: Context, bay: Bay, front_m: Material, box_m: Material, bottom_m:
         info={"front": front, "front_y": bay.y_face, "front_top_z": fz1, "x": xm, "stop": stop,
               "reveal_mm": bay.reveal, "volume_dm3": math.prod(inside) / 1e6,
               "runner": "wood" if wood else "bought"},
+    )
+
+
+def _knob(ctx: Context, jid: str, part: str, at: tuple[float, float, float], explode: tuple[float, float, float]) -> Joint:
+    knob_p = ctx.connection_params("knob")
+    return Joint(
+        id=jid, kind="knob", connection=ctx.joint("knob").connection, parts=[part], position=at,
+        hardware=ctx.hardware("knob"), direction=(0, -1, 0), explode=explode,
+        params={"diameter_mm": knob_p.get("diameter_mm", 40), "projection_mm": knob_p.get("projection_mm", 28)},
+    )
+
+
+def _kg(ctx: Context, m: Material, w: float, h: float) -> float:
+    return w * h * m.thickness_mm / 1e9 * ctx.cat.species(m.species).density_kg_m3
+
+
+def doors(ctx: Context, bay: Bay, front_m: Material, tag: str) -> Front:
+    """One door hinged on the left, or two meeting in the middle, inset in the bay on cup hinges.
+
+    `tag` makes the ids unique (the compartment number); the hinge count follows the door's height.
+    """
+    fp = ctx.template.params["fronts"]
+    js = ctx.joint("door_hinge")
+    cp = ctx.cat.connections[js.connection].params
+    r, ft = bay.reveal, front_m.thickness_mm
+    lo, hi = cp.get("door_thickness_mm", (0, 1e9))
+    if not lo <= ft <= hi:
+        raise DesignError(f"These cup hinges take doors {lo}-{hi} mm thick; the fronts are {ft:g} mm.")
+    span = bay.x1 - bay.x0
+    two = span - 2 * r > fp["max_door_width_mm"]
+    w = (span - 3 * r) / 2 if two else span - 2 * r
+    h = bay.z1 - bay.z0 - 2 * r
+    count = next((n for top, n in cp["hinges_by_height"] if h <= top), None)
+    if count is None:
+        tallest = cp["hinges_by_height"][-1][0]
+        raise DesignError(f"A door {h:.0f} mm high is taller than cup hinges carry ({tallest} mm). Add a shelf to split it.")
+    z0 = bay.z0 + r
+    end = min(cp["from_end_mm"], h / 4)
+    zs = [z0 + end + k * (h - 2 * end) / (count - 1) for k in range(count)]
+    label = bay.name or f"Door {tag}"
+    leaves = [("l", bay.x0 + r, 1, bay.sides[0])] + ([("r", bay.x1 - r, -1, bay.sides[1])] if two else [])
+    parts: list[Part] = []
+    joints: list[Joint] = []
+    movers: list[Mover] = []
+    for k, x_h, sgn, side in leaves:
+        pid = f"door-{tag}" + (k if two else "")
+        name = f"{label}, {'left' if sgn > 0 else 'right'}" if two else label
+        x_free = x_h + sgn * w
+        upright = h >= w  # the grain runs along the door's longer side
+        parts.append(
+            Part(
+                id=pid, label=f"D{tag}" + (k.upper() if two else ""), role="fronts", name=name, material=front_m,
+                length_mm=h if upright else w, width_mm=w if upright else h, thickness_mm=ft,
+                center=((x_h + x_free) / 2, bay.y_face + ft / 2, z0 + h / 2), size=(w, ft, h),
+                grain="z" if upright else "x",
+                explode=(sgn * -40, -330, 0),
+            )
+        )
+        for i, z in enumerate(zs, 1):
+            joints.append(
+                Joint(
+                    id=f"{pid}-hinge-{i}", kind="door_hinge", connection=js.connection, parts=[side, pid],
+                    position=(x_h + sgn * cp["cup_from_edge_mm"], bay.y_face + ft, z),
+                    hardware=ctx.hardware("door_hinge"), direction=(0, 1, 0), explode=(sgn * -20, -250, 0),
+                    params={"side_x": bay.x0 if sgn > 0 else bay.x1, "plate_y": bay.y_face + cp["plate_from_front_mm"],
+                            "cup_d_mm": cp["cup_d_mm"], "hinge_edge_x": x_h},
+                )
+            )
+        knob = _knob(ctx, f"{pid}-knob", pid, (x_free - sgn * fp["knob_from_edge_mm"], bay.y_face, z0 + h / 2),
+                     (sgn * -40, -380, 0))
+        joints.append(knob)
+        movers.append(
+            Mover(
+                id=pid, kind="hinge", label=name, parts=[pid], joints=[knob.id],
+                axis=(0.0, 0.0, -1.0) if sgn > 0 else (0.0, 0.0, 1.0), origin=(x_h, bay.y_face, 0.0),
+                angle_deg=float(cp["opening_deg"]), params={"hinges": count},
+            )
+        )
+    return Front(
+        parts=parts, joints=joints, movers=movers,
+        info={"kind": "doors", "parts": [p.id for p in parts], "reveal_mm": r, "bottom_z": z0, "top_z": z0 + h,
+              "hinges": count, "leaves": len(leaves), "width_mm": w, "height_mm": h,
+              "mass_kg": _kg(ctx, front_m, w, h), "hinge_z": zs},
+    )
+
+
+def flap(ctx: Context, bay: Bay, front_m: Material, tag: str, down: bool) -> Front:
+    """A flap inset in the bay: hinged at the bottom on a piano hinge with two stays (down), or at the
+    top on cup hinges with spring stays (up)."""
+    fp = ctx.template.params["fronts"]
+    kind = "flap_down" if down else "flap_up"
+    js = ctx.joint(kind)
+    cp = ctx.cat.connections[js.connection].params
+    r, ft = bay.reveal, front_m.thickness_mm
+    fx0, fx1, fz0, fz1 = bay.x0 + r, bay.x1 - r, bay.z0 + r, bay.z1 - r
+    w, h = fx1 - fx0, fz1 - fz0
+    xm = (fx0 + fx1) / 2
+    kg = _kg(ctx, front_m, w, h)
+    pid = f"flap-{tag}"
+    name = bay.name or f"Flap {tag}"
+    upright = h > w  # the grain runs along the flap's longer side, as on doors
+    part = Part(
+        id=pid, label=f"L{tag}", role="fronts", name=name, material=front_m,
+        length_mm=h if upright else w, width_mm=w if upright else h, thickness_mm=ft,
+        center=(xm, bay.y_face + ft / 2, (fz0 + fz1) / 2), size=(w, ft, h), grain="z" if upright else "x",
+        explode=(0, -330, 0),
+    )
+    y_in = bay.y_face + ft
+    if down:
+        cut = w - 2 * cp["hinge_margin_mm"]
+        length = next((n for n in cp["lengths_mm"] if n >= cut), None)
+        if length is None:
+            raise DesignError(f"The flap is {w:.0f} mm wide; the longest piano hinge is {max(cp['lengths_mm'])} mm.")
+        stay = cp["stay_mm"]
+        main = Joint(
+            id=f"{pid}-hinge", kind=kind, connection=js.connection,
+            parts=[bay.below, pid, *bay.sides, bay.above], position=(xm, bay.y_face, fz0),
+            hardware=[_format(hw, length=length) for hw in ctx.hardware(kind)], direction=(0, 0, 1),
+            explode=(0, -250, -40),
+            params={
+                "hinge_mm": cut, "length_mm": length, "width_mm": cp.get("hinge_width_mm", 32),
+                # stays fold up against the sides when the flap is shut
+                "stays": [[x, y_in + 15, fz0 + 25, x, y_in + 15 + stay * 0.45, fz0 + 25 + stay * 0.89]
+                          for x in (bay.x0 + 4, bay.x1 - 4)],
+                "catch": [xm, y_in + 9, bay.z1 - 8.5],
+            },
+        )
+        knob = _knob(ctx, f"{pid}-knob", pid, (xm, bay.y_face, fz1 - fp["knob_from_edge_mm"]), (0, -380, 0))
+        mover = Mover(
+            id=pid, kind="hinge", label=name, parts=[pid], joints=[knob.id], axis=(1.0, 0.0, 0.0),
+            origin=(0.0, bay.y_face, fz0), angle_deg=float(cp["opening_deg"]), params={},
+        )
+        info = {"surface_z": fz0 + ft, "hinge_cut_mm": cut, "hinge_length_mm": length,
+                "rating_kg": cp["stay_load_kg"], "braked": bool(cp.get("braked", False))}
+    else:
+        rule = next((s for s in cp["stays"] if w <= s["max_width_mm"] and h <= s["max_height_mm"] and kg <= s["max_kg"]), None)
+        if rule is None:
+            big = cp["stays"][-1]
+            fixes = ["doors for this compartment", "a narrower shelf"]
+            if h > big["max_height_mm"] or kg > big["max_kg"]:
+                fixes.append("more shelves, so the compartment gets lower")
+            if w <= big["max_width_mm"] and kg <= big["max_kg"]:
+                fixes.remove("a narrower shelf")
+            raise DesignError(
+                f"A flap that opens up can be at most {big['max_width_mm']} mm wide, {big['max_height_mm']} mm high "
+                f"and {big['max_kg']:g} kg with the stays the shop sells; this one is {w:.0f} x {h:.0f} mm, {kg:.1f} kg. "
+                "Choose " + (f"{', '.join(fixes[:-1])} or {fixes[-1]}." if len(fixes) > 1 else f"{fixes[0]}.")
+            )
+        hw = [x.model_copy(update={"qty": rule["count"]}) if x.component == cp["stay_component"] else x
+              for x in ctx.hardware(kind)]
+        end = cp["hinge_from_end_mm"]
+        main = Joint(
+            id=f"{pid}-hinge", kind=kind, connection=js.connection, parts=[bay.above, pid, *bay.sides],
+            position=(xm, y_in, fz1), hardware=hw, direction=(0, 1, 0), explode=(0, -250, 40),
+            params={
+                "hinges": [[x, y_in, fz1 - cp["cup_from_edge_mm"]] for x in (fx0 + end, fx1 - end)],
+                "above_z": bay.z1, "cup_d_mm": cp["cup_d_mm"],
+                "stays": [[x, y_in + 20, fz1 - 40, x, y_in + 160, fz1 - 120]
+                          for x in ([bay.x0 + 4, bay.x1 - 4] if rule["count"] > 1 else [bay.x0 + 4])],
+            },
+        )
+        knob = _knob(ctx, f"{pid}-knob", pid, (xm, bay.y_face, fz0 + fp["knob_from_edge_mm"]), (0, -380, 0))
+        mover = Mover(
+            id=pid, kind="hinge", label=name, parts=[pid], joints=[knob.id], axis=(-1.0, 0.0, 0.0),
+            origin=(0.0, bay.y_face, fz1), angle_deg=float(cp["opening_deg"]), params={},
+        )
+        info = {"stays": rule["count"], "holds_any_position": bool(cp.get("holds_any_position", False))}
+    return Front(
+        parts=[part], joints=[main, knob], movers=[mover],
+        info={"kind": kind, "parts": [pid], "reveal_mm": r, "bottom_z": fz0, "top_z": fz1, "width_mm": w,
+              "height_mm": h, "mass_kg": kg, "connection": js.connection, "joint": main.id} | info,
     )
 
 

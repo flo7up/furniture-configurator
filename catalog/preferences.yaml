@@ -77,3 +77,6 @@ joint_labels:
   rail: Back rails
   loose_shelf: Loose shelves
   wall: Wall anchor
+  door_hinge: Door hinges
+  flap_down: Flap that opens down
+  flap_up: Flap that opens up

@@ -1,10 +1,17 @@
-"""ST-04 open shelf (SH-A): two sides, fixed top and bottom shelves and two back rails dowelled and glued,
-loose shelves on pins, anchored to the wall."""
+"""ST-04 shelf (SH-A open, SH-B with fronts): two sides, fixed top and bottom shelves and two back rails
+dowelled and glued, loose shelves on pins, anchored to the wall.
+
+With fronts (SH-B) every compartment can take doors on cup hinges, a drawer or a flap. The shelves above and
+below a front are fixed (dowelled) like the top and bottom ones, so each front fits its opening.
+"""
 from __future__ import annotations
 
+import math
+
 from ..assembly import Assembly, Joint, Measurement, Part
-from ..materials import resolve_board
+from ..materials import resolve_board, resolve_timber
 from . import Context, DesignError, height_measurements
+from .fronts import Bay, Drawer, Front, doors, drawer, drawer_measurements, flap, wooden
 
 
 def generate(ctx: Context) -> Assembly:
@@ -19,6 +26,8 @@ def generate(ctx: Context) -> Assembly:
     floor_p = ctx.connection_params("floor")
     glide = floor_p.get("glide_height_mm", 0)
     glide_in = floor_p.get("panel_edge_inset_mm", 40)
+    fronts = list(spec.fronts or []) if "fronts" in t.controls else []
+    fronts = (["open"] * (n - 1 - len(fronts)) + fronts)[-(n - 1):]
 
     sides_m = resolve_board(cat, ctx.shop, "sides", t.roles["sides"], ctx.species("sides"), H - glide, D)
     ts = sides_m.thickness_mm
@@ -32,14 +41,20 @@ def generate(ctx: Context) -> Assembly:
 
     z_b = clearance + tsh  # top face of the bottom shelf
     z_t = H - tsh  # underside of the top shelf
-    n_loose = n - 2
-    gap = (z_t - z_b - n_loose * tsh) / (n_loose + 1)
+    n_mid = n - 2
+    gap = (z_t - z_b - n_mid * tsh) / (n_mid + 1)
     if gap < min_gap:
         most = max(2, int((z_t - z_b - min_gap) // (min_gap + tsh)) + 2)
         raise DesignError(
             f"{n} shelves leave only {gap:.0f} mm between them. At {H} mm high at most {most} fit "
             f"with {min_gap} mm or more between shelves."
         )
+
+    # Shelf i (from the top) sits between compartment i-1 above it and compartment i below it.
+    def is_fixed(i: int) -> bool:
+        if i in (1, n):
+            return True
+        return fronts[i - 2] != "open" or fronts[i - 1] != "open"
 
     parts: list[Part] = []
     for label, sx, where in (("1", -1, "left"), ("2", 1, "right")):
@@ -51,23 +66,25 @@ def generate(ctx: Context) -> Assembly:
                 explode=(sx * 170, 0, 0),
             )
         )
-    # Shelves numbered from the top: B1 fixed top, B2.. loose, Bn fixed bottom.
     zs = [H - tsh / 2]
-    zs += [z_t - k * gap - (k - 0.5) * tsh for k in range(1, n_loose + 1)]
+    zs += [z_t - k * gap - (k - 0.5) * tsh for k in range(1, n_mid + 1)]
     zs.append(clearance + tsh / 2)
     shelf_ids = []
+    fixed_ids = []
     for i, z in enumerate(zs, 1):
-        fixed = i in (1, len(zs))
-        where = "top, fixed" if i == 1 else "bottom, fixed" if i == len(zs) else "loose"
+        fixed = is_fixed(i)
+        where = "top, fixed" if i == 1 else "bottom, fixed" if i == n else "fixed" if fixed else "loose"
         length = inner if fixed else inner - 2 * play
         pid = f"shelf-{i}"
         shelf_ids.append(pid)
+        if fixed:
+            fixed_ids.append(pid)
         parts.append(
             Part(
                 id=pid, label=f"B{i}", role="shelves", name=f"Shelf {i} ({where})", material=shelves_m,
                 length_mm=length, width_mm=D, thickness_mm=tsh,
                 center=(0, 0, z), size=(length, D, tsh), grain="x",
-                explode=(0, 0, 150) if i == 1 else (0, -140, -30) if i == len(zs) else (0, -230, 0),
+                explode=(0, 0, 150) if i == 1 else (0, -140, -30) if i == n else (0, -140, 0) if fixed else (0, -230, 0),
             )
         )
     y_rail = D / 2 - tr / 2
@@ -84,8 +101,8 @@ def generate(ctx: Context) -> Assembly:
     joints: list[Joint] = []
     cn_dowel = cat.connections[ctx.joint("fixed_shelf").connection]
     margin = cn_dowel.params.get("edge_margin_mm", 40)
-    for sid in (shelf_ids[0], shelf_ids[-1]):
-        z = next(q.center[2] for q in parts if q.id == sid)
+    for sid in fixed_ids:
+        z = zs[shelf_ids.index(sid)]
         for label, sx in (("1", -1), ("2", 1)):
             joints.append(
                 Joint(
@@ -110,6 +127,8 @@ def generate(ctx: Context) -> Assembly:
     from_front = cn_pin.params.get("from_front_mm", 40)
     pin_heights = []
     for i, sid in enumerate(shelf_ids[1:-1], 2):
+        if sid in fixed_ids:
+            continue
         z = zs[i - 1] - tsh / 2  # pins sit under the shelf
         pin_heights.append(z)
         for side, sx in (("1", -1), ("2", 1)):
@@ -145,23 +164,109 @@ def generate(ctx: Context) -> Assembly:
                 )
             )
 
+    # Fronts, one compartment at a time (compartment c lies between shelf c and shelf c + 1).
+    drawers: list[Drawer] = []
+    built: list[Front] = []
+    front_info: list[dict] = []
+    materials = {"sides": sides_m, "shelves": shelves_m, "rails": rails_m}
+    if any(f != "open" for f in fronts):
+        fp = p["fronts"]
+        reveal = fp["reveal_mm"]
+        # doors and flaps run their grain along their longer side, so a board must cover the larger size lengthwise
+        front_m = resolve_board(cat, ctx.shop, "fronts", t.roles["fronts"], ctx.species("fronts"),
+                                math.ceil(max(inner, gap)), math.ceil(min(inner, gap)))
+        materials["fronts"] = front_m
+        box_m = bottom_m = strip_m = None
+        if "drawer" in fronts:
+            box_m = resolve_board(cat, ctx.shop, "drawer_box", t.roles["drawer_box"], ctx.species("drawer_box"),
+                                  D, math.ceil(gap))
+            bottom_m = resolve_board(cat, ctx.shop, "drawer_bottoms", t.roles["drawer_bottoms"],
+                                     ctx.species("drawer_bottoms"), 100, 100)
+            materials |= {"drawer_box": box_m, "drawer_bottoms": bottom_m}
+            if "runners" in t.roles and wooden(ctx.connection_params("drawer_runner")):
+                strip_m = resolve_timber(cat, ctx.shop, "runners", t.roles["runners"], ctx.species("runners"),
+                                         min_length=math.ceil(D), square=False)
+                materials["runners"] = strip_m
+        travel = spec.drawer_travel_mm if spec.drawer_travel_mm is not None else ctx.auto.get("drawer_travel_mm")
+        n_drawers = fronts.count("drawer")
+        for c, kind in enumerate(fronts, 1):
+            if kind == "open":
+                continue
+            above, below = shelf_ids[c - 1], shelf_ids[c]
+            z0 = zs[c] + tsh / 2
+            z1 = zs[c - 1] - tsh / 2
+            # the top back rail sits under the top shelf, at the back of compartment 1
+            y_back = D / 2 - (tr if c == 1 else 0)
+            bay = Bay(
+                index=c, x0=-inner / 2, x1=inner / 2, z0=z0, z1=z1, y_face=-D / 2, y_back=y_back,
+                sides=("side-1", "side-2"), above=above, below=below, front_drop=-reveal, reveal=reveal,
+                carrier="side", room="the compartment is",
+                deeper="Choose a deeper shelf (at least 330 mm for bought runners), or wooden runners (build preference: wood only).",
+            )
+            if kind == "drawer":
+                assert box_m is not None and bottom_m is not None
+                bay.name = f"Drawer {c}" if n_drawers > 1 else "Drawer"
+                d = drawer(ctx, bay, front_m, box_m, bottom_m, travel, strip_m)
+                drawers.append(d)
+                parts.extend(d.parts)
+                joints.extend(d.joints)
+                front_info.append({"compartment": c, "kind": kind, "parts": [pid for pid in d.mover.parts],
+                                   "reveal_mm": reveal, "bottom_z": z0 + reveal, "top_z": z1 - reveal,
+                                   "mover": d.mover.id})
+                continue
+            if kind == "doors":
+                f = doors(ctx, bay, front_m, str(c))
+            elif kind in ("flap_down", "flap_up"):
+                f = flap(ctx, bay, front_m, str(c), down=kind == "flap_down")
+            else:
+                raise DesignError(f"Unknown front {kind}")
+            built.append(f)
+            parts.extend(f.parts)
+            joints.extend(f.joints)
+            front_info.append({"compartment": c} | f.info)
+
+    corners = (len(fixed_ids) + len(rails)) * 2
+    flaps_down = [f for f in front_info if f["kind"] == "flap_down"]
+    measurements = [
+        *height_measurements(ctx, None, ""),
+        Measurement("inner_width", "Clear width between the sides", inner),
+        Measurement(
+            "shelf_gap", "Space between shelves", gap,
+            f"{n} shelves, {n - len(fixed_ids)} of them loose" if fronts else f"{n} shelves, {n_mid} of them loose",
+        ),
+        Measurement("bottom_clearance", "Bottom shelf above the floor", clearance),
+        *drawer_measurements(drawers),
+    ]
+    if flaps_down:
+        f = flaps_down[0]
+        measurements.append(
+            Measurement("flap_desk", "Open flap, top surface", round(f["surface_z"]),
+                        f"{f['width_mm']:.0f} x {f['height_mm']:.0f} mm to write or play on")
+        )
+    notes = [n for n in (cn_dowel.kid_notes, cn_pin.kid_notes, cn_wall.kid_notes) if n]
+    for kind in dict.fromkeys(f["kind"] for f in front_info):
+        joint = {"doors": "door_hinge", "flap_down": "flap_down", "flap_up": "flap_up"}.get(kind)
+        if joint:
+            kid = cat.connections[ctx.joint(joint).connection].kid_notes
+            if kid and kid not in notes:
+                notes.append(kid)
+
     return Assembly(
         option=ctx.option.id, structure=t.generator, parts=parts, joints=joints,
         length_mm=L, width_mm=D, height_mm=H, seat_height_mm=0,
-        materials={"sides": sides_m, "shelves": shelves_m, "rails": rails_m},
-        measurements=[
-            *height_measurements(ctx, None, ""),
-            Measurement("inner_width", "Clear width between the sides", inner),
-            Measurement("shelf_gap", "Space between shelves", gap, f"{n} shelves, {n_loose} of them loose"),
-            Measurement("bottom_clearance", "Bottom shelf above the floor", clearance),
-        ],
-        notes=[n for n in (cn_dowel.kid_notes, cn_pin.kid_notes, cn_wall.kid_notes) if n],
+        materials=materials,
+        measurements=measurements,
+        notes=notes,
         analysis={
             # Sideways the frame racks: the glued corners of the fixed shelves and rails resist it.
-            "frame": {"height_mm": H, "corners": [{"connection": cn_dowel.id, "count": 8}]},
+            "frame": {"height_mm": H, "corners": [{"connection": cn_dowel.id, "count": corners}]},
             "shelf_spans": [{"part": sid, "span_mm": inner, "depth_mm": D} for sid in shelf_ids],
             "anchored": True,
             "pin_heights_mm": pin_heights,
             "shelf_gap_mm": gap,
+            "fixed_shelves": fixed_ids,
+            "fronts": front_info,
+            "drawers": [d.info | {"mover": d.mover.id} for d in drawers],
         },
+        movers=[d.mover for d in drawers] + [m for f in built for m in f.movers],
     )

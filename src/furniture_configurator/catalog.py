@@ -7,6 +7,7 @@ from pathlib import Path
 import yaml
 
 from .models import (
+    FRONT_KINDS,
     Connection,
     DesignOption,
     DesignTemplate,
@@ -201,8 +202,22 @@ class Catalog:
                 errors.append(f"{o.id}: height override for size mark {mark}, which it does not offer")
         for control in d.controls:
             if control not in {"size_mark", "length_mm", "width_mm", "height_mm", "shelves",
-                               "leg_section_mm", "leg_inset_mm", "sit_on", "drawers"}:
+                               "leg_section_mm", "leg_inset_mm", "sit_on", "drawers", "fronts"}:
                 errors.append(f"{o.id}: unknown control {control}")
+        if "fronts" in d.controls:
+            kinds = d.params.get("fronts", {}).get("kinds", {})
+            if "open" not in kinds:
+                errors.append(f"{o.id}: params.fronts.kinds needs 'open'")
+            for kind, k in kinds.items():
+                if kind not in FRONT_KINDS:
+                    errors.append(f"{o.id}: unknown front kind {kind} (known: {', '.join(FRONT_KINDS)})")
+                if k.get("joint") and k["joint"] not in d.joints:
+                    errors.append(f"{o.id}: front {kind} uses joint {k['joint']}, which the design does not define")
+            if "shelves" not in d.limits:
+                errors.append(f"{o.id}: fronts go in compartments, so the design needs a shelves limit")
+            for f in d.defaults.get("fronts", []):
+                if f not in kinds:
+                    errors.append(f"{o.id}: default front {f} is not one of its kinds")
         return errors
 
     def species_name(self, species_id: str) -> str:

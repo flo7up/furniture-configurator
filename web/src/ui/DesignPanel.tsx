@@ -20,6 +20,7 @@ export interface Values {
   leg_section_mm: number | null;
   leg_inset_mm: number;
   drawers: number | null;
+  fronts: string[] | null;
   species: Record<string, string>;
   prefs: string[];
 }
@@ -138,7 +139,58 @@ function presetMatches(p: Preset, v: Values) {
     (p.length_mm === undefined || p.length_mm === v.length_mm) &&
     (p.width_mm === undefined || p.width_mm === v.width_mm) &&
     (p.height_mm === undefined || p.height_mm === v.height_mm) &&
-    (p.shelves === undefined || p.shelves === v.shelves)
+    (p.shelves === undefined || p.shelves === v.shelves) &&
+    (p.fronts === undefined || p.fronts.join() === alignFronts(v.fronts ?? [], (v.shelves ?? 2) - 1).join())
+  );
+}
+
+/** One front per compartment, as the server does it: a changed shelf count keeps the bottom end. */
+export function alignFronts(fronts: string[], n: number): string[] {
+  if (n <= 0) return [];
+  const padded = [...Array(Math.max(0, n - fronts.length)).fill("open"), ...fronts];
+  return padded.slice(padded.length - n);
+}
+
+const FRONT_HINT: Record<string, string> = {
+  open: "Open shelves",
+  doors: "On cup hinges",
+  drawer: "On runners",
+  flap_down: "Opens to a small desk",
+  flap_up: "Only above a child's reach",
+};
+
+/** A front per compartment, drawn as a small elevation of the shelf: top compartment first. */
+function Fronts({ option, values, update }: { option: OptionInfo; values: Values; update: (p: Partial<DesignSpec>) => void }) {
+  const kinds = option.fronts ?? [];
+  const n = (values.shelves ?? 2) - 1;
+  const list = alignFronts(values.fronts ?? [], n);
+  if (!kinds.length || n <= 0) return null;
+  return (
+    <section>
+      <h3>Fronts</h3>
+      <p className="field-note">Top to bottom, one per compartment. The shelves around a front are glued in.</p>
+      <ol className="fronts">
+        {list.map((f, i) => (
+          <li key={i}>
+            <span className="fronts-n" aria-hidden>{i + 1}</span>
+            <div className="seg fronts-seg" role="radiogroup" aria-label={`Compartment ${i + 1}`}>
+              {kinds.map((k) => (
+                <button
+                  key={k.id}
+                  role="radio"
+                  aria-checked={f === k.id}
+                  className={f === k.id ? "active" : ""}
+                  title={FRONT_HINT[k.id] ?? k.label}
+                  onClick={() => update({ fronts: list.map((x, j) => (j === i ? k.id : x)), drawer_travel_mm: null })}
+                >
+                  {k.label}
+                </button>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -199,7 +251,7 @@ export function DesignPanel({
                 className={"card option" + (o.id === option.id ? " active" : "")}
                 onClick={() => setOption(o.id)}
               >
-                <StructurePictogram structure={o.structure.id} product={o.product} />
+                <StructurePictogram structure={o.structure.id} product={o.product} fronts={o.controls.includes("fronts")} />
                 <div className="card-title">{o.name}</div>
                 <div className="card-sub">{o.tagline}</div>
                 <div className="badges">
@@ -311,6 +363,8 @@ export function DesignPanel({
           </div>
         )}
       </section>
+
+      {has("fronts") && <Fronts option={option} values={values} update={update} />}
 
       {has("drawers") && values.drawers !== null && lim.drawers && (
         <section>

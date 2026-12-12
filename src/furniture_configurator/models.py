@@ -162,6 +162,10 @@ class DesignTemplate(_Base):
 
 Avoid = Literal["metal", "other_shop", "power_tools", "above_t0"]
 
+# What a shelf compartment can have in front of it; an option lists the ones it offers in params.fronts.kinds.
+FrontKind = Literal["open", "doors", "drawer", "flap_down", "flap_up"]
+FRONT_KINDS: tuple[str, ...] = ("open", "doors", "drawer", "flap_down", "flap_up")
+
 
 class Preference(_Base):
     """A build preference the user can switch on (preferences.yaml)."""

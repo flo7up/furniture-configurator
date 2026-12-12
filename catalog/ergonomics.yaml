@@ -103,3 +103,6 @@ functional_rules:
   rule: Open drawers and flaps
   description: With every drawer open and filled, a child pressing down on the open drawer (or flap) must not tip the
     piece; a travel stop limits how far a drawer opens when it would
+- id: FR-08
+  rule: Flap load
+  description: A flap that opens down carries its own weight plus things put on it within its stays' rating

@@ -403,3 +403,49 @@ items:
   size_mm: [950, 23, 8]
   price: 4.00
   url: https://www.hornbach.ch/de/p/rechteckleiste-buche-roh-950-x-23-x-8-mm/8867532/
+# Doors and flaps (added 2026-12-12, prices from the product pages; pack prices)
+- sku: '7781516'
+  stock: CP-35
+  component: cup-hinge-inset
+  name: Hettich Topfscharnier Ø 35 mm für innenliegende Türen, 1 Stück
+  pack: 1
+  price: 6.75
+  note: With cross mounting plate and screws; doors 15-22 mm thick
+  url: https://www.hornbach.ch/de/p/topfscharnier-ecomat-o-35-mm-fuer-innenliegende-tueren-1-stueck/7781516/
+- sku: '5651967'
+  stock: CP-36
+  component: piano-hinge-600
+  name: Hettich Stangenscharnier 32 x 600 mm vernickelt, 1 Stück
+  pack: 1
+  price: 5.95
+  url: https://www.hornbach.ch/de/p/stangenscharnier-32x600-mm-vernickelt-1-stueck/5651967/
+- sku: '5651968'
+  stock: CP-36
+  component: piano-hinge-1200
+  name: Hettich Stangenscharnier 32 x 1200 mm vernickelt, 1 Stück
+  pack: 1
+  price: 7.00
+  url: https://www.hornbach.ch/de/p/stangenscharnier-32x1200mm-vernickelt-1-stueck/5651968/
+- sku: '6794604'
+  stock: CP-37
+  component: flap-stay-pair
+  name: Hettich Universal-Klappenbeschlag 180 mm, 2 Stück
+  pack: 1
+  price: 29.60
+  note: 12 kg per the listing
+  url: https://www.hornbach.ch/de/p/universal-klappenbeschlag-180-mm-2-stueck/6794604/
+- sku: '8673890'
+  stock: CP-38
+  component: magnet-catch
+  name: Hettich XXL-Magnetschnäpper braun, 10 Stück
+  pack: 10
+  price: 29.95
+  url: https://www.hornbach.ch/de/p/xxl-magnetschnaepper-braun-10-stueck/8673890/
+- sku: '7832616'
+  stock: CP-39
+  component: flap-stay-lift
+  name: Hettich Klappenstütze Lift Basic, rechts/links, 1 Stück
+  pack: 1
+  price: 10.90
+  note: One for flaps up to 300 x 500 mm and 1.6 kg, two up to 500 x 600 mm and 3.2 kg
+  url: https://www.hornbach.ch/de/p/klappenstuetze-lift-basic-rechts-links-verwendbar-oeffnungswinkel-80-110-1-stueck/7832616/
