@@ -51,6 +51,7 @@ class Catalog:
     joint_labels: dict[str, str] = field(default_factory=dict)
     part_edits: dict = field(default_factory=dict)  # the web designer's part pane (part_edits.yaml)
     custom_parts: dict = field(default_factory=dict)  # parts the assistant designs (custom_parts.yaml)
+    drawer_options: dict = field(default_factory=dict)  # drawer positions and inserts (drawers.yaml)
     errors: list[str] = field(default_factory=list)
 
     @property
@@ -89,6 +90,8 @@ class Catalog:
             cat.part_edits = _read(d / "part_edits.yaml")
         if (d / "custom_parts.yaml").is_file():
             cat.custom_parts = _read(d / "custom_parts.yaml")
+        if (d / "drawers.yaml").is_file():
+            cat.drawer_options = _read(d / "drawers.yaml")
         cat.errors = cat.check_references()
         return cat
 
@@ -135,7 +138,7 @@ class Catalog:
                     if name not in species:
                         errors.append(f"tier {t.id}: unknown species {name} for {role}")
         controls = {"size_mark", "length_mm", "width_mm", "height_mm", "shelves", "leg_section_mm",
-                    "leg_inset_mm", "drawers", "top_shape", "corner_radius_mm"}
+                    "leg_inset_mm", "drawers", "top_shape", "corner_radius_mm", "drawer_width_mm", "drawer_height_mm"}
         for key in ("drivers", "settings"):
             for control in self.part_edits.get(key, []):
                 if control not in controls:
@@ -241,7 +244,8 @@ class Catalog:
         for control in d.controls:
             if control not in {"size_mark", "length_mm", "width_mm", "height_mm", "shelves",
                                "leg_section_mm", "leg_inset_mm", "sit_on", "drawers", "fronts",
-                               "top_shape", "corner_radius_mm"}:
+                               "top_shape", "corner_radius_mm", "drawer_width_mm", "drawer_height_mm",
+                               "drawer_align", "drawer_insert", "compartments_mm"}:
                 errors.append(f"{o.id}: unknown control {control}")
         if ("top_shape" in d.controls) != bool(d.shapes):
             errors.append(f"{o.id}: the top_shape control and the shapes list go together")

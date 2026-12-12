@@ -176,6 +176,11 @@ export default function App() {
       leg_inset_mm: spec.leg_inset_mm ?? resolved?.leg_inset_mm ?? d.leg_inset_mm,
       drawers: option.controls.includes("drawers") ? (spec.drawers ?? resolved?.drawers ?? d.drawers ?? 0) : null,
       fronts: option.controls.includes("fronts") ? (spec.fronts ?? resolved?.fronts ?? d.fronts ?? []) : null,
+      drawer_width_mm: spec.drawer_width_mm ?? null,
+      drawer_height_mm: spec.drawer_height_mm ?? null,
+      drawer_align: spec.drawer_align ?? null,
+      drawer_insert: spec.drawer_insert ?? null,
+      compartments_mm: spec.compartments_mm ?? null,
       species: spec.species ?? {},
       prefs: spec.prefs ?? resolved?.prefs ?? [],
       top_shape: option.shapes?.length ? (spec.top_shape ?? resolved?.top_shape ?? d.top_shape ?? "rectangle") : null,
@@ -313,6 +318,7 @@ export default function App() {
         case "view":
           setCam((c) => ({ preset: PRESET_OF[e.view] ?? c.preset, n: c.n + 1 }));
           setExploded(e.exploded);
+          setOpened(!!e.opened);
           setSelected(null);
           setAgentFocus(e.highlight);
           if (e.step) {
@@ -417,6 +423,12 @@ export default function App() {
         sit_on: o.controls.includes("sit_on") && option?.controls.includes("sit_on") ? values.sit_on : undefined,
         drawers: o.controls.includes("drawers") && within(o, "drawers", values.drawers) ? values.drawers : null,
         fronts: o.controls.includes("fronts") && values.fronts?.length ? values.fronts : null,
+        drawer_width_mm: o.controls.includes("drawer_width_mm") ? values.drawer_width_mm : null,
+        drawer_height_mm: o.controls.includes("drawer_height_mm") ? values.drawer_height_mm : null,
+        drawer_align: o.controls.includes("drawer_align") ? values.drawer_align : null,
+        drawer_insert: o.controls.includes("drawer_insert") ? values.drawer_insert : null,
+        compartments_mm: o.controls.includes("compartments_mm") && o.controls.includes("shelves") && within(o, "shelves", values.shelves)
+          ? values.compartments_mm : null,
         top_shape: values.top_shape && o.shapes?.includes(values.top_shape) ? values.top_shape : null,
         corner_radius_mm: values.top_shape && o.shapes?.includes(values.top_shape) ? values.corner_radius_mm : null,
         // own parts come along; any the new style cannot hold are left out and named, until switching back
@@ -613,7 +625,7 @@ export default function App() {
       fail,
       joints: null,
       labels: focusedCheck ? focusedCheck.focus.length > 0 : !selected && agentFocus.length > 0,
-      open: capture ? 0 : opened ? 1 : 0,
+      open: capture || exploded ? 0 : opened ? 1 : 0,
     };
   }, [good, guideStep, exploded, selected, capture, failing, focusedCheck, agentFocus, opened, hoverFocus, partPreview]);
   const viewerPins: Pin[] = useMemo(
@@ -651,6 +663,7 @@ export default function App() {
   const pairable = option.product !== "shelf";
   // what the open toggle moves: drawers only, or doors and flaps too
   const movers = current?.movers ?? [];
+  const canOpen = movers.length > 0;
   const openWhat = movers.some((m) => m.id === "lid")
     ? "lid"
     : movers.some((m) => m.kind === "hinge") ? "doors, flaps and drawers" : "drawers";
@@ -745,11 +758,44 @@ export default function App() {
           )}
 
           <div className="stage-tools">
-            <div className="seg">
-              <button className={!exploded ? "active" : ""} onClick={() => setExploded(false)} disabled={guideStep !== null}>
+            <div className="seg" role="radiogroup" aria-label="View">
+              <button
+                role="radio"
+                aria-checked={!exploded && !(opened && canOpen)}
+                className={!exploded && !(opened && canOpen) ? "active" : ""}
+                onClick={() => {
+                  setExploded(false);
+                  setOpened(false);
+                }}
+                disabled={guideStep !== null}
+              >
                 <IconCube width={16} height={16} /> <span className="seg-label">Assembled</span>
               </button>
-              <button className={exploded ? "active" : ""} onClick={() => setExploded(true)} disabled={guideStep !== null}>
+              {canOpen && (
+                <button
+                  role="radio"
+                  aria-checked={opened && !exploded}
+                  className={opened && !exploded ? "active" : ""}
+                  onClick={() => {
+                    setOpened(true);
+                    setExploded(false);
+                  }}
+                  title={`Open the ${openWhat}`}
+                  disabled={guideStep !== null}
+                >
+                  <IconDrawer width={16} height={16} /> <span className="seg-label">Open</span>
+                </button>
+              )}
+              <button
+                role="radio"
+                aria-checked={exploded}
+                className={exploded ? "active" : ""}
+                onClick={() => {
+                  setExploded(true);
+                  setOpened(false);
+                }}
+                disabled={guideStep !== null}
+              >
                 <IconExplode width={16} height={16} /> <span className="seg-label">Exploded</span>
               </button>
             </div>
@@ -759,21 +805,6 @@ export default function App() {
             {pairable && (
               <button className={"toggle" + (pair ? " on" : "")} onClick={() => setPair(!pair)} title={pairTitle} aria-pressed={pair}>
                 <IconChair width={16} height={16} />
-              </button>
-            )}
-            {(current?.movers?.length ?? 0) > 0 && (
-              <button
-                className={"toggle" + (opened ? " on" : "")}
-                onClick={() => {
-                  setOpened(!opened);
-                  if (!opened) setExploded(false);
-                }}
-                title={`${opened ? "Close" : "Open"} the ${openWhat}`}
-                aria-label={`${opened ? "Close" : "Open"} the ${openWhat}`}
-                aria-pressed={opened}
-                disabled={guideStep !== null}
-              >
-                <IconDrawer width={16} height={16} />
               </button>
             )}
             <FiguresMenu value={figures} onChange={setFigures} sizeMarks={catalog.size_marks} designMark={values.size_mark} />

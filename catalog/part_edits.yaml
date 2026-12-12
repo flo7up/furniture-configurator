@@ -9,7 +9,7 @@
 # Controls that may stand in for a part's length, width or thickness, in order of preference. A length
 # control counts only when the part follows it in a straight line (the same change per millimetre at
 # two probes), so a board that gets thicker past some width does not make the width its driver.
-drivers: [size_mark, height_mm, length_mm, width_mm, leg_section_mm]
+drivers: [size_mark, height_mm, drawer_width_mm, drawer_height_mm, length_mm, width_mm, leg_section_mm]
 
 # Controls shown in the pane when they move, resize, add or remove the clicked part.
 settings: [leg_inset_mm, shelves, drawers]
@@ -116,6 +116,11 @@ hardware:
     one: pair of runners
     many: pairs of runners
     why: Drawers side by side run on the same runners, so they open alike.
+  wall:
+    label: Anti-tip fixing
+    one: wall fixing
+    many: wall fixings
+    why: Both fixings hold the top rail to the wall the same way.
   leg_frame:
     label: Corner joints
     one: corner joint

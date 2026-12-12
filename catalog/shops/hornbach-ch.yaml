@@ -389,6 +389,45 @@ items:
   pack: 1
   price: 59.90
   note: Needs at least 504 mm free depth behind the front; 35 kg per pair
+- sku: '2460915'
+  stock: CP-49
+  component: roller-runner-350
+  name: Hettich Schubladenschiene Teilauszug Rollschubführung 350 mm weiss, 2 Stück
+  pack: 1
+  price: 10.45
+  url: https://www.hornbach.ch/de/p/hettich-schubladenschiene-teilauszug-rollschubfuehrung-350-mm-weiss-2-stueck/2460915/
+  note: One pair per drawer; needs 353 mm free depth; 20 kg; opens 280 mm
+- sku: '2460926'
+  stock: CP-49
+  component: roller-runner-400
+  name: Hettich Schubladenschiene Teilauszug Rollschubführung 400 mm weiss, 2 Stück
+  pack: 1
+  price: 11.65
+  url: https://www.hornbach.ch/de/p/hettich-schubladenschiene-teilauszug-rollschubfuehrung-400-mm-weiss-2-stueck/2460926/
+  note: One pair per drawer; needs 403 mm free depth; 20 kg; opens 330 mm
+- sku: '2460937'
+  stock: CP-49
+  component: roller-runner-450
+  name: Hettich Schubladenschiene Teilauszug Rollschubführung 450 mm weiss, 2 Stück
+  pack: 1
+  price: 12.00
+  url: https://www.hornbach.ch/de/p/hettich-schubladenschiene-teilauszug-rollschubfuehrung-450-mm-weiss-2-stueck/2460937/
+  note: One pair per drawer; needs 453 mm free depth; 20 kg; opens 370 mm
+- sku: '2460948'
+  stock: CP-49
+  component: roller-runner-500
+  name: Hettich Schubladenschiene Teilauszug Rollschubführung 500 mm weiss, 2 Stück
+  pack: 1
+  price: 12.75
+  url: https://www.hornbach.ch/de/p/hettich-schubladenschiene-teilauszug-rollschubfuehrung-500-mm-weiss-2-stueck/2460948/
+  note: One pair per drawer; needs 503 mm free depth; 20 kg; opens 413 mm
+- sku: '10711986'
+  stock: CP-48
+  component: shelf-lock-5
+  name: Hettich Fachbodensicherung Ø 5 x 9,5 x 26 x 7 mm Kunststoff transparent, 50 Stück
+  pack: 50
+  price: 21.70
+  url: https://www.hornbach.ch/de/p/fachbodensicherung-o-5-x-9-5-x-26-x-7-mm-kunststoff-transparent-50-stueck/10711986/
 - sku: '8095217'
   stock: CP-33
   component: knob-wood-40

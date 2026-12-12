@@ -91,6 +91,38 @@ def spec_fields(cat: Catalog) -> dict[str, dict[str, Any]]:
             "description": "Corner radius of a rounded top in mm; 0 keeps the current one. Half the depth gives "
                            "fully round ends.",
         },
+        # Drawer and compartment fields: plain types too (0, keep or [] = no change).
+        "drawer_width_mm": {
+            "type": "integer",
+            "description": "Table or desk drawers (styles that list drawer_width_mm in their controls): width of "
+                           "each drawer front in mm. 0 keeps it; -1 = as wide as fits. The design says the range that "
+                           "fits when a width does not.",
+        },
+        "drawer_height_mm": {
+            "type": "integer",
+            "description": "Table or desk drawers: height of the drawer fronts in mm, from the aprons' height up "
+                           "(deeper drawers hang below the aprons and take knee room in the middle). 0 keeps it; "
+                           "-1 = as high as the aprons.",
+        },
+        "drawer_align": {
+            "type": "string",
+            "enum": ["keep", *cat.drawer_options.get("aligns", {})],
+            "description": "Table or desk drawers: where they sit along the front. center; left; right; sides "
+                           "(half at each end, two or more drawers: keeps the middle free for knees). keep leaves it.",
+        },
+        "drawer_insert": {
+            "type": "string",
+            "enum": ["keep", *cat.drawer_options.get("inserts", {})],
+            "description": "Loose plywood dividers in every drawer (styles that list drawer_insert): none; two "
+                           "(halves); three (lanes); grid (six trays). keep leaves it.",
+        },
+        "compartments_mm": {
+            "type": "array",
+            "items": {"type": "integer"},
+            "description": "Shelves (styles that list compartments_mm): clear height of each compartment, top to "
+                           "bottom, the whole list (shelves - 1 values); 0 = an equal share of what is left, so "
+                           "leave at least one 0. All 0 makes them equal again. [] keeps the current heights.",
+        },
         "hardware": nullable(
             "array",
             "Fittings to pick, only the joints to change: handles on drawers, doors and flaps (joint knob), door "
@@ -143,6 +175,11 @@ class SpecChanges(BaseModel):
     fronts: list[str] | None = None
     top_shape: str | None = None
     corner_radius_mm: int | None = None
+    drawer_width_mm: int | None = None
+    drawer_height_mm: int | None = None
+    drawer_align: str | None = None
+    drawer_insert: str | None = None
+    compartments_mm: list[int] | None = None
     hardware: list[HardwarePick] | None = None
     tier: str | None = None
     prefs: list[str] | None = None
@@ -152,10 +189,20 @@ class SpecChanges(BaseModel):
     def _keep_shape(cls, v: Any) -> Any:
         return None if v == "keep" else v
 
-    @field_validator("corner_radius_mm", mode="before")
+    @field_validator("corner_radius_mm", "drawer_width_mm", "drawer_height_mm", mode="before")
     @classmethod
     def _keep_radius(cls, v: Any) -> Any:
         return None if v == 0 else v
+
+    @field_validator("drawer_align", "drawer_insert", mode="before")
+    @classmethod
+    def _keep_choice(cls, v: Any) -> Any:
+        return None if v == "keep" else v
+
+    @field_validator("compartments_mm", mode="before")
+    @classmethod
+    def _keep_heights(cls, v: Any) -> Any:
+        return None if v == [] else v
 
 
 def strict_object(properties: dict[str, Any]) -> dict[str, Any]:
@@ -218,6 +265,9 @@ class DesignSession:
                 keep["size_mark"] = data["size_mark"]
             if carry and "fronts" in t.controls and data.get("fronts"):
                 keep["fronts"] = data["fronts"]
+            for key in ("drawer_width_mm", "drawer_height_mm", "drawer_align", "drawer_insert", "compartments_mm"):
+                if carry and key in t.controls and data.get(key) is not None:
+                    keep[key] = data[key]
             if data.get("top_shape") in t.shapes:
                 keep["top_shape"] = data["top_shape"]
                 keep["corner_radius_mm"] = data.get("corner_radius_mm")
@@ -241,6 +291,15 @@ class DesignSession:
             data["hardware"] = hardware
         if data.get("drawer_travel_mm") == 0 or not data.get("drawers"):
             data["drawer_travel_mm"] = None  # automatic
+        for key in ("drawer_width_mm", "drawer_height_mm"):
+            if data.get(key) == -1:
+                data[key] = None  # as wide as fits / as high as the aprons
+        if data.get("drawer_align") == "center":
+            data["drawer_align"] = None
+        if data.get("drawer_insert") == "none":
+            data["drawer_insert"] = None
+        if data.get("compartments_mm") is not None and not any(data["compartments_mm"]):
+            data["compartments_mm"] = None  # all equal
         unknown = [p for p in data.get("prefs") or [] if p not in self.cat.preferences]
         if unknown:
             raise ToolError(f"Unknown build preference {unknown[0]}. Use any of {list(self.cat.preferences)}.")
@@ -449,6 +508,9 @@ def summary(r: dict[str, Any]) -> dict[str, Any]:
         }
     if r["spec"].get("fronts"):
         out["fronts_top_to_bottom"] = r["spec"]["fronts"]
+    if r.get("layout"):
+        # drawer sizes as built and the [min, max] that fit; shelf compartment heights top to bottom
+        out["layout"] = r["layout"]
     if r["spec"].get("top_shape") not in (None, "rectangle"):
         out["top_shape"] = r["spec"]["top_shape"] + (
             f", {r['spec'].get('corner_radius_mm')} mm corners" if r["spec"]["top_shape"] == "rounded" else "")
@@ -534,6 +596,11 @@ def details(r: dict[str, Any], section: str) -> Any:
     raise ToolError(f"Unknown section {section}")
 
 
+def _pc(entry: dict[str, Any]) -> dict[str, str]:
+    """An option's pros and cons, only where the catalog states them."""
+    return {k: entry[k] for k in ("pros", "cons") if entry.get(k)}
+
+
 def options_overview(cat: Catalog, option: str | None = None) -> dict[str, Any]:
     """Products, styles, limits and presets. With `option`, only that style."""
     from ..api import catalog_json  # api imports this package lazily; keep the cycle out of import time
@@ -549,14 +616,20 @@ def options_overview(cat: Catalog, option: str | None = None) -> dict[str, Any]:
                 "tools_needed": o["tool_tier"],
                 # every input the style takes, with its [min, max] where it has one (fronts: see below)
                 "controls": {k: o["limits"].get(k) for k in o["controls"]},
-                **({"fronts": [f["id"] for f in o["fronts"]]} if o.get("fronts") else {}),
+                **({"fronts": [f["id"] for f in o["fronts"]],
+                    "fronts_compared": {f["id"]: _pc(f) for f in o["fronts"]}} if o.get("fronts") else {}),
+                **({"drawer_align": {a["id"]: _pc(a) for a in c["drawers"]["aligns"]}}
+                   if "drawer_align" in o["controls"] else {}),
+                **({"drawer_insert": {i["id"]: _pc(i) for i in c["drawers"]["inserts"]}}
+                   if "drawer_insert" in o["controls"] else {}),
                 **({"shapes": o["shapes"]} if o.get("shapes") else {}),
                 **({"round_diameter_mm": o["round_limits"]} if o.get("round_limits") else {}),
                 **({"lid": o["lid"]} if o.get("lid") else {}),
                 # fittings to pick per joint (the hardware input): the first is the cost level's default
                 **({"fittings": {
                     joint: [{"id": i, "name": cat.connections[i].short or cat.connections[i].connection,
-                             "about": cat.connections[i].blurb} for i in ids]
+                             "about": cat.connections[i].blurb, **_pc(cat.connections[i].model_dump())}
+                            for i in ids]
                     for joint, ids in o["hardware"].items()
                 }} if o.get("hardware") else {}),
                 "size_marks": [
@@ -664,12 +737,14 @@ def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
         {
             "name": "show_in_3d",
             "description": (
-                "Point the user's 3D view: camera angle, exploded or assembled, parts to highlight (part ids "
-                "from get_design_details parts) and optionally one build step (1-based) to show."
+                "Point the user's 3D view: camera angle, exploded or assembled, drawers, doors and flaps open or "
+                "closed, parts to highlight (part ids from get_design_details parts) and optionally one build step "
+                "(1-based) to show."
             ),
             "input_schema": strict_object({
                 "view": {"type": "string", "enum": VIEWS},
                 "exploded": {"type": "boolean"},
+                "opened": {"type": "boolean", "description": "Show drawers, doors, flaps and a lid open."},
                 "highlight": {"type": "array", "items": {"type": "string"}},
                 # a plain integer, not nullable: strict schemas allow 16 union-typed fields per request
                 "step": {"type": "integer", "description": "Build step to show (1-based), or 0 for the whole piece."},
@@ -827,6 +902,7 @@ def run_tool(session: DesignSession, name: str, args: Any) -> Any:
         if not isinstance(step, int) or not 1 <= step <= len(steps):
             step = None
         session.on_event({"type": "view", "view": view, "exploded": bool(args.get("exploded")),
+                          "opened": bool(args.get("opened")) and not args.get("exploded"),
                           "highlight": highlight, "step": step})
         return {"shown": True, "highlight": highlight, "step": step}
     raise ToolError(f"Unknown tool {name}")

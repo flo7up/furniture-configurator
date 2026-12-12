@@ -252,7 +252,7 @@ def _hardware_json(r: DesignResult, cat: Catalog) -> list[dict[str, Any]]:
             "picked": kind in r.spec.hardware,
             "count": sum(1 for j in a.joints if j.kind == kind),
             "options": [{"id": c.id, "name": c.short or c.connection, "blurb": c.blurb, "tool_tier": c.tool_tier,
-                         "metal": c.metal} for c in conns],
+                         "metal": c.metal, "pros": c.pros, "cons": c.cons} for c in conns],
         })
     # what people look at first (handles, hinges) before how the frame is joined: part_edits.yaml's order
     order = list(cat.part_edits.get("hardware", {}))
@@ -297,6 +297,7 @@ def to_json(r: DesignResult, cat: Catalog) -> dict[str, Any]:
             "joints": [_joint_json(j) for j in a.joints],
             "hardware": _hardware_json(r, cat),
             "movers": [asdict(m) for m in a.movers],
+            "layout": a.analysis.get("layout", {}),  # what the drawer and compartment controls may offer
             "measurements": [asdict(m) for m in a.measurements],
             "notes": a.notes,
         }

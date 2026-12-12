@@ -53,6 +53,8 @@ class Connection(_Base):
     connection: str
     short: str = ""  # name on a choice chip, where a joint offers this connection among others
     blurb: str = ""  # one line on what it is and why someone would pick it
+    pros: str = ""  # what speaks for it against the joint's other choices, one short line
+    cons: str = ""  # and what speaks against it
     shop_term: str
     hardware_spec: str
     tool_tier: ToolTier

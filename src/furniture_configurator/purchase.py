@@ -274,7 +274,7 @@ def plan(asm: Assembly, cat: Catalog, shop: Shop, prefs: list[str] | None = None
     pieces: list[StockPiece] = []
     by_material: dict[tuple, list[Part]] = defaultdict(list)
     for p in asm.parts:
-        board = cat.stock_parts[p.stock].category == "Board"
+        board = cat.stock_parts[p.stock].category in ("Board", "Sheet")  # both cut two-dimensionally
         key = ("board", p.material.species, p.material.thickness_mm) if board else (
             "timber", p.role, p.material.stock, p.material.species, p.material.section)
         by_material[key].append(p)
@@ -360,7 +360,7 @@ def plan(asm: Assembly, cat: Catalog, shop: Shop, prefs: list[str] | None = None
         lo_l, lo_w = cut.min_piece_mm
         small = []
         for p in asm.parts:
-            board = cat.stock_parts[p.stock].category == "Board"
+            board = cat.stock_parts[p.stock].category in ("Board", "Sheet")  # both cut two-dimensionally
             if p.length_mm < lo_l or (board and p.width_mm < lo_w):
                 small.append(p.label)
         if small:

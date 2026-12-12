@@ -17,8 +17,17 @@ export interface DesignSpec {
   leg_inset_mm?: number | null;
   drawers?: number | null;
   drawer_travel_mm?: number | null;
+  /** Table and desk drawers: front width and height (unset: as wide as fits, as high as the aprons). */
+  drawer_width_mm?: number | null;
+  drawer_height_mm?: number | null;
+  /** Where a table's drawers sit along the front. */
+  drawer_align?: DrawerAlign | null;
+  /** Loose dividers in every drawer. */
+  drawer_insert?: DrawerInsert | null;
   /** One per compartment, top to bottom (shelf with fronts). */
   fronts?: string[] | null;
+  /** Clear height of each shelf compartment, top to bottom; 0 shares out what is left. */
+  compartments_mm?: number[] | null;
   /** Fittings the user picked: joint kind (knob, door_hinge, loose_shelf, ...) to connection id. */
   hardware?: Record<string, string>;
   prefs?: string[];
@@ -33,6 +42,27 @@ export interface DesignSpec {
 }
 
 export type TopShape = "rectangle" | "rounded" | "round" | "oval";
+export type DrawerAlign = "center" | "left" | "right" | "sides";
+export type DrawerInsert = "none" | "two" | "three" | "grid";
+
+/** A choice offered with what speaks for and against it (drawers.yaml, front kinds, fittings). */
+export interface ProsCons {
+  pros?: string;
+  cons?: string;
+}
+
+/** What the drawer and compartment controls may offer for the design (generators' analysis.layout). */
+export interface Layout {
+  drawer_width_mm?: [number, number];
+  drawer_height_mm?: [number, number];
+  front_width_mm?: number | null;
+  front_height_mm?: number;
+  drawer_align?: DrawerAlign;
+  compartments_mm?: number[];
+  compartments_set?: number[];
+  compartments_total_mm?: number;
+  min_gap_mm?: number;
+}
 
 export interface CutoutSpec {
   id: string;
@@ -48,7 +78,8 @@ export interface CutoutSpec {
 
 export type Control =
   | "size_mark" | "length_mm" | "width_mm" | "height_mm" | "shelves" | "leg_section_mm" | "leg_inset_mm" | "sit_on"
-  | "drawers" | "fronts" | "top_shape" | "corner_radius_mm";
+  | "drawers" | "fronts" | "top_shape" | "corner_radius_mm"
+  | "drawer_width_mm" | "drawer_height_mm" | "drawer_align" | "drawer_insert" | "compartments_mm";
 
 export interface Preset {
   label: string;
@@ -85,7 +116,7 @@ export interface OptionInfo {
   labels: Record<string, string>;
   roles: Record<string, { kind: string | null; tier_role: string }>;
   /** What a compartment can have in front of it, in the order to offer them. */
-  fronts?: { id: string; label: string }[];
+  fronts?: ({ id: string; label: string } & ProsCons)[];
   /** Storage benches: how the seat lid opens. */
   lid?: "lift_off" | "hinged" | null;
   /** Plan shapes the top may take (empty: rectangle only). */
@@ -151,6 +182,11 @@ export interface CatalogInfo {
   shops: { id: string; shop: string; currency: string; retrieved: string; hardware_only: boolean }[];
   connections: Record<string, { name: string; params: Record<string, unknown> }>;
   rules: Record<string, string>;
+  /** Where a table's drawers may sit, and the dividers any drawer may take (drawers.yaml). */
+  drawers?: {
+    aligns: ({ id: DrawerAlign; label: string; min_drawers?: number } & ProsCons)[];
+    inserts: ({ id: DrawerInsert; label: string } & ProsCons)[];
+  };
 }
 
 /** A joint of the design that offers a choice of fitting (handles, hinges, shelf pins, ...). */
@@ -162,7 +198,7 @@ export interface HardwareChoice {
   /** True when the user picked it, false when the cost level or a build preference chose it. */
   picked: boolean;
   count: number;
-  options: { id: string; name: string; blurb: string; tool_tier: string; metal: boolean }[];
+  options: ({ id: string; name: string; blurb: string; tool_tier: string; metal: boolean } & ProsCons)[];
 }
 
 export interface PartData {
@@ -348,6 +384,8 @@ export interface DesignResult {
   joints?: JointData[];
   hardware?: HardwareChoice[];
   movers?: MoverData[];
+  /** What the drawer and compartment controls may offer (table drawers, shelf compartments). */
+  layout?: Layout;
   /** Own parts and openings: notes on how they were placed, and those left out with the reason. */
   own?: { parts: { id: string; part: string; notes: string[]; carries: string }[];
           left_out: { id: string; kind: "part" | "opening"; name: string; reason: string }[] };
@@ -390,6 +428,8 @@ export interface PartChoice {
   /** Handles: knob, bar, pull or hole, and the finish, for a small drawing. */
   shape?: string;
   finish?: string;
+  pros?: string;
+  cons?: string;
 }
 
 export interface PartEdit {

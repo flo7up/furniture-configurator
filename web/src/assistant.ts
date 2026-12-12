@@ -27,7 +27,7 @@ export type ChatEvent =
   | { type: "rewind"; to: number }
   | { type: "activity"; agent: string; status: "working" | "done" | "error"; label: string }
   | { type: "design"; spec: DesignSpec; by: string; note: string }
-  | { type: "view"; view: "3d" | "front" | "side" | "top"; exploded: boolean; highlight: string[]; step: number | null }
+  | { type: "view"; view: "3d" | "front" | "side" | "top"; exploded: boolean; opened?: boolean; highlight: string[]; step: number | null }
   | { type: "team"; agents: string[] }
   | { type: "review"; round: number; issues: string[]; fixed: boolean; explanation: string; changes?: Record<string, unknown> }
   | { type: "notes"; agent: string; summary: string; notes: PinnedNote[]; suggestions: string[] }

@@ -9,6 +9,8 @@ from .catalog import Catalog
 from .models import DesignOption, DesignTemplate
 
 Shape = Literal["rectangle", "rounded", "round", "oval"]
+DrawerAlign = Literal["center", "left", "right", "sides"]
+DrawerInsert = Literal["none", "two", "three", "grid"]
 SHAPES: tuple[str, ...] = ("rectangle", "rounded", "round", "oval")
 PART_ID = r"^[a-z0-9][a-z0-9-]{0,23}$"
 
@@ -116,9 +118,26 @@ class DesignSpec(BaseModel):
         default=None,
         description="How far the drawers open; unset = as far as the runners allow while the tip check passes",
     )
+    drawer_width_mm: int | None = Field(
+        default=None, description="Width of each drawer front at a table or desk; unset = as wide as fits",
+    )
+    drawer_height_mm: int | None = Field(
+        default=None,
+        description="Height of the drawer fronts at a table or desk; unset = the aprons' height (more hangs below)",
+    )
+    drawer_align: DrawerAlign | None = Field(
+        default=None, description="Where a table's or desk's drawers sit along the front (drawers.yaml aligns)",
+    )
+    drawer_insert: DrawerInsert | None = Field(
+        default=None, description="Loose dividers in every drawer (drawers.yaml inserts); unset = none",
+    )
     fronts: list[str] | None = Field(
         default=None,
         description="One front per compartment, top to bottom: open, doors, drawer, flap_down or flap_up",
+    )
+    compartments_mm: list[int] | None = Field(
+        default=None,
+        description="Clear height of each shelf compartment, top to bottom; 0 = an equal share of what is left",
     )
     hardware: dict[str, str] = Field(
         default_factory=dict,
@@ -165,6 +184,14 @@ def with_defaults(spec: DesignSpec, cat: Catalog) -> DesignSpec:
         n = (pick("shelves") or 2) - 1
         fronts = (["open"] * max(0, n - len(fronts)) + fronts)[-n:] if n > 0 else []
 
+    comps = spec.compartments_mm
+    if comps is not None and "shelves" in t.limits:
+        # like the fronts, one per compartment; a changed shelf count keeps the bottom end
+        n = (pick("shelves") or 2) - 1
+        comps = ([0] * max(0, n - len(comps)) + list(comps))[-n:] if n > 0 else []
+        if not any(comps):
+            comps = None
+
     shape = (spec.top_shape or d.get("top_shape", "rectangle")) if t.shapes else spec.top_shape
     length, width = pick("length_mm"), pick("width_mm")
     if shape == "round" and length is not None and shape in t.shapes:
@@ -176,6 +203,7 @@ def with_defaults(spec: DesignSpec, cat: Catalog) -> DesignSpec:
     return spec.model_copy(
         update={
             "fronts": fronts,
+            "compartments_mm": comps,
             "size_mark": pick("size_mark") if t.size_marks else None,
             "length_mm": length,
             "width_mm": width,
@@ -203,6 +231,8 @@ def label(t: DesignTemplate, key: str) -> str:
         "leg_inset_mm": "Leg inset", "leg_section_mm": "Leg section", "size_mark": "Size mark",
         "drawers": "Drawers", "drawer_travel_mm": "Drawer travel", "fronts": "Fronts",
         "top_shape": "Shape", "corner_radius_mm": "Corner radius",
+        "drawer_width_mm": "Drawer width", "drawer_height_mm": "Drawer height", "drawer_align": "Drawer position",
+        "drawer_insert": "Drawer dividers", "compartments_mm": "Compartment heights",
     }
     return t.labels.get(key, defaults.get(key, key))
 
@@ -271,6 +301,7 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
         errors.append(f"{option.id} has no drawers, so it has no drawer travel")
     if spec.drawer_travel_mm is not None and spec.drawer_travel_mm <= 0:
         errors.append("Drawer travel must be more than 0 mm")
+    errors += _drawer_errors(spec, t, cat, option.id)
     if spec.sit_on and t.height_from == "free":
         errors.append(f"{option.id} is not a seat or table, so it cannot be checked for sitting on")
     if spec.tier not in {x.id for x in cat.materials.tiers}:
@@ -298,6 +329,49 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
         errors.append(f"Unknown shop {spec.shop}")
     elif shop.hardware_only:
         errors.append(f"{shop.shop} sells no wood; choose a main shop")
+    return errors
+
+
+def _drawer_errors(spec: DesignSpec, t: DesignTemplate, cat: Catalog, oid: str) -> list[str]:
+    """Drawer size, position and dividers, and shelf compartment heights. Whether they fit the piece is
+    checked when it is built (generators/fronts.py drawer_layout, st04_shelf)."""
+    errors: list[str] = []
+    dopt = cat.drawer_options
+    table_drawers = "drawers" in t.limits  # drawers under a table's or desk's top
+    has_drawers = bool(spec.drawers) or "drawer" in (spec.fronts or [])
+    layout = {"drawer_width_mm": spec.drawer_width_mm, "drawer_height_mm": spec.drawer_height_mm,
+              "drawer_align": spec.drawer_align}
+    for key, value in layout.items():
+        if value is None:
+            continue
+        if not table_drawers:
+            what = "drawer fronts fill their compartment" if "fronts" in t.controls else "it has no drawers"
+            errors.append(f"{label(t, key)} is for a table's or desk's drawers; on {oid} {what}")
+            continue
+        lo, hi = t.limits.get(key, (None, None))
+        if isinstance(value, int) and lo is not None and not lo <= value <= hi:
+            errors.append(f"{label(t, key)} {value} mm is outside {lo}-{hi} mm")
+    aligns = dopt.get("aligns", {})
+    if spec.drawer_align is not None and spec.drawer_align in aligns and table_drawers and spec.drawers:
+        need = aligns[spec.drawer_align].get("min_drawers", 1)
+        if spec.drawers < need:
+            errors.append(f"Drawers {aligns[spec.drawer_align]['label'].lower()} need {need} drawers or more; "
+                          f"{spec.drawers} is set (choose left, right or centred for one)")
+    if spec.drawer_insert is not None:
+        if spec.drawer_insert not in dopt.get("inserts", {}):
+            errors.append(f"Unknown drawer insert {spec.drawer_insert}")
+        elif spec.drawer_insert != "none" and not has_drawers and not table_drawers and "fronts" not in t.controls:
+            errors.append(f"{oid} has no drawers to divide")
+    if spec.compartments_mm is not None:
+        if "shelves" not in t.limits:
+            errors.append(f"{oid} has no shelves, so it has no compartment heights")
+        elif any(v < 0 for v in spec.compartments_mm):
+            errors.append("A compartment height must be 0 (share the rest) or more")
+        else:
+            gap = t.params.get("min_gap_mm", 0)
+            low = [v for v in spec.compartments_mm if 0 < v < gap]
+            if low:
+                errors.append(f"A compartment needs {gap} mm or more ({low[0]} mm is set); 0 shares out the rest")
     return errors
 
 

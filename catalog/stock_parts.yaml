@@ -413,3 +413,28 @@ stock_parts:
   - CN-39
   notes: Check in store that the plate fits Sensys hinges
   source: Hornbach CH listing 8675841 (Hettich)
+- id: CP-48
+  category: Fitting
+  item: Fachbodensicherung Ø 5 mm (shelf lock)
+  standard_sizes: Ø 5 mm pin; 26 mm high, 10 x 10 mm; 50 per pack
+  material_grade: Steel pin, clear plastic
+  used_in:
+  - CN-40
+  source: Hornbach CH listing 10711986 (Hettich)
+- id: CP-49
+  category: Fitting
+  item: Schubladenschiene Teilauszug Rollschubführung (roller runner pair)
+  standard_sizes: 350, 400, 450, 500 mm; 20 kg per pair
+  material_grade: Steel, white powder coat, nylon rollers
+  used_in:
+  - CN-41
+  source: Hornbach CH listings 2460915, 2460926, 2460937, 2460948 (Hettich)
+- id: CP-50
+  category: Fitting
+  item: Möbel-Kipp-Sicherung (anti-tip straps)
+  standard_sizes: 2 straps per pack, with fixings
+  material_grade: Webbing strap
+  used_in:
+  - CN-42
+  notes: Length and load are not stated on the listing
+  source: OBI CH listing 5623137 (Reer)

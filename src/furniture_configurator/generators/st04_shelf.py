@@ -14,6 +14,39 @@ from . import Context, DesignError, height_measurements
 from .fronts import Bay, Drawer, Front, doors, drawer, drawer_measurements, flap, wooden
 
 
+def _deeper(ctx: Context, lost: float) -> str:
+    """The fix when the drawer runners do not fit: the shelf depth these runners need (`lost` mm go to the
+    front and a back rail), or the runners that need the least."""
+    p = ctx.connection_params("drawer_runner")
+    need = (min(p["lengths_mm"]) if "lengths_mm" in p else p["min_length_mm"]) + p.get("depth_extra_mm", 0)
+    return (f"Choose a shelf at least {math.ceil(need + lost)} mm deep for these runners, other runners, or wooden "
+            "runners (build preference: wood only).")
+
+
+def compartment_gaps(heights: list[int] | None, n: int, total: float, min_gap: float) -> list[float]:
+    """Clear height of each of n compartments, top to bottom: the heights asked for (0 = an equal share of
+    what is left), all of them `total` mm together."""
+    asked = list(heights or [])
+    asked = ([0] * max(0, n - len(asked)) + asked)[-n:]
+    fixed = sum(h for h in asked if h > 0)
+    free = asked.count(0)
+    if free == 0:
+        if abs(fixed - total) > 1:
+            raise DesignError(
+                f"The compartments add up to {fixed:.0f} mm, but there are {total:.0f} mm between the top and the "
+                "bottom shelf. Leave one compartment to share out the rest (0), or change a height."
+            )
+        return [float(h) for h in asked]
+    share = (total - fixed) / free
+    if share < min_gap:
+        room = total - free * min_gap
+        raise DesignError(
+            f"The compartments with a set height take {fixed:.0f} mm and leave {share:.0f} mm for each of the others; "
+            f"a compartment needs {min_gap} mm or more. Together the set ones may take up to {room:.0f} mm."
+        )
+    return [float(h) if h > 0 else share for h in asked]
+
+
 def generate(ctx: Context) -> Assembly:
     spec, t, cat = ctx.spec, ctx.template, ctx.cat
     L, D, H = spec.length_mm, spec.width_mm, ctx.height_mm
@@ -49,6 +82,7 @@ def generate(ctx: Context) -> Assembly:
             f"{n} shelves leave only {gap:.0f} mm between them. At {H} mm high at most {most} fit "
             f"with {min_gap} mm or more between shelves."
         )
+    gaps = compartment_gaps(spec.compartments_mm, n - 1, z_t - z_b - n_mid * tsh, min_gap)
 
     # Shelf i (from the top) sits between compartment i-1 above it and compartment i below it.
     def is_fixed(i: int) -> bool:
@@ -67,7 +101,7 @@ def generate(ctx: Context) -> Assembly:
             )
         )
     zs = [H - tsh / 2]
-    zs += [z_t - k * gap - (k - 0.5) * tsh for k in range(1, n_mid + 1)]
+    zs += [z_t - sum(gaps[:k]) - (k - 0.5) * tsh for k in range(1, n_mid + 1)]
     zs.append(clearance + tsh / 2)
     shelf_ids = []
     fixed_ids = []
@@ -173,13 +207,15 @@ def generate(ctx: Context) -> Assembly:
         fp = p["fronts"]
         reveal = fp["reveal_mm"]
         # doors and flaps run their grain along their longer side, so a board must cover the larger size lengthwise
+        tall = max(g for g, f in zip(gaps, fronts) if f != "open")  # the tallest front sets the board
         front_m = resolve_board(cat, ctx.shop, "fronts", t.roles["fronts"], ctx.species("fronts"),
-                                math.ceil(max(inner, gap)), math.ceil(min(inner, gap)))
+                                math.ceil(max(inner, tall)), math.ceil(min(inner, tall)))
         materials["fronts"] = front_m
         box_m = bottom_m = strip_m = None
         if "drawer" in fronts:
+            deep = max(g for g, f in zip(gaps, fronts) if f == "drawer")
             box_m = resolve_board(cat, ctx.shop, "drawer_box", t.roles["drawer_box"], ctx.species("drawer_box"),
-                                  D, math.ceil(gap))
+                                  D, math.ceil(deep))
             bottom_m = resolve_board(cat, ctx.shop, "drawer_bottoms", t.roles["drawer_bottoms"],
                                      ctx.species("drawer_bottoms"), 100, 100)
             materials |= {"drawer_box": box_m, "drawer_bottoms": bottom_m}
@@ -201,7 +237,7 @@ def generate(ctx: Context) -> Assembly:
                 index=c, x0=-inner / 2, x1=inner / 2, z0=z0, z1=z1, y_face=-D / 2, y_back=y_back,
                 sides=("side-1", "side-2"), above=above, below=below, front_drop=-reveal, reveal=reveal,
                 carrier="side", room="the compartment is",
-                deeper="Choose a deeper shelf (at least 330 mm for bought runners), or wooden runners (build preference: wood only).",
+                deeper=_deeper(ctx, front_m.thickness_mm + (tr if c == 1 else 0)),
             )
             if kind == "drawer":
                 assert box_m is not None and bottom_m is not None
@@ -231,8 +267,10 @@ def generate(ctx: Context) -> Assembly:
         *height_measurements(ctx, None, ""),
         Measurement("inner_width", "Clear width between the sides", inner),
         Measurement(
-            "shelf_gap", "Space between shelves", gap,
-            f"{n} shelves, {n - len(fixed_ids)} of them loose" if fronts else f"{n} shelves, {n_mid} of them loose",
+            "shelf_gap", "Space between shelves", min(gaps),
+            (f"{n} shelves, {n - len(fixed_ids)} of them loose" if fronts else f"{n} shelves, {n_mid} of them loose")
+            + ("" if max(gaps) - min(gaps) < 1 else
+               "; compartments " + ", ".join(f"{g:.0f}" for g in gaps) + " mm, top to bottom"),
         ),
         Measurement("bottom_clearance", "Bottom shelf above the floor", clearance),
         *drawer_measurements(drawers),
@@ -263,7 +301,13 @@ def generate(ctx: Context) -> Assembly:
             "shelf_spans": [{"part": sid, "span_mm": inner, "depth_mm": D} for sid in shelf_ids],
             "anchored": True,
             "pin_heights_mm": pin_heights,
-            "shelf_gap_mm": gap,
+            "shelf_gap_mm": min(gaps),
+            "layout": {
+                "compartments_mm": [round(g) for g in gaps],
+                "compartments_set": list(spec.compartments_mm or [0] * (n - 1)),
+                "compartments_total_mm": round(sum(gaps)),
+                "min_gap_mm": min_gap,
+            },
             "fixed_shelves": fixed_ids,
             "fronts": front_info,
             "drawers": [d.info | {"mover": d.mover.id} for d in drawers],

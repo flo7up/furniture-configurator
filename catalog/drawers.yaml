@@ -1,0 +1,54 @@
+# How drawers are laid out and divided: the choices the designer and the chat offer, with their pros and cons.
+# A table or desk with drawers (params.drawers in its option) offers `aligns`: where its drawers sit along the
+# front. Every drawer, in a table, desk or shelf, may take an insert: loose dividers cut from the drawer-bottom
+# plywood that stand on the bottom and come out for cleaning.
+
+aligns:
+  center:
+    label: Centred
+    pros: Even and calm from the front; the usual place
+    cons: With more than one drawer the knees meet a drawer when sitting at the middle
+  left:
+    label: Left
+    pros: Leaves the right side free for knees and a chair
+    cons: The piece looks lopsided from the front
+  right:
+    label: Right
+    pros: Leaves the left side free for knees and a chair
+    cons: The piece looks lopsided from the front
+  sides:
+    label: At both ends
+    min_drawers: 2
+    pros: Keeps the middle free for knees, so deeper drawers still leave room to sit
+    cons: Needs two drawers or more; the drawers are further from the middle of the seat
+
+inserts:
+  none:
+    label: None
+    along: 0          # dividers running front to back (split the width)
+    across: 0         # dividers running side to side (split the depth)
+    pros: The whole drawer for big things
+    cons: Small things slide about
+  two:
+    label: "2"
+    along: 1
+    across: 0
+    pros: Two halves, left and right; quick to cut
+    cons: Still big compartments
+  three:
+    label: "3"
+    along: 2
+    across: 0
+    pros: Three lanes, for pens, cards or small toys
+    cons: A narrow drawer gets narrow lanes
+  grid:
+    label: "6"
+    along: 2
+    across: 1
+    pros: Six trays for small things such as crayons, blocks and cards
+    cons: The dividers cross in sawn slots, which takes a little more care
+
+divider:
+  clearance_mm: 10          # dividers stay this far below the drawer sides' top edges, so the drawer slides under the top
+  min_compartment_mm: 50    # narrowest compartment an insert may leave (inside the drawer)
+  slot_mm: 1                # extra width of the half-lap slots where two dividers cross

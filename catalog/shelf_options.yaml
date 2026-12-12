@@ -3,7 +3,7 @@ options:
 - id: SH-A
   concept: 'Open shelf: two sides, fixed top and bottom, loose shelves on pins'
   structures: [ST-04]
-  connections: [CN-02, CN-20, CN-21, CN-19, CN-38]
+  connections: [CN-02, CN-20, CN-21, CN-19, CN-38, CN-40, CN-42]
   stock_parts: [CP-01, CP-25]
   size_mark: 4
   tool_tier: T1
@@ -15,7 +15,7 @@ options:
     generator: ST-04
     height_from: free
     size_marks: []
-    controls: [length_mm, height_mm, width_mm, shelves]
+    controls: [length_mm, height_mm, width_mm, shelves, compartments_mm]
     labels:
       length_mm: Width
       width_mm: Depth
@@ -84,13 +84,16 @@ options:
     alternatives:
       loose_shelf:
       - connection: CN-38
+      - connection: CN-40
+      wall:
+      - connection: CN-42
 
 # SH-B: the same carcass with a front chosen per compartment. The shelves above and below a front are fixed
 # (dowelled), so every front fits its opening; open compartments keep loose shelves on pins.
 - id: SH-B
   concept: 'Shelf with fronts: doors on cup hinges, drawers and flaps in any compartment'
   structures: [ST-04]
-  connections: [CN-01, CN-02, CN-19, CN-20, CN-21, CN-22, CN-23, CN-24, CN-25, CN-26, CN-27, CN-28, CN-32, CN-33, CN-34, CN-35, CN-36, CN-37, CN-38, CN-39]
+  connections: [CN-01, CN-02, CN-19, CN-20, CN-21, CN-22, CN-23, CN-24, CN-25, CN-26, CN-27, CN-28, CN-32, CN-33, CN-34, CN-35, CN-36, CN-37, CN-38, CN-39, CN-40, CN-41, CN-42]
   stock_parts: [CP-01, CP-25, CP-31, CP-32, CP-33, CP-34, CP-35, CP-36, CP-37, CP-38, CP-39]
   size_mark: 4
   tool_tier: T1
@@ -102,7 +105,7 @@ options:
     generator: ST-04
     height_from: free
     size_marks: []
-    controls: [length_mm, height_mm, width_mm, shelves, fronts]
+    controls: [length_mm, height_mm, width_mm, shelves, fronts, compartments_mm, drawer_insert]
     labels:
       length_mm: Width
       width_mm: Depth
@@ -138,11 +141,30 @@ options:
         max_door_width_mm: 600    # a wider opening gets two doors
         knob_from_edge_mm: 50     # knob centre in from the free edge of a door or flap
         kinds:                    # what a compartment can have, in the order the designer lists them
-          open: {label: Open}
-          doors: {label: Doors, joint: door_hinge}
-          drawer: {label: Drawer, joint: drawer_runner}
-          flap_down: {label: Flap down, joint: flap_down}
-          flap_up: {label: Flap up, joint: flap_up}
+          open:
+            label: Open
+            pros: Everything in sight and in reach; nothing to buy
+            cons: Dust gets in, and the shelf always looks full
+          doors:
+            label: Doors
+            joint: door_hinge
+            pros: Hide the mess; a child opens them easily
+            cons: Need room in front to swing; cup holes need a drill guide
+          drawer:
+            label: Drawer
+            joint: drawer_runner
+            pros: Pulls out, so even the back is easy to reach
+            cons: Costs the most (runners); a travel stop may limit how far it opens
+          flap_down:
+            label: Flap down
+            joint: flap_down
+            pros: Opens to a small desk or play surface
+            cons: Heavy when it falls open; needs stays to hold it level
+          flap_up:
+            label: Flap up
+            joint: flap_up
+            pros: Stays open by itself on a spring stay
+            cons: Only above a child's reach, so it cannot drop on a head
       drawers:
         reveal_mm: 3
         top_space_mm: 5           # between the drawer box and the shelf above
@@ -235,6 +257,9 @@ options:
       - connection: CN-39
       loose_shelf:
       - connection: CN-38
+      - connection: CN-40
+      wall:
+      - connection: CN-42
       knob:
       - connection: CN-32
       - connection: CN-33
@@ -244,3 +269,4 @@ options:
       - connection: CN-37
       drawer_runner:
       - connection: CN-25
+      - connection: CN-41

@@ -4,6 +4,7 @@ import { SPECIES_SWATCH } from "../three/wood";
 import type { ChangeSummary, PartEdit, PartInfo, PartOption, PartPreview, Verdict } from "../types";
 import { StatusIcon } from "./ChecksPanel";
 import { HandleGlyph, IconClose } from "./icons";
+import { ProsConsLine } from "./DesignPanel";
 
 /** A change to a part, as the pane asks the server to preview it. */
 export interface PartChange {
@@ -186,6 +187,29 @@ function ChoiceEdit({ edit, currency, onPick }: { edit: PartEdit; currency: stri
   );
 }
 
+/** What speaks for and against the choice in use, and (folded away) every choice side by side. */
+function ChoicePros({ edit }: { edit: PartEdit }) {
+  const choices = edit.choices ?? [];
+  if (!choices.some((c) => c.pros || c.cons)) return null;
+  const now = choices.find((c) => String(c.value) === String(edit.value));
+  return (
+    <>
+      <ProsConsLine item={now} />
+      <details className="disclose compare">
+        <summary>Compare</summary>
+        <ul>
+          {choices.map((c) => (
+            <li key={String(c.value)} className={c === now ? "current" : ""}>
+              <b>{c.label}</b>
+              <ProsConsLine item={c} />
+            </li>
+          ))}
+        </ul>
+      </details>
+    </>
+  );
+}
+
 export function PartPanel({
   partId, info, stale, error, preview, previewBusy, canAsk, undo,
   onPreview, onApply, onCancel, onHover, onClose, onAsk, onUndo,
@@ -286,6 +310,7 @@ export function PartPanel({
                   ) : (
                     <ChoiceEdit edit={e} currency={currency} onPick={(v) => onPreview({ edit: e.id, value: v })} />
                   )}
+                  {e.kind === "choice" && <ChoicePros edit={e} />}
                   {e.note && <p className="field-note">{e.note}</p>}
                   {e.reset && (
                     <button className="link" onClick={() => onPreview({ edit: e.id, value: "", patch: e.reset!.patch })}>

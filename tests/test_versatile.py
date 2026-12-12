@@ -17,6 +17,10 @@ from furniture_configurator.design import build, to_json
 from furniture_configurator.generators import custom
 from furniture_configurator.spec import CutoutSpec, DesignSpec, round_limits
 
+# keep values of the plain-typed drawer and compartment inputs (strict schema: every field present)
+KEEP_DRAWERS = {"drawer_width_mm": 0, "drawer_height_mm": 0, "drawer_align": "keep", "drawer_insert": "keep",
+                "compartments_mm": []}
+
 
 @pytest.fixture(scope="module")
 def cat() -> Catalog:
@@ -349,7 +353,7 @@ def full_input(cat: Catalog, **values: Any) -> dict[str, Any]:
     from furniture_configurator.assistant.tools import tool_definitions
 
     props = tool_definitions(cat)[1]["input_schema"]["properties"]
-    return {k: None for k in props} | {"note": "", "top_shape": "keep", "corner_radius_mm": 0} | values
+    return {k: None for k in props} | {"note": "", "top_shape": "keep", "corner_radius_mm": 0, **KEEP_DRAWERS} | values
 
 
 def part_input(**values: Any) -> dict[str, Any]:
