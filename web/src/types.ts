@@ -311,3 +311,106 @@ export function hasModel(r: DesignResult | null): r is ModelResult {
 export function isGood(r: DesignResult | null): r is GoodResult {
   return !!r && r.ok && hasModel(r) && !!r.purchase && !!r.steps;
 }
+
+// ---- the part pane (POST /api/part, /api/part/preview) -----------------------------------------------
+
+export type Verdict = "pass" | "warn" | "fail" | "error";
+
+export interface PartChoice {
+  value: string | number;
+  label: string;
+  note: string;
+  ok: boolean;
+  reason: string;
+  /** Price change against the design as it is; null when either one has no price. */
+  delta: number | null;
+  verdict: Verdict;
+}
+
+export interface PartEdit {
+  id: string;
+  label: string;
+  kind: "number" | "choice";
+  /** The input of the style this edit turns into (size_mark, length_mm, species, fronts, ...). */
+  control: string;
+  /** The part's own size this edit sets, or null for a setting in the style's own terms. */
+  measure: "length" | "width" | "thickness" | null;
+  value: string | number | null;
+  value_label?: string;
+  unit?: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  choices?: PartChoice[];
+  reset?: { label: string; patch: Partial<DesignSpec> } | null;
+  note: string;
+  /** Whether a change reaches the part's whole group (all four legs). */
+  group: boolean;
+}
+
+export interface ChangeSummary {
+  title: string;
+  why: string;
+  group: boolean;
+  group_label: string;
+  changes: { label: string; detail: string; parts: string[]; role: string }[];
+  more: number;
+  /** Every part the change touches, for the 3D view. */
+  focus: string[];
+  dims: string[];
+  price: { before: number | null; after: number | null; delta: number | null; currency: string };
+  checks: {
+    verdict: Verdict;
+    failing: string[];
+    newly_failing: string[];
+    fixed: string[];
+    moved: { title: string; from: string; to: string }[];
+  };
+  errors: string[];
+}
+
+export interface PartSuggestion {
+  id: string;
+  title: string;
+  reason: string;
+  edit: string;
+  value: string | number | null;
+  patch: Partial<DesignSpec>;
+  summary: ChangeSummary;
+}
+
+export interface PartInfo {
+  part: {
+    id: string;
+    name: string;
+    label: string;
+    role: string;
+    species: string;
+    species_name: string;
+    stock_item: string;
+    length_mm: number;
+    width_mm: number;
+    thickness_mm: number;
+    group: { one: string; many: string; count: number; ids: string[]; index: number };
+  };
+  edits: PartEdit[];
+  suggestions: PartSuggestion[];
+  price: number | null;
+  currency: string;
+  verdict: Verdict;
+}
+
+export interface PartOption {
+  scope: string;
+  label: string;
+  patch: Partial<DesignSpec>;
+  summary: ChangeSummary;
+}
+
+export interface PartPreview {
+  part: string;
+  edit: string | null;
+  title: string;
+  why: string;
+  options: PartOption[];
+}

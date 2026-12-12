@@ -153,12 +153,15 @@ function Welcome({
 }
 
 export function ChatPanel({
-  status, turns, busy, onSend, onStop, onReset, onManual, onRate,
+  status, turns, busy, onSend, onStop, onReset, onManual, onRate, about, onClearAbout,
 }: {
   status: AssistantStatus | null;
   turns: ChatTurn[];
   busy: boolean;
   onSend: (text: string) => void;
+  /** The part selected in the 3D view: messages are about it until it is cleared. */
+  about?: string | null;
+  onClearAbout?: () => void;
   onStop: () => void;
   onReset: () => void;
   onManual: () => void;
@@ -221,6 +224,7 @@ export function ChatPanel({
             {turns.map((t) =>
               t.role === "user" ? (
                 <div key={t.id} className="msg user">
+                  {t.about && <span className="msg-about">{t.about}</span>}
                   {t.text}
                 </div>
               ) : (
@@ -244,13 +248,33 @@ export function ChatPanel({
         )}
       </div>
       <div className="composer-wrap">
+        {about && !off && (
+          <div className="composer-about">
+            <span>
+              About <b>{about}</b>: “this” means this part
+            </span>
+            {onClearAbout && (
+              <button onClick={onClearAbout} aria-label="Clear the selected part" title="Clear">
+                ×
+              </button>
+            )}
+          </div>
+        )}
         <div className={"composer" + (off ? " off" : "")}>
           <textarea
             ref={input}
             rows={1}
             value={draft}
             disabled={off}
-            placeholder={off ? "Chat is not available here" : turns.length ? "Ask for a change…" : "Describe what you want to build…"}
+            placeholder={
+              off
+                ? "Chat is not available here"
+                : about
+                  ? `Ask about the ${about.toLowerCase()}…`
+                  : turns.length
+                    ? "Ask for a change…"
+                    : "Describe what you want to build…"
+            }
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {

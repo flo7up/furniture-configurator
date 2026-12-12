@@ -1,4 +1,4 @@
-import type { CatalogInfo, DesignResult, DesignSpec } from "./types";
+import type { CatalogInfo, DesignResult, DesignSpec, PartInfo, PartPreview } from "./types";
 
 export async function fetchCatalog(): Promise<CatalogInfo> {
   const r = await fetch("/api/catalog");
@@ -6,13 +6,41 @@ export async function fetchCatalog(): Promise<CatalogInfo> {
   return r.json();
 }
 
-export async function fetchDesign(spec: DesignSpec, signal?: AbortSignal): Promise<DesignResult> {
-  const r = await fetch("/api/design", {
+async function post<T>(url: string, body: unknown, what: string, signal?: AbortSignal): Promise<T> {
+  const r = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(spec),
+    body: JSON.stringify(body),
     signal,
   });
-  if (!r.ok) throw new Error(`Design request failed (${r.status})`);
+  if (!r.ok) {
+    let detail = "";
+    try {
+      const j = await r.json();
+      detail = typeof j.detail === "string" ? j.detail : "";
+    } catch {
+      /* no JSON body */
+    }
+    throw new Error(detail || `${what} request failed (${r.status})`);
+  }
   return r.json();
+}
+
+export function fetchDesign(spec: DesignSpec, signal?: AbortSignal): Promise<DesignResult> {
+  return post("/api/design", spec, "Design", signal);
+}
+
+/** A clicked part: what can change, and suggestions. */
+export function fetchPart(spec: DesignSpec, part: string, signal?: AbortSignal): Promise<PartInfo> {
+  return post("/api/part", { spec, part }, "Part", signal);
+}
+
+/** What one change to a part does, with every way to apply it. */
+export function fetchPartPreview(
+  spec: DesignSpec,
+  part: string,
+  change: { edit?: string; value?: string | number | null; patch?: Partial<DesignSpec> },
+  signal?: AbortSignal,
+): Promise<PartPreview> {
+  return post("/api/part/preview", { spec, part, ...change }, "Preview", signal);
 }

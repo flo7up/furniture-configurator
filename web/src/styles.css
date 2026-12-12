@@ -3345,3 +3345,452 @@ input[type="range"]::-moz-range-thumb {
   font-size: 12px;
   white-space: nowrap;
 }
+
+/* ---- the part pane: a part clicked in the 3D view ------------------------------------------------- */
+.part-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+.part-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 12px 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.part-head .tabs-close {
+  margin-left: auto;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.part-head .tabs-close:hover {
+  background: #f1efea;
+}
+.swatch.big {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+.part-head-text {
+  min-width: 0;
+}
+.part-title {
+  font-family: var(--serif);
+  font-size: 19px;
+  line-height: 1.2;
+}
+.part-sub {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.part-scroll {
+  transition: opacity 0.2s;
+}
+.part-scroll.stale {
+  opacity: 0.6;
+}
+.part-loading {
+  padding: 22px 18px;
+  color: var(--muted);
+}
+.part-suggestion {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  text-align: left;
+  margin-bottom: 8px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #fff;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.part-suggestion:hover {
+  border-color: #c9d9d1;
+  box-shadow: var(--shadow);
+}
+.sug-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sug-price {
+  flex: none;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.sug-reason,
+.sug-check {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.sug-check {
+  color: var(--muted);
+}
+.ask-team {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  padding: 8px 12px;
+  border: 1px dashed var(--line-2);
+  border-radius: 999px;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 13px;
+}
+.ask-team:hover {
+  background: var(--accent-soft);
+  border-style: solid;
+  border-color: transparent;
+}
+.part-edit {
+  margin-bottom: 16px;
+}
+.part-edit-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 7px;
+}
+.part-edit-head label {
+  font-weight: 600;
+}
+.part-edit-scope {
+  font-size: 11.5px;
+  color: var(--muted);
+  background: #f1efea;
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+.part-number {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.part-number input {
+  width: 84px;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: #fff;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.part-number .step {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 16px;
+  line-height: 1;
+}
+.part-number .step:hover:not(:disabled) {
+  background: #f7f6f3;
+}
+.part-number .unit {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.part-number .range {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.part-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.part-choice {
+  flex: 1 0 auto;
+  min-width: 78px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  text-align: left;
+  min-width: 0;
+}
+.part-choice:hover:not(:disabled):not(.active) {
+  border-color: var(--line-2);
+  background: #fbfaf7;
+}
+.part-choice.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.part-choice.fails .choice-sub {
+  color: #b23a2b;
+}
+.choice-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.choice-main .swatch {
+  width: 12px;
+  height: 12px;
+}
+.choice-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.part-choice.active .choice-sub {
+  color: var(--accent);
+}
+.part-pane .link {
+  margin-top: 8px;
+  font-size: 12.5px;
+}
+
+/* The question before a change: pinned under the pane so it is always in view. */
+.part-confirm {
+  flex: none;
+  margin: 0 12px 12px;
+  padding: 14px 16px 12px;
+  border: 1px solid #cfded6;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 -2px 10px rgba(30, 40, 35, 0.04), 0 10px 28px rgba(30, 40, 35, 0.1);
+  max-height: 62%;
+  overflow-y: auto;
+  animation: rise 0.18s ease-out;
+  transition: opacity 0.15s;
+}
+.part-confirm.busy {
+  opacity: 0.6;
+}
+@keyframes rise {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+.confirm-title {
+  font-family: var(--serif);
+  font-size: 18px;
+  line-height: 1.25;
+}
+.confirm-why {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.consequences {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.consequences li {
+  padding: 2px 0 2px 14px;
+  position: relative;
+}
+.consequences li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 10px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--line-2);
+}
+.consequences li.dims {
+  font-weight: 600;
+}
+.consequences li.check-move,
+.consequences li.muted {
+  color: var(--muted);
+}
+.consequence-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--accent);
+}
+.consequence-foot.warn {
+  color: #8a6a12;
+}
+.consequence-foot.fail {
+  color: #b23a2b;
+}
+.foot-price {
+  margin-left: auto;
+  color: var(--ink);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.foot-price small {
+  color: var(--muted);
+  font-weight: 500;
+}
+.confirm-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.confirm-options.many {
+  flex-direction: column;
+}
+/* A single answer keeps its buttons in sight while the consequences scroll. */
+.confirm-options:not(.many) {
+  position: sticky;
+  bottom: -12px;
+  margin-bottom: -12px;
+  padding: 8px 0 12px;
+  background: #fff;
+}
+.confirm-option {
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: #fff;
+  padding: 8px 14px;
+  font-weight: 600;
+  text-align: left;
+}
+.confirm-option.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.confirm-option.primary:hover:not(:disabled) {
+  background: var(--accent-2);
+}
+.confirm-options.many .confirm-option {
+  background: #fff;
+  color: var(--ink);
+  border-color: var(--line);
+  padding: 10px 12px;
+}
+.confirm-options.many .confirm-option:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: #fafcfb;
+}
+.confirm-options.many .confirm-option.primary {
+  border-color: var(--accent);
+}
+.confirm-options.many .consequences {
+  margin-top: 4px;
+  font-weight: 450;
+}
+.confirm-option.fails:not(.primary),
+.confirm-options.many .confirm-option.fails {
+  border-color: #e3b5ad;
+}
+.confirm-option .opt-label {
+  display: block;
+}
+.confirm-cancel {
+  height: auto;
+  padding: 8px 12px;
+}
+.confirm-options.many .confirm-cancel {
+  align-self: flex-start;
+}
+.part-undo {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 12px 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 13px;
+  animation: rise 0.18s ease-out;
+}
+.part-undo span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.part-undo .link {
+  margin: 0 0 0 auto;
+  color: #bfe3d2;
+}
+
+/* The chat knows the selected part: a chip above the composer, and one on each message about it. */
+.composer-about {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 4px 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.composer-about b {
+  color: var(--accent);
+}
+.composer-about button {
+  margin-left: auto;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.composer-about button:hover {
+  background: #f1efea;
+}
+.msg-about {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+/* Phones: the part pane is a sheet over the lower half, so the 3D view stays in sight. */
+@media (max-width: 760px) {
+  .main.part-open .stage-tools,
+  .main.part-open .stage-cams {
+    display: none;
+  }
+  .part-confirm {
+    max-height: 82%;
+  }
+  .main.with-details .side.part-side {
+    top: auto;
+    height: 58vh;
+    border-radius: 18px 18px 0 0;
+    border-left: none;
+    box-shadow: 0 -10px 30px rgba(20, 24, 22, 0.18);
+  }
+}

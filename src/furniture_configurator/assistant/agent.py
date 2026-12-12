@@ -77,6 +77,7 @@ How to work:
 - Prefer solid wood. When you present a design, give the cost levels (essential, select, premium) with their totals; the person chooses.
 - For something the configurator cannot build (a wardrobe, upholstery, a bed), say so plainly and offer the closest thing it can build.
 - The person may also change the design by hand; an <editor_state> block in their message then shows what they have open now. Work from that.
+- The person can click a part in the 3D view. A <selected_part> block then names it, and "this", "it" or "the leg" in their message mean that part. A part's size comes from the input that drives it (a leg's length from the size mark, a top's length from length_mm), and parts of a group change together: say so when a change reaches more than the part they picked, such as all four legs.
 
 Writing: the person is a home builder, not an engineer. Reply in their language, in a few short sentences or a short list; no headings and no tables. Give sizes in cm in prose (120 x 60 cm, 73 cm high). Say "checked against the project's safety rules", never that something complies with a standard. Prices are indicative, in CHF, from Swiss DIY stores."""
 
@@ -276,9 +277,10 @@ class Assistant:
 
     async def chat(
         self, conversation_id: str | None, message: str, spec: dict[str, Any] | None = None,
-        meta: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None, part: str | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
-        """Run one user turn; yields events until `done`. `meta` tags the stored generation (eval runs)."""
+        """Run one user turn; yields events until `done`. `meta` tags the stored generation (eval runs);
+        `part` is the part the person selected in the 3D view, if any."""
         conv = self.conversation(conversation_id)
         yield {"type": "start", "conversation_id": conv.id, "model": self.model}
         if conv.lock.locked():
@@ -292,7 +294,7 @@ class Assistant:
             conv.turn_start = None
             queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
             conv.session.on_event = queue.put_nowait
-            task = asyncio.create_task(self._turn(conv, message, spec, queue.put_nowait))
+            task = asyncio.create_task(self._turn(conv, message, spec, queue.put_nowait, part))
             task.add_done_callback(lambda _: queue.put_nowait(None))
             try:
                 while (event := await queue.get()) is not None:
@@ -347,10 +349,11 @@ class Assistant:
         except Exception:
             log.exception("Could not grade generation %s", gid)
 
-    async def _turn(self, conv: Conversation, message: str, spec: dict[str, Any] | None, emit: Any) -> None:
+    async def _turn(self, conv: Conversation, message: str, spec: dict[str, Any] | None, emit: Any,
+                    part: str | None = None) -> None:
         start = len(conv.messages)
         try:
-            await self._run(conv, message, spec, emit)
+            await self._run(conv, message, spec, emit, part)
         except asyncio.CancelledError:
             # Stopped by the person: keep what the team changed; the browser sends it with the next message.
             self._rollback(conv, start)
@@ -368,7 +371,8 @@ class Assistant:
         del conv.messages[start:]
         conv.known_spec = None
 
-    def _user_content(self, conv: Conversation, message: str, spec: dict[str, Any] | None) -> list[dict[str, Any]]:
+    def _user_content(self, conv: Conversation, message: str, spec: dict[str, Any] | None,
+                      part: str | None = None) -> list[dict[str, Any]]:
         content: list[dict[str, Any]] = []
         if spec:
             try:
@@ -380,6 +384,14 @@ class Assistant:
                 state = summary(conv.session.current())
                 conv.known_spec = conv.session.spec.model_dump()
                 content.append({"type": "text", "text": f"<editor_state>{json.dumps(state)}</editor_state>"})
+        if part:
+            found = next((p for p in conv.session.current().get("parts", []) if p["id"] == part), None)
+            if found:
+                selected = {
+                    "id": found["id"], "name": found["name"], "role": found["role"], "wood": found["species_name"],
+                    "size_mm": [round(found[k]) for k in ("length_mm", "width_mm", "thickness_mm")],
+                }
+                content.append({"type": "text", "text": f"<selected_part>{json.dumps(selected)}</selected_part>"})
         content.append({"type": "text", "text": message.strip()[:4000] or "(empty message)"})
         return content
 
@@ -391,8 +403,9 @@ class Assistant:
         conv.session.load(conv.turn_start)
         return True
 
-    async def _run(self, conv: Conversation, message: str, spec: dict[str, Any] | None, emit: Any) -> None:
-        content = self._user_content(conv, message, spec)
+    async def _run(self, conv: Conversation, message: str, spec: dict[str, Any] | None, emit: Any,
+                   part: str | None = None) -> None:
+        content = self._user_content(conv, message, spec, part)
         conv.session.current()
         conv.turn_start = conv.session.spec
         conv.messages.append({"role": "user", "content": content})

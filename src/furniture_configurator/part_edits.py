@@ -1,0 +1,702 @@
+"""The part pane: what a click on a part in the 3D view offers to change, and what a change does.
+
+`inspect` lists a clicked part's sizes that can change (each turned into the control of the style
+that drives it), its wood, the settings that move it and a few suggestions. `preview` says what one
+change does before it is applied: which parts change (and whether that is the whole group, such as
+all four legs), the overall size, the price and the checks, with the other ways to apply it (only
+this compartment or all of them, only the legs or the whole table).
+
+Both work by building the design again with one input moved (a build takes a few milliseconds), so
+they need no knowledge of the generators: a control drives a part's length when moving the control
+changes that length. Which controls may stand in for a size, the order to prefer them and the names
+and texts for groups are catalog data (catalog/part_edits.yaml).
+"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from functools import cached_property
+from typing import Any
+
+from pydantic import ValidationError
+
+from .assembly import Part
+from .catalog import Catalog
+from .design import DesignResult, build
+from .spec import DesignSpec, label, option_and_template, with_defaults
+
+MEASURES = ("length", "width", "thickness")
+EPS = 0.5  # mm: smaller differences are rounding
+DISCRETE = {"size_mark", "leg_section_mm", "shelves", "drawers"}
+MAX_CHANGES = 6  # change lines in one summary; the rest are counted
+_NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
+
+
+class PartError(ValueError):
+    """The part or the change cannot be looked at: an unknown part, or a design that cannot be built."""
+
+
+@dataclass
+class Variant:
+    """The design with one patch applied."""
+
+    patch: dict[str, Any]
+    result: DesignResult
+    parts: dict[str, Part]
+
+    @property
+    def built(self) -> bool:
+        return self.result.assembly is not None
+
+    @property
+    def price(self) -> float | None:
+        r = self.result
+        return r.purchase.totals["total"] if r.ok and r.purchase else None
+
+
+def _size(p: Part, m: str) -> float:
+    return {"length": p.length_mm, "width": p.width_mm, "thickness": p.thickness_mm}[m]
+
+
+def _mm(v: float) -> int:
+    return round(v)
+
+
+class Session:
+    """One design and one clicked part, with every variant built so far."""
+
+    def __init__(self, spec: DesignSpec | dict[str, Any], part: str, cat: Catalog):
+        self.cat = cat
+        self.cfg: dict[str, Any] = cat.part_edits
+        try:
+            raw = spec if isinstance(spec, DesignSpec) else DesignSpec(**spec)
+            self.spec = with_defaults(raw, cat)
+            self.option, self.t = option_and_template(self.spec, cat)
+        except ValueError as e:
+            raise PartError(str(e)) from e
+        self._cache: dict[str, Variant] = {}
+        self.base = self.variant({})
+        if not self.base.built:
+            raise PartError("This design can't be built, so its parts can't be changed one by one: "
+                            + "; ".join(self.base.result.errors))
+        if part not in self.base.parts:
+            raise PartError(f"There is no part {part} in this design")
+        self.part = self.base.parts[part]
+        self.role = self.part.role
+        self.siblings = [p.id for p in self.base.parts.values() if p.role == self.role]
+        product = cat.products.get(self.option.product)
+        self.noun = product.noun if product else "piece"
+
+    # ---- building variants -------------------------------------------------------------------------
+
+    def variant(self, patch: dict[str, Any]) -> Variant:
+        key = json.dumps(patch, sort_keys=True)
+        if key not in self._cache:
+            try:
+                spec = DesignSpec.model_validate({**self.spec.model_dump(), **patch})
+            except ValidationError as e:
+                raise PartError(f"Not a valid change: {e.errors()[0]['msg']}") from e
+            r = build(spec, self.cat, tiers=False)
+            parts = {p.id: p for p in r.assembly.parts} if r.assembly else {}
+            self._cache[key] = Variant(patch, r, parts)
+        return self._cache[key]
+
+    def current(self, control: str) -> Any:
+        if control == "leg_section_mm" and self.spec.leg_section_mm is None:
+            legs = self.base.result.assembly.materials.get("legs") if self.base.result.assembly else None
+            return legs.width_mm if legs else None
+        return getattr(self.spec, control)
+
+    def limits(self, control: str) -> tuple[int, int] | None:
+        lim = self.t.limits.get(control)
+        return (int(lim[0]), int(lim[1])) if lim else None
+
+    def values(self, control: str) -> list[Any]:
+        """Values to try: every choice of a discrete control, one probe for a range."""
+        if control == "size_mark":
+            return list(self.t.size_marks)
+        if control == "leg_section_mm":
+            return list(self.base.result.leg_sections)
+        lim = self.limits(control)
+        if lim is None:
+            return []
+        lo, hi = lim
+        if control in DISCRETE:
+            return list(range(lo, hi + 1))
+        v = self.current(control)
+        probe = max(5, min(int(self.cfg.get("probe_mm", 50)), (hi - lo) // 4))
+        return [v + probe if v + probe <= hi else v - probe]
+
+    @staticmethod
+    def patch(control: str, value: Any) -> dict[str, Any]:
+        patch: dict[str, Any] = {control: value}
+        if control == "drawers":
+            patch["drawer_travel_mm"] = None
+        return patch
+
+    def effect(self, v: Variant) -> dict[str, Any]:
+        """How the clicked part differs in a variant: new sizes, and whether it moved or went."""
+        if not v.built:
+            return {"error": True}
+        p = v.parts.get(self.part.id)
+        if p is None:
+            return {"gone": True}
+        out: dict[str, Any] = {m: _size(p, m) for m in MEASURES if abs(_size(p, m) - _size(self.part, m)) > EPS}
+        if any(abs(a - b) > EPS for a, b in zip(p.center, self.part.center, strict=True)):
+            out["moved"] = True
+        return out
+
+    # ---- names ----------------------------------------------------------------------------------------
+
+    def names(self, role: str) -> tuple[str, str]:
+        n = self.cfg.get("roles", {}).get(role, {})
+        return n.get("one", role), n.get("many", role)
+
+    def count_label(self, role: str, n: int, total: int) -> str:
+        one, many = self.names(role)
+        if n == 1:
+            return one
+        return f"{'all ' if n == total else ''}{n} {many}"
+
+    def why(self, edit: str | None) -> str:
+        r = self.cfg.get("roles", {}).get(self.role, {})
+        return r.get(f"why_{edit}") or r.get("why") or self.cfg.get("group_why", "")
+
+    def measure_label(self, m: str, p: Part | None = None) -> str:
+        """A size as a home builder names it: height for anything upright, else the piece's own words."""
+        p = p or self.part
+        if m == "thickness":
+            return "Thickness"
+        axis = _axes(p)[m]
+        if axis == 2:
+            return "Height"
+        if p.length_mm >= 3 * p.width_mm:
+            return "Length" if m == "length" else "Width"
+        return label(self.t, "length_mm") if axis == 0 else label(self.t, "width_mm")
+
+    def age(self, mark: int) -> str:
+        over = self.t.height_overrides.get(mark)
+        if over and over.label:
+            return over.label
+        return "age " + self.cat.size_marks[mark].age_indication.replace(" years", "")
+
+    # ---- edits ----------------------------------------------------------------------------------------
+
+    @cached_property
+    def edits(self) -> list[dict[str, Any]]:
+        edits = self._measure_edits()
+        used = {e["control"] for e in edits}
+        edits += self._setting_edits(used)
+        edits += self._front_edit()
+        edits.append(self._species_edit())
+        return edits
+
+    def _choice(self, value: Any, label_: str, patch: dict[str, Any], note: str = "") -> dict[str, Any]:
+        v = self.variant(patch)
+        base = self.base.price
+        return {
+            "value": value, "label": label_, "note": note, "patch": patch, "ok": v.built,
+            "reason": "" if v.built else "; ".join(v.result.errors),
+            "delta": None if v.price is None or base is None else round(v.price - base, 2),
+            "verdict": verdict(v),
+        }
+
+    def _measure_edits(self) -> list[dict[str, Any]]:
+        drivers = [c for c in self.cfg.get("drivers", []) if c in self.t.controls]
+        tried = {c: [(val, self.variant(self.patch(c, val))) for val in self.values(c)] for c in drivers}
+        edits: list[dict[str, Any]] = []
+        done: set[str] = set()
+        for m in MEASURES:
+            if m in done:
+                continue
+            for c in drivers:
+                moves = [(val, v) for val, v in tried[c] if m in self.effect(v)]
+                if not moves:
+                    continue
+                if c in DISCRETE:
+                    edits.append(self._discrete_measure(c, m, tried[c], done))
+                elif self._linear(c, m, *moves[0]):
+                    edits.append(self._range_measure(c, m, *moves[0]))
+                    done.add(m)
+                else:
+                    continue
+                break
+        return edits
+
+    def _discrete_measure(self, c: str, m: str, tried: list[tuple[Any, Variant]], done: set[str]) -> dict[str, Any]:
+        """A size set by choosing a control value: the age for a leg's length, the section for its width."""
+        driven = [x for x in MEASURES if any(x in self.effect(v) for _, v in tried)]
+        section = len(driven) > 1
+        done.update(driven if section else [m])
+        now = self.current(c)
+        choices = []
+        for val, v in tried:
+            p = v.parts.get(self.part.id)
+            if p is None:
+                size = ""
+            elif section:
+                size = " × ".join(str(_mm(_size(p, x))) for x in driven) + " mm"
+            else:
+                size = f"{_mm(_size(p, m))} mm"
+            note = self.age(val) if c == "size_mark" else ""
+            choices.append(self._choice(val, size or str(val), self.patch(c, val), note))
+        if section:
+            value_label = " × ".join(str(_mm(_size(self.part, x))) for x in driven) + " mm"
+        else:
+            value_label = f"{_mm(_size(self.part, m))} mm"
+        note = ""
+        if c == "size_mark":
+            what = "seat" if self.t.height_from == "seat" else "table"
+            note = f"Follows the {what} height for the age."
+        return {
+            "id": "section" if section else m, "label": "Section" if section else self.measure_label(m),
+            "kind": "choice", "control": c, "measure": None if section else m, "value": now,
+            "value_label": value_label, "choices": choices, "note": note, "group": len(self.siblings) > 1,
+        }
+
+    def _linear(self, c: str, m: str, probe: Any, v: Variant) -> bool:
+        """Whether the part follows the control in a straight line: the same slope at a second probe."""
+        now = self.current(c)
+        lo, hi = self.limits(c) or (now, now)
+        other = now - (probe - now)
+        if not lo <= other <= hi:
+            other = now + 2 * (probe - now)
+        if not lo <= other <= hi or other == now:
+            return True
+        p1, p2 = v.parts.get(self.part.id), self.variant({c: other}).parts.get(self.part.id)
+        if p1 is None or p2 is None:
+            return False
+        k1 = (_size(p1, m) - _size(self.part, m)) / (probe - now)
+        k2 = (_size(p2, m) - _size(self.part, m)) / (other - now)
+        return abs(k1 - k2) <= 0.05 * max(abs(k1), abs(k2)) + 1e-3
+
+    def _range_measure(self, c: str, m: str, probe: Any, v: Variant) -> dict[str, Any]:
+        """A size set by a length control, scaled: a longer apron is a longer table."""
+        now = self.current(c)
+        size = _size(self.part, m)
+        slope = (_size(v.parts[self.part.id], m) - size) / (probe - now)
+        lo, hi = self.limits(c) or (now, now)
+        ends = sorted((size + (lo - now) * slope, size + (hi - now) * slope))
+        own = abs(slope - 1) < 1e-6 and abs(size - now) <= EPS
+        return {
+            "id": m, "label": self.measure_label(m), "kind": "number", "control": c, "measure": m,
+            "value": _mm(size), "unit": "mm", "min": _mm(ends[0]), "max": _mm(ends[1]), "step": 1,
+            "slope": slope,
+            "note": "" if own else f"Changes the {self.noun}'s {label(self.t, c).lower()}.",
+            "group": len(self.siblings) > 1,
+        }
+
+    def _setting_edits(self, used: set[str]) -> list[dict[str, Any]]:
+        out = []
+        for c in self.cfg.get("settings", []):
+            if c not in self.t.controls or c in used or self.limits(c) is None:
+                continue
+            tried = [(val, self.variant(self.patch(c, val))) for val in self.values(c)]
+            if not any(self.effect(v) and not self.effect(v).get("error") for _, v in tried):
+                continue
+            lo, hi = self.limits(c)  # type: ignore[misc]
+            if c in DISCRETE:
+                out.append({
+                    "id": c, "label": label(self.t, c), "kind": "choice", "control": c, "measure": None,
+                    "value": self.current(c), "value_label": str(self.current(c)),
+                    "choices": [self._choice(val, "None" if val == 0 and c == "drawers" else str(val), self.patch(c, val))
+                                for val, _ in tried],
+                    "note": "", "group": False,
+                })
+            else:
+                out.append({
+                    "id": c, "label": label(self.t, c), "kind": "number", "control": c, "measure": None,
+                    "value": self.current(c), "unit": "mm", "min": lo, "max": hi, "step": 5, "note": "",
+                    "group": len(self.siblings) > 1,
+                })
+        return out
+
+    @cached_property
+    def compartment(self) -> int | None:
+        """The compartment whose front this part belongs to: the one that loses it when left open."""
+        if "fronts" not in self.t.controls:
+            return None
+        fronts = list(self.spec.fronts or [])
+        for i, f in enumerate(fronts):
+            if f == "open":
+                continue
+            v = self.variant({"fronts": [*fronts[:i], "open", *fronts[i + 1:]], "drawer_travel_mm": None})
+            if v.built and self.part.id not in v.parts:
+                return i
+        return None
+
+    def front_patch(self, indices: list[int], kind: str) -> dict[str, Any]:
+        fronts = list(self.spec.fronts or [])
+        return {"fronts": [kind if i in indices else f for i, f in enumerate(fronts)], "drawer_travel_mm": None}
+
+    def _front_edit(self) -> list[dict[str, Any]]:
+        i = self.compartment
+        if i is None:
+            return []
+        kinds = self.t.params.get("fronts", {}).get("kinds", {})
+        return [{
+            "id": "front", "label": f"Compartment {i + 1}", "kind": "choice", "control": "fronts", "measure": None,
+            "value": (self.spec.fronts or [])[i], "index": i,
+            "choices": [self._choice(k, v.get("label", k), self.front_patch([i], k)) for k, v in kinds.items()],
+            "note": "", "group": False,
+        }]
+
+    def species_patch(self, roles: list[str], species: str) -> dict[str, Any]:
+        return {"species": {**self.spec.species, **dict.fromkeys(roles, species)}}
+
+    def _species_edit(self) -> dict[str, Any]:
+        choices = [
+            self._choice(s.id, s.name, self.species_patch([self.role], s.id), "hardwood" if s.hardwood else "softwood")
+            for s in self.cat.materials.species
+        ]
+        reset = None
+        if self.role in self.spec.species:
+            patch = {"species": {k: v for k, v in self.spec.species.items() if k != self.role}}
+            p = self.variant(patch).parts.get(self.part.id)
+            reset = {"label": f"Back to the cost level ({p.material.species_name.lower()})" if p else "Back to the cost level",
+                     "patch": patch}
+        return {
+            "id": "species", "label": "Wood", "kind": "choice", "control": "species", "measure": None,
+            "value": self.part.material.species, "value_label": self.part.material.species_name,
+            "choices": choices, "reset": reset, "note": "", "group": len(self.siblings) > 1,
+        }
+
+    def edit(self, edit_id: str) -> dict[str, Any]:
+        for e in self.edits:
+            if e["id"] == edit_id:
+                return e
+        raise PartError(f"The {self.names(self.role)[0]} has no setting {edit_id}")
+
+    # ---- a change, from an edit -----------------------------------------------------------------------
+
+    def patch_for(self, edit_id: str, value: Any) -> dict[str, Any]:
+        e = self.edit(edit_id)
+        if e["kind"] == "choice":
+            if edit_id == "species" and value == "" and e.get("reset"):
+                return e["reset"]["patch"]
+            for ch in e["choices"]:
+                if ch["value"] == value or str(ch["value"]) == str(value):
+                    return ch["patch"]
+            raise PartError(f"{value} is not a choice for {e['label'].lower()}")
+        try:
+            target = float(value)
+        except (TypeError, ValueError) as err:
+            raise PartError(f"{e['label']} needs a number") from err
+        c = e["control"]
+        lo, hi = self.limits(c) or (self.current(c), self.current(c))
+        step = int(self.cfg.get("step_mm", 10)) if e["measure"] else int(e.get("step", 5))
+
+        def snap(x: float) -> int:
+            return int(min(hi, max(lo, round(x / step) * step)))
+
+        if not e["measure"]:
+            return {c: snap(target)}
+        return {c: self._solve(c, e["measure"], e["slope"], target, snap)}
+
+    def _solve(self, c: str, m: str, slope: float, target: float, snap: Any) -> int:
+        """The control value that gives the part `target` mm, refined once with the slope measured there."""
+        now = self.current(c)
+        size = _size(self.part, m)
+        val = snap(now + (target - size) / slope)
+        p = self.variant({c: val}).parts.get(self.part.id)
+        if p is not None and val != now and abs(_size(p, m) - target) > EPS:
+            k = (_size(p, m) - size) / (val - now)
+            if abs(k) > 1e-6:
+                val = snap(now + (target - size) / k)
+        return val
+
+    # ---- what a change does ---------------------------------------------------------------------------
+
+    def detail(self, key: tuple[Any, ...], p: Part) -> str:
+        """One change line's text: what happened to a group of parts."""
+        if key[1] in ("added", "removed"):
+            return key[1]
+        if key[1] == "moved":
+            return f"moved {key[2]} mm"
+        _, sizes, wood = key
+        bits = []
+        if len(sizes) == 1:
+            m, a, b = sizes[0]
+            bits.append(f"{self.measure_label(m, p).lower()} {a} → {b} mm")
+        elif sizes:
+            bits.append(" × ".join(str(a) for _, a, _ in sizes) + " → " + " × ".join(str(b) for _, _, b in sizes) + " mm")
+        if wood:
+            bits.append(f"{wood[0].lower()} → {wood[1].lower()}")
+        return ", ".join(bits)
+
+    def summary(self, v: Variant, edit: str | None = None) -> dict[str, Any]:
+        base = self.base
+        groups: dict[tuple[Any, ...], list[str]] = {}
+        for pid, p in base.parts.items():
+            q = v.parts.get(pid)
+            if q is None:
+                groups.setdefault((p.role, "removed"), []).append(pid)
+                continue
+            sizes = tuple((m, _mm(_size(p, m)), _mm(_size(q, m))) for m in MEASURES
+                          if abs(_size(p, m) - _size(q, m)) > EPS)
+            wood = (p.material.species_name, q.material.species_name) if p.material.species != q.material.species else None
+            if sizes or wood:
+                groups.setdefault((p.role, sizes, wood), []).append(pid)
+            elif p.role == self.role:
+                # the clicked part's own group also counts when it only moves (legs set further in)
+                shift = max(abs(a - b) for a, b in zip(p.center, q.center, strict=True))
+                if shift > EPS:
+                    groups.setdefault((p.role, "moved", _mm(shift)), []).append(pid)
+        for pid, q in v.parts.items():
+            if pid not in base.parts:
+                groups.setdefault((q.role, "added"), []).append(pid)
+
+        totals = {role: sum(1 for p in base.parts.values() if p.role == role) for role in {k[0] for k in groups}}
+        changes = []
+        for key, ids in groups.items():
+            role = key[0]
+            parts = base.parts if key[1] != "added" else v.parts
+            if len(ids) <= 2:
+                who = " and ".join(parts[i].name for i in ids)
+            else:
+                who = self.count_label(role, len(ids), totals.get(role, 0))
+            changes.append({"label": who[:1].upper() + who[1:], "detail": self.detail(key, parts[ids[0]]),
+                            "parts": ids, "role": role})
+        # the clicked part's own group first, then by size of the change
+        changes.sort(key=lambda c: (self.part.id not in c["parts"], c["role"] != self.role, -len(c["parts"])))
+        # the parts that change the way the clicked part does: the group a change applies to
+        mine = next((len(ids) for ids in groups.values() if self.part.id in ids), 0)
+
+        dims = []
+        a, b = base.result.assembly, v.result.assembly
+        if a and b:
+            for key, name in (("length_mm", label(self.t, "length_mm")), ("width_mm", label(self.t, "width_mm")),
+                              ("height_mm", "Height")):
+                x, y = getattr(a, key), getattr(b, key)
+                if abs(x - y) > EPS:
+                    dims.append(f"{name} {_mm(x)} → {_mm(y)} mm")
+
+        before = {c.rule + c.title: c for c in base.result.checks}
+        failing = [c.title for c in v.result.checks if c.status == "fail"]
+        newly = [c.title for c in v.result.checks
+                 if c.status == "fail" and (c.rule + c.title not in before or before[c.rule + c.title].status != "fail")]
+        after_keys = {c.rule + c.title: c for c in v.result.checks}
+        fixed = [c.title for k, c in before.items()
+                 if c.status == "fail" and k in after_keys and after_keys[k].status != "fail"]
+        moved = []
+        for c in v.result.checks:
+            old = before.get(c.rule + c.title)
+            if old and c.status != "info" and old.measured and c.measured and old.measured != c.measured:
+                share = _change(old.measured, c.measured)
+                if share > 0:
+                    moved.append((share, {"title": c.title, "from": old.measured, "to": c.measured}))
+        moved = [m for _, m in sorted(moved, key=lambda x: -x[0])]
+
+        group = mine >= 2 and edit != "front"  # a front belongs to its compartment, not to the other fronts
+        if not v.built:
+            title = "This can't be built"
+        elif not changes:
+            title = "Nothing changes"
+        elif group:
+            title = f"Apply to {self.count_label(self.role, mine, len(self.siblings))}?"
+        else:
+            title = "Apply this change?"
+        currency = base.result.purchase.currency if base.result.purchase else "CHF"
+        return {
+            "title": title,
+            "why": self.why(edit) if group else "",
+            "group": group,
+            "group_label": self.count_label(self.role, mine, len(self.siblings)) if group else "",
+            "changes": changes[:MAX_CHANGES],
+            "more": max(0, len(changes) - MAX_CHANGES),
+            "focus": sorted({pid for c in changes for pid in c["parts"] if pid in base.parts}),
+            "dims": dims,
+            "price": {"before": base.price, "after": v.price, "currency": currency,
+                      "delta": None if v.price is None or base.price is None else round(v.price - base.price, 2)},
+            "checks": {"verdict": verdict(v), "failing": failing, "newly_failing": newly, "fixed": fixed,
+                       "moved": moved[:2]},
+            "errors": [] if v.built else v.result.errors,
+        }
+
+    def way(self, scope: str, label_: str, patch: dict[str, Any], edit: str | None) -> dict[str, Any]:
+        s = self.summary(self.variant(patch), edit)
+        if not label_:
+            label_ = s["group_label"][:1].upper() + s["group_label"][1:] if s["group"] else "Apply"
+        return {"scope": scope, "label": label_, "patch": patch, "summary": s}
+
+    def options(self, patch: dict[str, Any], edit: str | None, value: Any) -> list[dict[str, Any]]:
+        """Every way to apply a change: as asked, and the wider or narrower scope where there is one."""
+        if edit == "front" and self.compartment is not None:
+            i = self.compartment
+            now = (self.spec.fronts or [])[i]
+            same = [j for j, f in enumerate(self.spec.fronts or []) if f == now and j != i]
+            if same and value != now:
+                kinds = self.t.params.get("fronts", {}).get("kinds", {})
+                what = kinds.get(now, {}).get("label", now).lower()
+                return [
+                    self.way("part", f"Only compartment {i + 1}", patch, edit),
+                    self.way("group", f"{'Both' if len(same) == 1 else f'All {len(same) + 1}'} compartments with {what}",
+                             self.front_patch([i, *same], str(value)), edit),
+                ]
+        out = [self.way("main", "", patch, edit)]
+        species = (patch.get("species") or {}).get(self.role)
+        if edit in (None, "species") and species and set(patch) == {"species"}:
+            roles = [r for r in self.t.roles if r != self.role and self._takes(r, species)]
+            if roles:
+                out.append(self.way("all", f"The whole {self.noun}", self.species_patch([self.role, *roles], species),
+                                       edit))
+        return out
+
+    def _takes(self, role: str, species: str) -> bool:
+        """Whether a role can be made in a species (stocked in a size that fits) and is not already."""
+        a = self.base.result.assembly
+        if a is None or role not in a.materials or a.materials[role].species == species:
+            return False
+        v = self.variant(self.species_patch([role], species))
+        return v.built and v.result.assembly is not None and v.result.assembly.materials[role].species == species
+
+    # ---- suggestions ----------------------------------------------------------------------------------
+
+    def _range_fixes(self) -> list[tuple[str, str, str, Any, dict[str, Any]]]:
+        """For a design that fails: the nearest value of each length control, either way, that passes."""
+        out = []
+        for e in self.edits:
+            c = e["control"]
+            if e["kind"] != "number" or self.limits(c) is None:
+                continue
+            lo, hi = self.limits(c)  # type: ignore[misc]
+            now = self.current(c)
+            step = int(self.cfg.get("probe_mm", 50)) if e["measure"] else int(e.get("step", 5))
+            for sign in (-1, 1):
+                val = now + sign * step
+                while lo <= val <= hi:
+                    if self.variant({c: val}).result.ok:
+                        name = f"{self.noun.capitalize()} {label(self.t, c).lower()}"
+                        out.append(("range", f"{name} {val} mm", e["id"], None, {c: val}))
+                        break
+                    val += sign * step
+        return out
+
+    def suggestions(self) -> list[dict[str, Any]]:
+        """A few changes worth making to this part, each built and checked: fixes first, else sturdier
+        legs, a hardwood and a cheaper variant."""
+        base = self.base
+        one, many = self.names(self.role)
+        noun = many if len(self.siblings) > 1 else one
+        cands: list[tuple[str, str, str, Any, dict[str, Any]]] = []  # (kind, title, edit, value, patch)
+        for e in self.edits:
+            if e["id"] == "species":
+                for ch in e["choices"]:
+                    if ch["value"] != e["value"] and ch["ok"]:
+                        cands.append(("wood", f"{ch['label']} {noun}", "species", ch["value"], ch["patch"]))
+            elif e["id"] == "section":
+                for ch in e["choices"]:
+                    if ch["ok"] and ch["value"] != e["value"]:
+                        word = "Thicker" if (ch["value"] or 0) > (e["value"] or 0) else "Thinner"
+                        cands.append(("section", f"{word} {noun}, {ch['label']}", "section", ch["value"], ch["patch"]))
+            elif e["kind"] == "choice" and e["id"] != "front":
+                for ch in e["choices"]:
+                    if ch["ok"] and ch["value"] != e["value"]:
+                        title = f"{e['label']}: {ch['label']}" + (f" ({ch['note']})" if ch["note"] else "")
+                        cands.append(("other", title, e["id"], ch["value"], ch["patch"]))
+        limit = int(self.cfg.get("suggestions", 3))
+        price = base.price
+        picked: list[tuple[str, tuple[str, str, str, Any, dict[str, Any]]]] = []
+
+        failing = [c for c in base.result.checks if c.status == "fail"]
+        if failing:
+            cands += self._range_fixes()
+            fixes = [c for c in cands if self.variant(c[4]).result.ok]
+            fixes.sort(key=lambda c: self.variant(c[4]).price or 0)
+            names = " and ".join(c.title.lower() for c in failing)
+            picked = [(f"Passes the {names} check", c) for c in fixes[:limit]]
+        else:
+            ok = [c for c in cands if c[0] in ("wood", "section") and self.variant(c[4]).result.ok]
+            cost = {id(c): self.variant(c[4]).price or 0.0 for c in ok}
+            currency = base.result.purchase.currency if base.result.purchase else "CHF"
+            share = float(self.cfg.get("save_min_share", 0.02))
+            cheaper = sorted((c for c in ok if price and cost[id(c)] <= price * (1 - share)), key=lambda c: cost[id(c)])
+            thicker = [c for c in ok if c[0] == "section" and c[1].startswith("Thicker") and c not in cheaper[:1]]
+            if thicker:
+                picked.append(("Sturdier", thicker[0]))
+            species = {sp.id: sp for sp in self.cat.materials.species}
+            if not species[self.part.material.species].hardwood:
+                hard = sorted((c for c in ok if c[0] == "wood" and species[c[3]].hardwood and c not in cheaper[:1]),
+                              key=lambda c: cost[id(c)])
+                if hard:
+                    picked.append((species[hard[0][3]].note, hard[0]))
+            if cheaper:
+                c = cheaper[0]
+                note = f" {species[c[3]].note.split(';')[0]}." if c[0] == "wood" else ""
+                picked.append((f"Saves {currency} {price - cost[id(c)]:.2f}." + note, c))
+        out = []
+        for reason, (kind, title, edit, value, patch) in picked[:limit]:
+            out.append({"id": f"{edit}:{value}", "title": title, "reason": reason, "edit": edit, "value": value,
+                        "patch": patch, "summary": self.summary(self.variant(patch), edit)})
+        return out
+
+
+def _axes(p: Part) -> dict[str, int]:
+    """Which axis (x, y, z) each of a part's sizes lies along."""
+    out: dict[str, int] = {}
+    free = [0, 1, 2]
+    for m in MEASURES:
+        a = min(free, key=lambda i: abs(p.size[i] - _size(p, m)))
+        out[m] = a
+        free.remove(a)
+    return out
+
+
+def _change(before: str, after: str) -> float:
+    """How much a check's leading figure moved, as a share (0 when it reads the same)."""
+    a, b = _NUMBER.search(before), _NUMBER.search(after)
+    if not a or not b:
+        return 0.0
+    x, y = float(a.group()), float(b.group())
+    return abs(y - x) / max(abs(x), 1e-6)
+
+
+def verdict(v: Variant) -> str:
+    if not v.built:
+        return "error"
+    statuses = {c.status for c in v.result.checks}
+    return "fail" if "fail" in statuses else "warn" if "warn" in statuses else "pass"
+
+
+def _part_info(s: Session) -> dict[str, Any]:
+    p = s.part
+    one, many = s.names(s.role)
+    return {
+        "id": p.id, "name": p.name, "label": p.label, "role": p.role,
+        "species": p.material.species, "species_name": p.material.species_name, "stock_item": p.material.stock_item,
+        "length_mm": _mm(p.length_mm), "width_mm": _mm(p.width_mm), "thickness_mm": _mm(p.thickness_mm),
+        "group": {"one": one, "many": many, "count": len(s.siblings), "ids": s.siblings,
+                  "index": s.siblings.index(p.id) + 1},
+    }
+
+
+def inspect(spec: DesignSpec | dict[str, Any], part: str, cat: Catalog) -> dict[str, Any]:
+    """What the part pane shows for a clicked part."""
+    s = Session(spec, part, cat)
+    base = s.base
+    return {
+        "part": _part_info(s),
+        "edits": [{k: v for k, v in e.items() if k != "slope"} for e in s.edits],
+        "suggestions": s.suggestions(),
+        "price": base.price,
+        "currency": base.result.purchase.currency if base.result.purchase else "CHF",
+        "verdict": verdict(base),
+    }
+
+
+def preview(spec: DesignSpec | dict[str, Any], part: str, cat: Catalog, *, edit: str | None = None,
+            value: Any = None, patch: dict[str, Any] | None = None) -> dict[str, Any]:
+    """What one change does, with every way to apply it. Give an edit and a value, or a patch."""
+    s = Session(spec, part, cat)
+    if patch is None:
+        if edit is None:
+            raise PartError("Say what to change: an edit and a value, or a patch")
+        patch = s.patch_for(edit, value)
+    options = s.options(patch, edit, value)
+    first = options[0]["summary"]
+    title, why = first["title"], first["why"]
+    if edit == "front" and len(options) > 1:
+        title = f"{options[0]['label']}, or {options[1]['label'][:1].lower()}{options[1]['label'][1:]}?"
+        why = "Compartments with the same front can change together."
+    return {"part": part, "edit": edit, "title": title, "why": why, "options": options}

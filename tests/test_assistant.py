@@ -473,3 +473,22 @@ def test_a_retried_stream_takes_back_the_text_it_already_showed(cat: Any) -> Non
         elif e["type"] == "rewind":
             text = text[: e["to"]]
     assert text == "Clean answer."
+
+
+def test_a_part_selected_in_3d_is_named_in_the_message(cat: Any) -> None:
+    api = MockAPI(lead=[sse_message([{"type": "text", "text": "Thicker legs, then."}]),
+                        sse_message([{"type": "text", "text": "Which part?"}])])
+    assistant = Assistant(cat, client=api.client())
+
+    async def collect(part: str, conversation: str | None = None) -> list[dict[str, Any]]:
+        return [e async for e in assistant.chat(conversation, "make this thicker", {"option": "PT-A"}, part=part)]
+
+    events = asyncio.run(collect("leg-1"))
+    content = api.lead_requests()[0]["messages"][0]["content"]
+    selected = [b["text"] for b in content if b["text"].startswith("<selected_part>")]
+    assert len(selected) == 1 and '"name": "Leg, front left"' in selected[0] and '"role": "legs"' in selected[0]
+    assert content[-1]["text"] == "make this thicker"
+    # a part the design does not have is left out rather than passed on
+    asyncio.run(collect("<b>not a part</b>", events[0]["conversation_id"]))
+    last = api.lead_requests()[-1]["messages"][-1]["content"]
+    assert not any(b["text"].startswith("<selected_part>") for b in last)

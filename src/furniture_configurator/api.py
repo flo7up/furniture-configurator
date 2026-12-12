@@ -2,6 +2,8 @@
 
 GET  /api/catalog    everything the UI needs to draw its controls
 POST /api/design     DesignSpec -> parts, joints, shopping list, cost tiers, build manual
+POST /api/part       a clicked part: what can change, suggestions (part_edits.inspect)
+POST /api/part/preview  what one change to a part does, with every way to apply it (part_edits.preview)
 GET  /api/assistant  whether the chat design assistant can run here, its model and agents
 POST /api/chat       one chat turn with the design assistant, streamed as server-sent events
 /api/quality/...     ratings, criteria, generations and eval runs (see quality_api)
@@ -19,7 +21,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -27,6 +29,7 @@ from pydantic import BaseModel, Field
 from .catalog import Catalog
 from .design import build, to_json
 from .evals.store import Store
+from .part_edits import PartError, inspect, preview
 from .quality_api import quality_router
 from .spec import DesignSpec, label
 
@@ -112,6 +115,18 @@ class ChatRequest(BaseModel):
     conversation_id: str | None = Field(default=None, max_length=64)
     message: str = Field(max_length=4000)
     spec: dict[str, Any] | None = None
+    part: str | None = Field(default=None, max_length=64)  # the part selected in the 3D view
+
+
+class PartRequest(BaseModel):
+    spec: DesignSpec
+    part: str = Field(max_length=64)
+
+
+class PartPreviewRequest(PartRequest):
+    edit: str | None = Field(default=None, max_length=32)
+    value: int | float | str | None = None
+    patch: dict[str, Any] | None = None  # a suggestion's change, checked against DesignSpec
 
 
 def sse(event: dict) -> str:
@@ -160,6 +175,20 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
         cat = catalog()
         return to_json(build(spec, cat), cat)
 
+    @app.post("/api/part")
+    def post_part(req: PartRequest) -> dict:
+        try:
+            return inspect(req.spec, req.part, catalog())
+        except PartError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+
+    @app.post("/api/part/preview")
+    def post_part_preview(req: PartPreviewRequest) -> dict:
+        try:
+            return preview(req.spec, req.part, catalog(), edit=req.edit, value=req.value, patch=req.patch)
+        except PartError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+
     @app.get("/api/assistant")
     def get_assistant_status() -> dict:
         try:
@@ -182,7 +211,7 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
                     yield sse({"type": "error", "message": info["reason"]})
                     yield sse({"type": "done"})
                     return
-                async for event in get_assistant().chat(req.conversation_id, req.message, req.spec):
+                async for event in get_assistant().chat(req.conversation_id, req.message, req.spec, part=req.part):
                     yield sse(event)
             except ImportError:
                 yield sse({"type": "error", "message": "Install the api extra to use the design assistant."})

@@ -1,0 +1,89 @@
+# The part pane of the web designer: what a click on a part in the 3D view offers to change.
+#
+# The pane never needs to know how a generator works. It builds the design again with one input
+# moved and compares the parts: a control "drives" a part's length when moving the control changes
+# that length. A change to a part's size is turned into a change of the control that drives it, and
+# every change is shown with what it does to the other parts, the price and the checks before it is
+# applied.
+
+# Controls that may stand in for a part's length, width or thickness, in order of preference. A length
+# control counts only when the part follows it in a straight line (the same change per millimetre at
+# two probes), so a board that gets thicker past some width does not make the width its driver.
+drivers: [size_mark, height_mm, length_mm, width_mm, leg_section_mm]
+
+# Controls shown in the pane when they move, resize, add or remove the clicked part.
+settings: [leg_inset_mm, shelves, drawers]
+
+# How far a length control is moved to measure its effect (mm), and its step when solving.
+probe_mm: 50
+step_mm: 10
+
+# Suggestions: at most this many, and a cheaper variant only from this share below the price.
+suggestions: 3
+save_min_share: 0.02
+
+# Names for a group of parts, and why parts of a group change together. `why` is shown when a change
+# applies to every part of the group; `why_<edit>` replaces it for one kind of change.
+group_why: Parts of the same kind are cut alike, so they change together.
+roles:
+  top:
+    one: top
+    many: tops
+  legs:
+    one: leg
+    many: legs
+    why: The legs are cut from the same timber, so they change together.
+    why_length: A table stands level only when all its legs are the same length.
+    why_leg_inset_mm: The legs sit the same distance in from the edge, so the table stands square.
+  aprons:
+    one: apron
+    many: aprons
+    why: The aprons are cut from the same timber, so they change together.
+    why_length: The aprons run between the legs, so they follow the length or depth of the top.
+  bearers:
+    one: bearer
+    many: bearers
+    why: The bearers carry the drawers in pairs, so they change together.
+  rail:
+    one: rail
+    many: rails
+  rails:
+    one: back rail
+    many: back rails
+    why: The back rails hold the shelf square at the top and the bottom, so they change together.
+  ends:
+    one: end panel
+    many: end panels
+    why: Both end panels carry the top, so they stay the same.
+  sides:
+    one: side
+    many: sides
+    why: Both sides carry the shelves, so they stay the same.
+  shelves:
+    one: shelf
+    many: shelves
+    why: The shelf boards span the same width, so they change together.
+  walls:
+    one: wall
+    many: walls
+    why: The front and back walls make the box, so they change together.
+  bottom:
+    one: bottom
+    many: bottoms
+  cleats:
+    one: lid strip
+    many: lid strips
+  fronts:
+    one: front
+    many: fronts
+    why: The fronts are cut from the same board, so they change together.
+  drawer_box:
+    one: drawer part
+    many: drawer parts
+    why: The drawer sides and backs are cut from the same board, so they change together.
+  drawer_bottoms:
+    one: drawer bottom
+    many: drawer bottoms
+  runners:
+    one: runner strip
+    many: runner strips
