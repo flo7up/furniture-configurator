@@ -1,4 +1,5 @@
-"""Command line: `fc validate`, `fc show <ID>`, `fc list <layer>`, `fc design`, `fc manual`, `fc serve`."""
+"""Command line: `fc validate`, `fc show <ID>`, `fc list <layer>`, `fc design`, `fc manual`, `fc serve`,
+`fc eval ...` (regression evals for the design assistant)."""
 from __future__ import annotations
 
 import argparse
@@ -43,7 +44,15 @@ def main(argv: list[str] | None = None) -> int:
     srv = sub.add_parser("serve", help="Run the web configurator (needs the api extra)")
     srv.add_argument("--host", default="127.0.0.1")
     srv.add_argument("--port", type=int, default=8000)
+    from .evals.cli import add_parser as add_eval_parser
+
+    add_eval_parser(sub)
     args = ap.parse_args(argv)
+
+    if args.cmd == "eval":
+        from .evals.cli import main as eval_main
+
+        return eval_main(args)
 
     if args.cmd == "serve":
         import uvicorn

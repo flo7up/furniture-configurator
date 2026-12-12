@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { Activity, AgentInfo, AssistantStatus, ChatTurn } from "../assistant";
+import type { Activity, AgentInfo, AssistantStatus, ChatTurn, TurnRating } from "../assistant";
+import { RateBar } from "./Rating";
 
 const SUGGESTIONS = [
   "A play table for my 4-year-old, around 80 cm long",
@@ -23,7 +24,7 @@ export function AgentAvatar({ agent, size = 20, busy = false }: { agent: AgentIn
 }
 
 /** Paragraphs, bullet and numbered lists, **bold** and `code`; everything else is plain text. */
-function RichText({ text }: { text: string }) {
+export function RichText({ text }: { text: string }) {
   const inline = (s: string): ReactNode[] =>
     s.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) => {
       if (part.startsWith("**") && part.endsWith("**") && part.length > 4) return <b key={i}>{part.slice(2, -2)}</b>;
@@ -152,7 +153,7 @@ function Welcome({
 }
 
 export function ChatPanel({
-  status, turns, busy, onSend, onStop, onReset, onManual,
+  status, turns, busy, onSend, onStop, onReset, onManual, onRate,
 }: {
   status: AssistantStatus | null;
   turns: ChatTurn[];
@@ -161,6 +162,7 @@ export function ChatPanel({
   onStop: () => void;
   onReset: () => void;
   onManual: () => void;
+  onRate: (turnId: string, rating: TurnRating) => void;
 }) {
   const [draft, setDraft] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
@@ -232,6 +234,9 @@ export function ChatPanel({
                     t.streaming && !t.activity.length && <div className="thinking">Thinking</div>
                   )}
                   {t.error && <div className="msg-error">{t.error}</div>}
+                  {!t.streaming && !t.error && t.generationId && (
+                    <RateBar generationId={t.generationId} rating={t.rating} onRated={(r) => onRate(t.id, r)} />
+                  )}
                 </div>
               ),
             )}

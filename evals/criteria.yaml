@@ -1,0 +1,58 @@
+# What a good generation is. The owner sets these, here or on the Quality page (/#/quality).
+#
+# Each criterion is a question a rater answers on a scale from 1 to `scale` points (2 = no/yes).
+# `weight` sets how much it counts in the 0-100 quality score; `graded: true` lets Claude grade it too.
+# Every save bumps `version`, and every rating keeps the scale it was made with, so older ratings stay
+# comparable when a scale or weight changes. A generation (or an eval case) at or above `pass_score`
+# counts as good.
+version: 1
+pass_score: 70
+criteria:
+- id: fits-brief
+  name: Fits the brief
+  question: Is this what the person asked for, with the right piece, size, use and budget?
+  scale: 5
+  low: Misses important parts of the request
+  high: Everything asked for, nothing they would have to change
+  weight: 3
+  graded: true
+- id: sound
+  name: Safe and sturdy
+  question: Will it stand up to the use described, with margin, and is it safe for the people using it?
+  scale: 5
+  low: Wobbly, tippy or unsafe for its use
+  high: A clear margin on every check, nothing to worry about in use
+  weight: 3
+  graded: true
+- id: value
+  name: Good value
+  question: Is the money well spent, with a sensible cost level for the use, little waste and no needless extras?
+  scale: 5
+  low: Pays a lot for no benefit, or saves where it matters
+  high: The right level for the use; a cheaper level is named when it is as good
+  weight: 2
+  graded: true
+- id: buildable
+  name: Buildable at home
+  question: Could a first-time builder make it from the guide with basic tools?
+  scale: 5
+  low: Needs skills or tools a beginner does not have
+  high: Simple steps, basic tools, every tricky moment explained
+  weight: 2
+  graded: true
+- id: modern
+  name: Simple and modern
+  question: Does it look simple, functional and modern, with good proportions?
+  scale: 5
+  low: Clumsy or fussy proportions
+  high: Clean lines and proportions you would want at home
+  weight: 1
+  graded: true
+- id: clear
+  name: Clear answer
+  question: Is the reply short and plain, and honest about trade-offs and next steps?
+  scale: 5
+  low: Confusing, wordy or claims too much
+  high: Short, plain and honest; the next step is obvious
+  weight: 1
+  graded: true

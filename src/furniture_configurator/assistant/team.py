@@ -24,6 +24,7 @@ from .tools import (
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 REVIEW_ROUNDS = 3
+TEAM_EFFORT = "low"
 
 
 @dataclass(frozen=True)
@@ -109,6 +110,15 @@ class TeamError(Exception):
     """A team member could not answer (refusal, cut-off or unreadable output)."""
 
 
+def add_usage(totals: dict[str, int] | None, message: Any) -> None:
+    """Add a response's token counts to `totals` (input, output, cache reads and writes)."""
+    usage = getattr(message, "usage", None)
+    if totals is None or usage is None:
+        return
+    for key in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
+        totals[key] = totals.get(key, 0) + int(getattr(usage, key, 0) or 0)
+
+
 def final_text(message: Any) -> str:
     """Text the model produced, after the last fallback switch point (if any)."""
     blocks = list(message.content)
@@ -120,6 +130,7 @@ def final_text(message: Any) -> str:
 class Team:
     client: Any
     model: str
+    usage: dict[str, int] | None = None  # token counts are added here when given
 
     async def ask(self, system: str, content: str, schema: dict[str, Any]) -> dict[str, Any]:
         """One structured-output request at low effort. Fallbacks re-run a declined request server-side."""
@@ -131,12 +142,13 @@ class Team:
                 max_tokens=16000,
                 system=system,
                 messages=[{"role": "user", "content": content}],
-                output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
+                output_config={"effort": TEAM_EFFORT, "format": {"type": "json_schema", "schema": schema}},
                 betas=[FALLBACK_BETA],
                 fallbacks="default",
             )
         except anthropic.APIError as e:
             raise TeamError("could not be reached") from e
+        add_usage(self.usage, message)
         if message.stop_reason == "refusal":
             raise TeamError("declined this one")
         if message.stop_reason == "max_tokens":

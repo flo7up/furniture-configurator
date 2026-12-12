@@ -46,6 +46,29 @@ uv run fc serve
 - Each message costs API tokens: the lead designer plus, when it asks for a review, up to three reviewer rounds and three specialists.
 - Tests never call the API: `tests/test_assistant.py` answers every request from a local mock.
 
+### Feedback and evals
+
+Every chat reply is stored (the request, the reply, the design and every tool step) in `data/quality.sqlite3` on the machine that runs `fc serve`. Under each reply people can give a thumbs up or down, or "Rate in detail" against your criteria.
+
+The owner opens **Quality** in the top bar (`/#/quality`):
+
+- **Overview**: quality score from people and from Claude over 7, 30 or 90 days, share of good designs, and each criterion side by side.
+- **Generations**: worst first; open one to see what the team did, rate it yourself, have Claude grade it, use it as an example of a good design, write a lesson ("For adults, desks are size mark 7 unless they say otherwise"), or add its brief to the eval suite. Examples and lessons go into the designer's instructions for every new chat.
+- **Criteria**: what a good generation is. Name, question, scale, weight and what the lowest and highest points mean; saved as a new version in `evals/criteria.yaml`. Scores are recomputed with today's weights, so history stays comparable.
+- **Eval runs**: runs the briefs in `evals/cases.yaml` through the designer, checks each result against the case's expectations and has Claude grade it; shows the score next to the run before and which cases newly fail.
+
+```bash
+uv run fc eval status            # have prompts, tools, examples or lessons changed since the last run?
+uv run fc eval run --note "shorter replies"   # asks before spending API credits; --no-grade skips grading
+uv run fc eval show              # the last run case by case, against the run before
+uv run fc eval baseline          # save the last run as evals/baseline.json (checked by the tests)
+```
+
+- Owner: with no `FC_OWNER_KEY`, only requests from the same machine count as the owner. Set `FC_OWNER_KEY` when the server is reachable from other machines and enter the key once on the Quality page.
+- `FC_RECORD=0` stores nothing and hides the rating controls; `FC_DATA_DIR` moves the database.
+- `FC_AUTOGRADE=1` has Claude grade every new reply in the background (costs API credits; off by default). `FC_GRADER_MODEL` picks the grader's model.
+- Conversations are stored on this machine only; nothing is sent anywhere except the Claude API calls the chat already makes.
+
 ## Layout
 
 ```
@@ -69,6 +92,10 @@ src/furniture_configurator/   models, catalog loader, CLI
   checks.py             tip-over, knee room, sag and sway checks (limits in catalog/checks.yaml)
   design.py, api.py     one design end to end; FastAPI app
   assistant/            chat design assistant: tools for Claude, reviewer and specialists, the lead designer's loop
+  evals/                feedback store, criteria, Claude grader, regression suite, `fc eval`
+  quality_api.py        /api/quality: ratings, criteria, generations, eval runs (owner only)
+evals/                        criteria.yaml (what a good generation is), cases.yaml (regression briefs)
+data/                         quality.sqlite3, generations and ratings (not in git)
 web/                          React + three.js designer (Vite)
 scripts/import_sheet.py       regenerate catalog YAML from the research Sheet export (.xlsx)
 docs/PLAN.md                  architecture, milestones, open decisions

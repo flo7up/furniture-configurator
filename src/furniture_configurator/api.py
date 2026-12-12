@@ -4,11 +4,16 @@ GET  /api/catalog    everything the UI needs to draw its controls
 POST /api/design     DesignSpec -> parts, joints, shopping list, cost tiers, build manual
 GET  /api/assistant  whether the chat design assistant can run here, its model and agents
 POST /api/chat       one chat turn with the design assistant, streamed as server-sent events
+/api/quality/...     ratings, criteria, generations and eval runs (see quality_api)
 The built web app (web/dist) is served at / when present.
+
+Every chat turn is stored for rating in data/quality.sqlite3 (FC_DATA_DIR moves it; FC_RECORD=0 turns
+recording off).
 """
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import AsyncIterator
 from functools import lru_cache
 from pathlib import Path
@@ -21,6 +26,8 @@ from pydantic import BaseModel, Field
 
 from .catalog import Catalog
 from .design import build, to_json
+from .evals.store import Store
+from .quality_api import quality_router
 from .spec import DesignSpec, label
 
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
@@ -102,17 +109,38 @@ def sse(event: dict) -> str:
     return f"data: {json.dumps(event)}\n\n"
 
 
-def create_app(assistant: Any = None) -> FastAPI:
-    """The app. `assistant` replaces the design assistant (tests pass one with a mocked client)."""
-    app = FastAPI(title="Furniture configurator", version="0.4.0")
-    state: dict[str, Any] = {"assistant": assistant}
+def recording_on() -> bool:
+    return os.environ.get("FC_RECORD", "").strip().lower() not in {"0", "off", "false", "no"}
+
+
+def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
+    """The app. `assistant` replaces the design assistant (tests pass one with a mocked client) and
+    `store` the quality store (tests pass one in a temporary folder)."""
+    app = FastAPI(title="Furniture configurator", version="0.5.0")
+    state: dict[str, Any] = {"assistant": assistant, "store": store}
+
+    def get_store() -> Store | None:
+        if state["store"] is None and recording_on():
+            state["store"] = Store.default()
+            state["store"].mark_stale_runs()
+        return state["store"]
 
     def get_assistant() -> Any:
         if state["assistant"] is None:
             from .assistant import Assistant
 
-            state["assistant"] = Assistant(catalog())
+            state["assistant"] = Assistant(catalog(), store=get_store())
         return state["assistant"]
+
+    def assistant_ready() -> tuple[bool, str]:
+        if state["assistant"] is not None:
+            return True, ""
+        try:
+            from .assistant import status
+        except ImportError:
+            return False, "Install the api extra to use the design assistant."
+        info = status()
+        return info["available"], info["reason"]
 
     @app.get("/api/catalog")
     def get_catalog() -> dict:
@@ -153,6 +181,8 @@ def create_app(assistant: Any = None) -> FastAPI:
 
         return StreamingResponse(events(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    app.include_router(quality_router(get_store, get_assistant, assistant_ready))
 
     if WEB_DIST.is_dir():
         app.mount("/assets", StaticFiles(directory=WEB_DIST / "assets"), name="assets")

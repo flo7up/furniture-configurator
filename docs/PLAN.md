@@ -1,6 +1,6 @@
 # Build plan
 
-Status (2026-12-12): M0, M1 and M2 done; first versions of M3 (shop list and board packing for two Swiss shops), M5 (build manual), M6 (web designer) and M8 (desk, bench, shelf) are in. M9, the chat design assistant, has its first version: the person describes what they want and a team of Claude agents builds it with the configurator's own tools. Next: M10 feedback and evals, then M7 (first real build).
+Status (2026-12-12): M0, M1 and M2 done; first versions of M3 (shop list and board packing for two Swiss shops), M5 (build manual), M6 (web designer) and M8 (desk, bench, shelf) are in. M9, the chat design assistant, and M10, feedback and evals, have their first versions: the person describes what they want, a team of Claude agents builds it with the configurator's own tools, and every reply can be rated against criteria the owner edits. Next: M7 (first real build).
 
 ## Goal
 
@@ -54,6 +54,7 @@ catalog/*.yaml ──► DesignSpec ──► Generator (per ST pattern) ──�
 | `instructions.py` | Assembly steps per structure with 3D view hints | First version (M5) |
 | `design.py`, `api.py`, `web/` | FastAPI backend, React + three.js (react-three-fiber) designer | First version (M6) |
 | `assistant/` | Chat design assistant: tools for Claude over the core (`tools.py`), reviewer and specialists (`team.py`), the lead designer's streamed loop (`agent.py`) | First version (M9) |
+| `evals/`, `quality_api.py` | Feedback store (`store.py`), owner-edited criteria (`criteria.py`), Claude grader (`grader.py`), regression suite (`suite.py`), `fc eval` (`cli.py`), `/api/quality` | First version (M10) |
 
 ## Milestones
 
@@ -71,7 +72,7 @@ Size: S = an evening, M = a weekend, L = several weekends.
 | M7 | First real build | Buy parts, build, load and tip test, record findings | Findings fed back into rules and parameters | M |
 | M8 | More patterns | Desk (frame, slab), bench (frame, slab), open shelf done; stools (ST-04 box, ST-16 flip cube) next | Each new pattern passes M2 checks and has a build | L |
 | M9 | Chat design assistant | Chat-first UI; a lead designer (Claude) drives the toolbox; reviewer fixes failing checks; specialists pin notes to parts in 3D | Describe a piece in words, get a checked, priced design with a build guide | Done (first version) |
-| M10 | Feedback and evals | Ratings per generated design (thumbs and per-criterion scores), criteria the owner edits (scale, weight), stored generations, quality over time, rubric grading by an agent, regression eval suite for prompt and tool changes | Every change to prompts or tools runs the eval suite and shows its score next to the last one | M |
+| M10 | Feedback and evals | Ratings per generated design (thumbs and per-criterion scores), criteria the owner edits (scale, weight), stored generations, quality over time, rubric grading by an agent, regression eval suite for prompt and tool changes | Every change to prompts or tools runs the eval suite and shows its score next to the last one | First version (runs are started by the owner; the Quality page flags prompt changes since the last run) |
 
 ### What the web designer does (2026-12-12)
 
@@ -91,13 +92,16 @@ Size: S = an evening, M = a weekend, L = several weekends.
 - Tool inputs stream eagerly and are validated against their schemas before anything runs; a cut-off input is never executed.
 - Conversations live in server memory (most recent 200), so a restart starts fresh chats. Tests use a local mock of the API only (`tests/test_assistant.py`).
 
-### M10 plan: feedback and evals
+### M10 detail: feedback and evals
 
-1. Rating on every assistant reply that produced a design: thumbs up/down, optional scores per criterion, a comment.
-2. Criteria the owner defines and edits (name, what it means, scale, weight), e.g. fits the brief, structurally sound, cost-efficient, buildable by a beginner, looks modern.
-3. Each generation stored with its prompt, tool calls, final design and ratings.
-4. An owner view: quality over time per criterion, worst-rated generations first.
-5. Feeding back: highly rated designs become examples; an agent grades new generations against the same rubric; a regression suite of saved briefs runs when prompts or tools change and reports its score against the last run.
+- Every assistant turn is stored in SQLite (`data/quality.sqlite3`, stdlib `sqlite3`, WAL): brief, reply, design summary, tool steps, tokens, model and the prompt version. `FC_RECORD=0` turns it off; `FC_DATA_DIR` moves it.
+- Criteria are data (`evals/criteria.yaml`): id, name, question, scale (2 to 10 points), weight, low and high anchors, and whether Claude grades it. Ratings keep their points and scale; scores are normalised to 0-100 per criterion and weighted on read, so a change of weights re-scores history consistently. Saving makes a new version.
+- Ratings: thumbs, per-criterion points and a comment, one per rater per reply (a browser id for people, `owner` for the owner, the model for Claude).
+- Grader: one Messages API call with structured output (a reason before the points for every graded criterion), effort medium, server-side fallbacks. Calibration: the owner's own detailed ratings are shown to it as examples. `FC_AUTOGRADE=1` grades every new turn in the background.
+- Feeding back: replies marked as examples and the owner's lessons are appended to the lead designer's system prompt. The prompt version is a hash of the system prompt, tools, team prompts, models and efforts, plus the guidance revision, so any of those changes shows as "changed since the last run".
+- Regression suite (`evals/cases.yaml`): a brief, an optional starting design and expectations (product, option, buildable, size ranges, size mark, cost level, maximum price, unchanged). A case passes when every expectation holds and the grade reaches the pass score. Runs go through a separate assistant instance, three cases at a time, from the Quality page or `fc eval run`; each run is compared with the one before (score change, newly failing and passing cases). `fc eval baseline` writes `evals/baseline.json`, which a test checks when present.
+- Owner access: `/api/quality` endpoints that read stored chats or spend credits need the owner: the `X-Owner-Key` header when `FC_OWNER_KEY` is set, otherwise a direct request from the same machine.
+- Tests use the local API mock only (`tests/test_evals.py`); no test spends credits.
 
 ### M1 detail (done)
 

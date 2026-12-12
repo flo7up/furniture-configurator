@@ -156,3 +156,15 @@ export function ProductPictogram({ product }: { product: string }) {
     </svg>
   );
 }
+export const IconThumbUp = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M7 11v9H4v-9z" /><path d="M7 11l4-7a2 2 0 0 1 2.6 2.4L12.5 10H18a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 20H7" /></svg>
+);
+export const IconThumbDown = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M7 13V4H4v9z" /><path d="M7 13l4 7a2 2 0 0 0 2.6-2.4L12.5 14H18a2 2 0 0 0 2-2.3l-1.2-6A2 2 0 0 0 16.8 4H7" /></svg>
+);
+export const IconChart = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M4 4v16h16" /><path d="M7 15l4-4 3 3 5-6" /></svg>
+);
+export const IconBack = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M15 6l-6 6 6 6" /></svg>
+);

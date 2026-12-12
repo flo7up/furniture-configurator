@@ -14,13 +14,21 @@ events (dicts) that the API turns into server-sent events:
     notes     a specialist's notes pinned to parts (agent, summary, notes, suggestions)
     rewind    drop the reply text after this many characters (a failed attempt is being retried)
     error     something went wrong; the design is back where the turn started
+    generation  the turn was stored for rating (id); only when the assistant has a store
     done      the turn is over
+
+With a store (evals.Store), every finished turn is recorded as a generation: the message, the steps
+taken, the design before and after, the reply, tokens and time. The owner's curated examples and lessons
+from that store are added to the system prompt (see `system_prompt`).
 """
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import logging
 import os
+import time
 import uuid
 from collections import OrderedDict
 from collections.abc import AsyncIterator
@@ -30,11 +38,26 @@ from typing import Any
 
 from ..catalog import Catalog
 from ..spec import DesignSpec
-from .team import AGENTS, DESIGNER, FALLBACK_BETA, Team
+from .team import (
+    ADVICE_SCHEMA,
+    AGENTS,
+    COMMON,
+    DESIGNER,
+    FALLBACK_BETA,
+    REVIEW_ROUNDS,
+    REVIEWER_TASK,
+    SPECIALISTS,
+    TEAM_EFFORT,
+    Team,
+    add_usage,
+)
 from .tools import DesignSession, ToolError, run_tool, schema_errors, summary, tool_definitions
 
 DEFAULT_MODEL = "claude-opus-5-5"
+LEAD_EFFORT = "medium"
 MAX_CALLS_PER_TURN = 12
+META_KEYS = {"origin", "eval_run_id", "case_id"}
+log = logging.getLogger(__name__)
 MAX_CONVERSATIONS = 200
 # Blocks a mid-output fallback leaves before its switch point that must not be sent back.
 DROP_BEFORE_FALLBACK = {"thinking", "redacted_thinking", "tool_use", "server_tool_use"}
@@ -60,6 +83,34 @@ Writing: the person is a home builder, not an engineer. Reply in their language,
 
 def model_name() -> str:
     return os.environ.get("FC_MODEL", DEFAULT_MODEL)
+
+
+def team_model(lead: str) -> str:
+    return os.environ.get("FC_TEAM_MODEL", lead)
+
+
+def guidance_text(guidance: dict[str, Any]) -> str:
+    """The owner's lessons and example designs, as a section appended to the system prompt."""
+    lessons, examples = guidance.get("lessons") or [], guidance.get("examples") or []
+    if not lessons and not examples:
+        return ""
+    parts = [("\n\nGuidance from the owner of this configurator, learned from rated designs. Follow it unless "
+             "the person asks for something else.")]
+    if lessons:
+        parts.append("<lessons>\n" + "\n".join(f"- {text}" for text in lessons) + "\n</lessons>")
+    if examples:
+        items = []
+        for e in examples:
+            d = e.get("design") or {}
+            dims = d.get("dimensions_mm") or {}
+            size = " x ".join(f"{dims[k] / 10:g}" for k in ("length", "width", "height") if dims.get(k))
+            spec = d.get("spec") or {}
+            price = (d.get("price") or {}).get("total")
+            result = f"{d.get('title')}, {size} cm, {spec.get('tier')} level" + (f", CHF {price:g}" if price else "")
+            why = f"<why>{e['comment']}</why>" if e.get("comment") else ""
+            items.append(f"<example><request>{e['brief']}</request><result>{result}</result>{why}</example>")
+        parts.append("Designs the owner rated highly:\n<good_examples>\n" + "\n".join(items) + "\n</good_examples>")
+    return "\n".join(parts)
 
 
 def status() -> dict[str, Any]:
@@ -104,25 +155,104 @@ def echo_content(content: list[Any]) -> tuple[list[dict[str, Any]], list[dict[st
 
 
 @dataclass
+class TurnLog:
+    """What one turn did, for the record of the generation."""
+
+    started: float = field(default_factory=time.monotonic)
+    text: str = ""
+    steps: list[dict[str, Any]] = field(default_factory=list)
+    error: str = ""
+    usage: dict[str, int] = field(default_factory=lambda: {
+        "input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0})
+
+    def observe(self, event: dict[str, Any]) -> None:
+        kind = event["type"]
+        if kind == "text":
+            self.text += event["text"]
+        elif kind == "rewind":
+            self.text = self.text[: event["to"]]
+        elif kind == "review":
+            self.steps.append({"kind": "review", **{k: event[k] for k in
+                               ("round", "issues", "fixed", "explanation", "changes", "rejected") if k in event}})
+        elif kind == "notes":
+            self.steps.append({"kind": "advice", "agent": event["agent"], "summary": event.get("summary", ""),
+                               "notes": [n["text"] for n in event.get("notes") or []],
+                               "suggestions": event.get("suggestions") or []})
+        elif kind == "activity" and event.get("status") == "error":
+            self.steps.append({"kind": "skipped", "agent": event["agent"], "label": event.get("label", "")})
+        elif kind == "error":
+            self.error = event["message"]
+
+    def tool(self, name: str, args: Any, result: Any, is_error: bool) -> None:
+        step: dict[str, Any] = {"kind": "tool", "tool": name, "input": args, "ok": not is_error}
+        if is_error and isinstance(result, dict):
+            step["error"] = str(result.get("error", ""))[:400]
+        elif name == "update_design" and isinstance(result, dict):
+            design = result.get("design") or {}
+            step["applied"] = result.get("applied")
+            step["failed_checks"] = [c["title"] for c in (design.get("checks") or {}).get("failed", [])]
+            step["errors"] = (result.get("errors") or [])[:3]
+        self.steps.append(step)
+
+
+@dataclass
 class Conversation:
     id: str
     session: DesignSession
     messages: list[dict[str, Any]] = field(default_factory=list)
     known_spec: dict[str, Any] | None = None  # the design the designer last saw
     turn_start: DesignSpec | None = None  # the design when the current turn began
+    turns: int = 0
+    log: TurnLog = field(default_factory=TurnLog)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
 class Assistant:
-    """Holds the conversations (in memory, most recent 200) and runs turns."""
+    """Holds the conversations (in memory, most recent 200) and runs turns.
 
-    def __init__(self, cat: Catalog, client: Any = None, model: str | None = None) -> None:
+    `store` (an evals.Store) records every finished turn and supplies the owner's guidance. With
+    `autograde`, Claude grades each recorded chat turn in the background (costs credits).
+    """
+
+    def __init__(self, cat: Catalog, client: Any = None, model: str | None = None, store: Any = None,
+                 autograde: bool | None = None) -> None:
         self.cat = cat
         self._client = client
         self.model = model or model_name()
         self.tools = tool_definitions(cat)
         self.schemas = {t["name"]: t["input_schema"] for t in self.tools}
         self.conversations: OrderedDict[str, Conversation] = OrderedDict()
+        self.store = store
+        if autograde is None:
+            autograde = os.environ.get("FC_AUTOGRADE", "").strip().lower() in {"1", "on", "true", "yes"}
+        self.autograde = autograde
+        self._system: tuple[int, str] = (-1, SYSTEM)
+        self._background: set[asyncio.Task[Any]] = set()
+
+    # -- prompt ----------------------------------------------------------------------------------
+
+    def system_prompt(self) -> str:
+        """The lead's system prompt: SYSTEM plus the owner's guidance. Stable between curations (cache)."""
+        if self.store is None:
+            return SYSTEM
+        revision = self.store.revision()
+        if self._system[0] != revision:
+            self._system = (revision, SYSTEM + guidance_text(self.store.guidance()))
+        return self._system[1]
+
+    def fingerprint(self) -> str:
+        """Changes when a prompt, a tool, a model or an effort setting changes: eval runs are comparable
+        when their fingerprints match. The owner's guidance is versioned separately (prompt_version)."""
+        team = {"common": COMMON, "reviewer": REVIEWER_TASK, "rounds": REVIEW_ROUNDS, "advice": ADVICE_SCHEMA,
+                "specialists": {k: [v[1], v[2]] for k, v in SPECIALISTS.items()}}
+        payload = {"system": SYSTEM, "tools": self.tools, "team": team, "model": self.model,
+                   "team_model": team_model(self.model), "effort": [LEAD_EFFORT, TEAM_EFFORT],
+                   "max_calls": MAX_CALLS_PER_TURN}
+        return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:12]
+
+    def prompt_version(self) -> str:
+        revision = self.store.revision() if self.store is not None else 0
+        return self.fingerprint() + (f"+g{revision}" if revision else "")
 
     @property
     def client(self) -> Any:
@@ -145,29 +275,77 @@ class Assistant:
     # -- a turn ----------------------------------------------------------------------------------
 
     async def chat(
-        self, conversation_id: str | None, message: str, spec: dict[str, Any] | None = None
+        self, conversation_id: str | None, message: str, spec: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
-        """Run one user turn; yields events until `done`."""
+        """Run one user turn; yields events until `done`. `meta` tags the stored generation (eval runs)."""
         conv = self.conversation(conversation_id)
         yield {"type": "start", "conversation_id": conv.id, "model": self.model}
         if conv.lock.locked():
             yield {"type": "error", "message": "Still working on your previous message."}
             yield {"type": "done"}
             return
+        generation = None
         async with conv.lock:
+            conv.turns += 1
+            conv.log = TurnLog()
+            conv.turn_start = None
             queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
             conv.session.on_event = queue.put_nowait
             task = asyncio.create_task(self._turn(conv, message, spec, queue.put_nowait))
             task.add_done_callback(lambda _: queue.put_nowait(None))
             try:
                 while (event := await queue.get()) is not None:
+                    conv.log.observe(event)
                     yield event
                 await task
+                generation = self._record(conv, message, meta)
             finally:
                 if not task.done():
                     task.cancel()
                 conv.session.on_event = lambda event: None
+        if generation:
+            yield {"type": "generation", "id": generation}
         yield {"type": "done"}
+
+    def _record(self, conv: Conversation, message: str, meta: dict[str, Any] | None) -> str | None:
+        """Store the finished turn as a generation. A storage failure never breaks the chat."""
+        if self.store is None:
+            return None
+        try:
+            start = conv.turn_start
+            gid = self.store.record_generation({
+                "conversation_id": conv.id, "turn": conv.turns, "model": self.model,
+                "fingerprint": self.prompt_version(), "brief": message.strip()[:4000],
+                "reply": conv.log.text.strip(), "start_spec": start.model_dump() if start else None,
+                "final_spec": conv.session.spec.model_dump(), "design": summary(conv.session.current()),
+                "steps": conv.log.steps, "usage": conv.log.usage,
+                "duration_ms": int(1000 * (time.monotonic() - conv.log.started)), "error": conv.log.error,
+                **{k: v for k, v in (meta or {}).items() if k in META_KEYS},
+            })
+        except Exception:
+            log.exception("Could not store the generation")
+            return None
+        if self.autograde and (meta or {}).get("origin", "chat") == "chat" and not conv.log.error:
+            task = asyncio.get_running_loop().create_task(self._grade_later(gid))
+            self._background.add(task)
+            task.add_done_callback(self._background.discard)
+        return gid
+
+    async def _grade_later(self, gid: str) -> None:
+        from ..evals.criteria import load_criteria
+        from ..evals.grader import GradeError, Grader, grader_model
+
+        try:
+            criteria = load_criteria()
+            grade = await Grader(self.client, grader_model()).grade(
+                self.store.generation(gid), criteria, self.store.calibration(exclude=gid))
+            self.store.rate(gid, source="claude", rater=grader_model(), criteria_version=criteria.version,
+                            scores=grade["scores"], reasons=grade["reasons"], comment=grade["comment"])
+        except GradeError as e:
+            log.warning("Could not grade generation %s: %s", gid, e)
+        except Exception:
+            log.exception("Could not grade generation %s", gid)
 
     async def _turn(self, conv: Conversation, message: str, spec: dict[str, Any] | None, emit: Any) -> None:
         start = len(conv.messages)
@@ -223,6 +401,7 @@ class Assistant:
         for _ in range(MAX_CALLS_PER_TURN):
             emit({"type": "activity", "agent": DESIGNER.id, "status": "working", "label": "Thinking"})
             final = await self._stream(conv, emit, said)
+            add_usage(conv.log.usage, final)
             if final.stop_reason == "refusal":
                 raise Refused()
             kept, calls = echo_content(final.content)
@@ -261,10 +440,10 @@ class Assistant:
                 async with self.client.beta.messages.stream(
                     model=self.model,
                     max_tokens=64000,
-                    system=SYSTEM,
+                    system=self.system_prompt(),
                     tools=self.tools,
                     messages=conv.messages,
-                    output_config={"effort": "medium"},
+                    output_config={"effort": LEAD_EFFORT},
                     cache_control={"type": "ephemeral"},
                     betas=[FALLBACK_BETA],
                     fallbacks="default",
@@ -291,6 +470,12 @@ class Assistant:
         raise AssertionError("unreachable")
 
     async def _call(self, conv: Conversation, call: dict[str, Any], emit: Any, reviewed: bool) -> tuple[Any, bool]:
+        result, is_error = await self._run_call(conv, call, emit, reviewed)
+        conv.log.tool(call["name"], call.get("input"), result, is_error)
+        return result, is_error
+
+    async def _run_call(self, conv: Conversation, call: dict[str, Any], emit: Any,
+                        reviewed: bool) -> tuple[Any, bool]:
         name, args = call["name"], call.get("input")
         schema = self.schemas.get(name)
         if schema is None:
@@ -302,7 +487,7 @@ class Assistant:
             if name == "review_with_team":
                 if reviewed:
                     return {"error": "The team already reviewed this turn; tell the person what you found."}, True
-                team = Team(self.client, os.environ.get("FC_TEAM_MODEL", self.model))
+                team = Team(self.client, team_model(self.model), usage=conv.log.usage)
                 result = await team.run(conv.session, args["brief"], emit)
                 return result, False
             return run_tool(conv.session, name, args), False

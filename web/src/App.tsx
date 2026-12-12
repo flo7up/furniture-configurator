@@ -18,9 +18,10 @@ import { DesignPanel, MARK_COLOURS, type Values } from "./ui/DesignPanel";
 import { DesignsDrawer } from "./ui/DesignsDrawer";
 import { GuidePanel } from "./ui/GuidePanel";
 import {
-  IconChair, IconCheck, IconClose, IconCube, IconExplode, IconFolder, IconReset, IconRuler, IconSave, IconShare,
-  IconWarn,
+  IconChair, IconChart, IconCheck, IconClose, IconCube, IconExplode, IconFolder, IconReset, IconRuler, IconSave,
+  IconShare, IconWarn,
 } from "./ui/icons";
+import { quality } from "./quality";
 import { MaterialsPanel } from "./ui/MaterialsPanel";
 import { PrintManual } from "./ui/PrintManual";
 
@@ -257,6 +258,11 @@ export default function App() {
   );
 
   const chat = useAssistant(getSpec, onAssistantEvent);
+  // The owner of this server sees a link to the Quality page (ratings, criteria, eval runs).
+  const [owner, setOwner] = useState(false);
+  useEffect(() => {
+    quality.me().then((m) => setOwner(m.owner && m.recording), () => setOwner(false));
+  }, []);
   const agentById = useMemo(
     () => new Map<string, AgentInfo>((chat.status?.agents ?? []).map((a) => [a.id, a])),
     [chat.status],
@@ -497,6 +503,11 @@ export default function App() {
           aria-label="Design name"
         />
         <div className="top-actions">
+          {owner && (
+            <a className="btn ghost" href="#/quality" aria-label="Quality">
+              <IconChart /> <span className="btn-label">Quality</span>
+            </a>
+          )}
           <button className="btn ghost" onClick={() => setDrawer(true)} aria-label="My designs">
             <IconFolder /> <span className="btn-label">My designs</span>
             {designs.length > 0 && <span className="count">{designs.length}</span>}
@@ -524,6 +535,7 @@ export default function App() {
             setAgentFocus([]);
           }}
           onManual={() => openDetails("design")}
+          onRate={chat.rate}
         />
         <div className="stage">
           {model ? (

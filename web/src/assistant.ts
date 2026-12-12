@@ -32,6 +32,7 @@ export type ChatEvent =
   | { type: "review"; round: number; issues: string[]; fixed: boolean; explanation: string; changes?: Record<string, unknown> }
   | { type: "notes"; agent: string; summary: string; notes: PinnedNote[]; suggestions: string[] }
   | { type: "error"; message: string }
+  | { type: "generation"; id: string }
   | { type: "done" };
 
 /** One line of the work log under a reply: the latest state of one agent's task. */
@@ -39,6 +40,14 @@ export interface Activity {
   agent: string;
   label: string;
   status: "working" | "done" | "error";
+}
+
+/** What this browser said about a reply: kept with the transcript so it survives a reload. */
+export interface TurnRating {
+  thumb: 1 | -1 | null;
+  scores: Record<string, number>;
+  comment: string;
+  saved: boolean;
 }
 
 export interface ChatTurn {
@@ -50,6 +59,9 @@ export interface ChatTurn {
   fixes: number;
   error?: string;
   streaming?: boolean;
+  /** The stored generation this reply can be rated as (only when the server records chats). */
+  generationId?: string;
+  rating?: TurnRating;
 }
 
 const KEY = "fc.chat.v1";
@@ -181,6 +193,9 @@ export function useAssistant(getSpec: () => DesignSpec, onEvent: (e: ChatEvent) 
           case "error":
             patchLast((t) => ({ ...t, error: e.message }));
             break;
+          case "generation":
+            patchLast((t) => ({ ...t, generationId: e.id }));
+            break;
         }
         handler.current(e);
       };
@@ -210,5 +225,9 @@ export function useAssistant(getSpec: () => DesignSpec, onEvent: (e: ChatEvent) 
     setTurns([]);
   }, []);
 
-  return { status, turns, busy, send, stop, reset };
+  const rate = useCallback((turnId: string, rating: TurnRating) => {
+    setTurns((all) => all.map((t) => (t.id === turnId ? { ...t, rating } : t)));
+  }, []);
+
+  return { status, turns, busy, send, stop, reset, rate };
 }
