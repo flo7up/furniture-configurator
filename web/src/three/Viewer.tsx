@@ -1,6 +1,17 @@
 import { ContactShadows, Edges, Environment, Lightformer, OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, type MutableRefObject } from "react";
+import {
+  Component,
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MutableRefObject,
+  type ReactNode,
+} from "react";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { CatalogInfo, ModelResult } from "../types";
@@ -8,6 +19,7 @@ import { easeInOutCubic, fitDistance, PRESET_DIRS, type CameraPreset } from "./c
 import { dimMid, Dimensions, dimSpecs } from "./Dimensions";
 import { figureTop, Figures, placeFigures, type FigureSpec } from "./Figures";
 import { extents, M, Model, toThree, type LiveState, type ViewState } from "./Model";
+import { noteContextLost } from "./wood";
 
 /** `?debug` in the address exposes the scene to test scripts (camera moves, texture dumps). */
 const DEBUG = typeof location !== "undefined" && new URLSearchParams(location.search).has("debug");
@@ -419,6 +431,45 @@ function KeyLight({ reach }: { reach: number }) {
 
 // ---- viewer -----------------------------------------------------------------------------------------
 
+/** Keeps a 3D failure (no WebGL, a blocked or lost context) inside the stage instead of the whole app. */
+class GlBoundary extends Component<{ onError: (error: Error) => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: Error) {
+    this.props.onError(error);
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+type GlProblem = null | "lost" | "failed";
+
+function GlNotice({ problem, onRetry }: { problem: GlProblem; onRetry: () => void }) {
+  if (!problem) return null;
+  return (
+    <div className="gl-notice" role="status">
+      {problem === "lost" ? (
+        <>
+          <b>The 3D view paused</b>
+          <span>The graphics card stopped responding. The view comes back with lighter wood textures.</span>
+        </>
+      ) : (
+        <>
+          <b>The 3D view can't start in this browser</b>
+          <span>
+            The browser has switched off 3D graphics for this page, often after a graphics problem. Close every
+            window of the browser and open the page again. The chat, checks, prices and build guide work without it.
+          </span>
+        </>
+      )}
+      <button onClick={onRetry}>Try again</button>
+    </div>
+  );
+}
+
 export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
   {
     result, product, connections, view, dims, pair, hovered, selected, onHover, onSelect, stale, camera, frameKey,
@@ -430,6 +481,23 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
   useImperativeHandle(ref, () => ({
     snapshot: (w, h, q) => snap.current?.(w, h, q) ?? "",
   }));
+  const [attempt, setAttempt] = useState(0); // a new attempt mounts a fresh canvas and WebGL context
+  const [problem, setProblem] = useState<GlProblem>(null);
+  // The canvas that may report a loss. Unmounting a canvas forces its context lost on purpose (the
+  // renderer frees the GPU); those losses must not count, so a replaced or unmounted canvas is ignored.
+  const current = useRef(0);
+  useLayoutEffect(() => () => void (current.current = -1), []);
+  const retry = () => {
+    current.current += 1;
+    setProblem(null);
+    setAttempt((n) => n + 1);
+  };
+  useEffect(() => {
+    // A browser that blocks 3D after a loss never restores the context: say so instead of waiting.
+    if (problem !== "lost") return;
+    const t = setTimeout(() => setProblem((p) => (p === "lost" ? "failed" : p)), 8000);
+    return () => clearTimeout(t);
+  }, [problem]);
   const live = useRef<LiveState>({ factor: new Map(), position: new Map(), lift: 0 });
   const assembled = view.explode < 0.05;
   const showDims = dims && assembled;
@@ -548,13 +616,34 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
 
   return (
     <div className={stale ? "viewer stale" : "viewer"}>
+      <GlBoundary
+        key={attempt}
+        onError={(error) => {
+          console.warn("3D view unavailable:", error);
+          setProblem("failed");
+        }}
+      >
       <Canvas
+        key={attempt}
         shadows={{ type: THREE.PCFShadowMap }}
         dpr={[1, 2]}
         gl={{ preserveDrawingBuffer: true, antialias: true, toneMapping: THREE.AgXToneMapping, toneMappingExposure: 1.12 }}
         camera={{ fov: 32, near: 0.05, far: 60, position: [1.2, 1.1, 1.6] }}
         onPointerMissed={() => onSelect(null)}
-        onCreated={(s) => DEBUG && Object.assign(window, { __fcDebug: s })}
+        onCreated={(s) => {
+          if (DEBUG) Object.assign(window, { __fcDebug: s });
+          const canvas = s.gl.domElement;
+          const mine = current.current;
+          // three.js keeps the context restorable (preventDefault); the generated wood went with it.
+          canvas.addEventListener("webglcontextlost", () => {
+            if (mine !== current.current) return;
+            noteContextLost();
+            setProblem("lost");
+          });
+          canvas.addEventListener("webglcontextrestored", () => {
+            if (mine === current.current) retry();
+          });
+        }}
         className="canvas"
       >
         <Snapshotter handle={snap} />
@@ -606,6 +695,8 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
           color="#3b3026"
         />
       </Canvas>
+      </GlBoundary>
+      <GlNotice problem={problem} onRetry={retry} />
       <div className="labels" aria-hidden="true">
         {labels.map((l) => (
           <div

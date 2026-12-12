@@ -3236,3 +3236,35 @@ input[type="range"]::-moz-range-thumb {
     grid-column: 1 / -1;
   }
 }
+
+/* 3D view could not start or lost its context: a calm note in the stage, the rest of the app keeps working */
+.gl-notice {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: min(420px, 86%);
+  height: fit-content;
+  display: grid;
+  gap: 8px;
+  padding: 20px 22px;
+  border-radius: 14px;
+  background: var(--panel, #fff);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 8px 24px rgba(0, 0, 0, 0.06);
+  color: var(--ink, #2b2620);
+  font-size: 14px;
+  line-height: 1.5;
+  z-index: 3;
+}
+.gl-notice span {
+  color: var(--muted, #6b6259);
+}
+.gl-notice button {
+  justify-self: start;
+  margin-top: 4px;
+  padding: 7px 14px;
+  border: 1px solid var(--line, #d8d0c6);
+  border-radius: 9px;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
