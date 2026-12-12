@@ -366,6 +366,7 @@ class Assistant:
             if self._restore(conv):
                 emit({"type": "design", "spec": conv.session.current()["spec"], "by": DESIGNER.id,
                       "note": "Back to the design before this message"})
+            log.warning("Chat turn failed: %s", api_detail(e) or repr(e))
             emit({"type": "error", "message": friendly(e)})
 
     @staticmethod
@@ -529,6 +530,17 @@ class Refused(Exception):
     """Claude (and the fallback model) declined the request."""
 
 
+def api_detail(e: Exception) -> str:
+    """The API's own error message, if the exception carries one (short, no request content)."""
+    body = getattr(e, "body", None)
+    if isinstance(body, dict):
+        err = body.get("error") if isinstance(body.get("error"), dict) else body
+        msg = err.get("message") if isinstance(err, dict) else None
+        if msg:
+            return str(msg)[:300]
+    return ""
+
+
 def friendly(e: Exception) -> str:
     """A short message for the person; the design is never changed by a failure."""
     if isinstance(e, Refused):
@@ -548,5 +560,10 @@ def friendly(e: Exception) -> str:
     if isinstance(e, anthropic.AnthropicError) and "credentials" in str(e).lower():
         return "No Claude API credentials on the server. Run `ant auth login` or set ANTHROPIC_API_KEY."
     if isinstance(e, anthropic.APIStatusError):
-        return f"The Claude API returned an error ({e.status_code}). Your design is as it was before this message."
+        # A 400 means the request itself was refused (a schema, a limit): its reason is what a bug report needs.
+        detail = api_detail(e) if e.status_code == 400 else ""
+        return (
+            f"The Claude API returned an error ({e.status_code}). Your design is as it was before this message."
+            + (f" Reason: {detail}" if detail else "")
+        )
     return "Something went wrong in the design assistant. Your design is as it was before this message."
