@@ -5,7 +5,7 @@ FR functional rules, RP repos, PT play-table options.
 """
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -31,6 +31,19 @@ class Structure(_Base):
     weaknesses: str = ""
 
 
+class HardwareReq(_Base):
+    """One hardware component a connection needs, per joint."""
+
+    component: str
+    label: str = ""
+    stock: str
+    qty: int = Field(ge=1)
+
+    @property
+    def display(self) -> str:
+        return self.label or self.component.replace("-", " ")
+
+
 class Connection(_Base):
     id: str = Field(pattern=r"^CN-\d{2}$")
     connection: str
@@ -40,11 +53,15 @@ class Connection(_Base):
     knock_down: str
     kid_notes: str = ""
     source: str = ""
+    drilling: str = ""
+    hardware: list[HardwareReq] = []
+    params: dict = {}
 
 
 class StockPart(_Base):
     id: str = Field(pattern=r"^CP-\d{2}$")
     category: str
+    solid_wood: bool | None = None
     item: str
     standard_sizes: str
     used_in: list[str] = []
@@ -64,8 +81,8 @@ class SizeMark(_Base):
     size_mark: int = Field(ge=0, le=7)
     colour: str
     age_indication: str
-    seat_height_mm: Optional[int] = None
-    table_height_mm: Optional[int] = None
+    seat_height_mm: int | None = None
+    table_height_mm: int | None = None
     source: str
 
 
@@ -73,6 +90,38 @@ class FunctionalRule(_Base):
     id: str = Field(pattern=r"^FR-\d{2}$")
     rule: str
     description: str
+
+
+class RoleSpec(_Base):
+    """Which stock a part role may come from, and the allowed cross-section."""
+
+    stock: list[str]
+    thickness_mm: tuple[int, int] | None = None
+    section_mm: tuple[int, int] | None = None
+    preferred_section_mm: int | None = None
+    height_mm: tuple[int, int] | None = None
+    rule: str | None = None
+
+
+class JointSpec(_Base):
+    connection: str
+    per: Literal["leg"] | None = None
+
+
+class DesignTemplate(_Base):
+    """Parameters a generator needs for one play-table option."""
+
+    name: str
+    tagline: str = ""
+    generator: str
+    size_marks: list[int]
+    defaults: dict
+    limits: dict[str, tuple[int, int]]
+    leg_inset_mm: int
+    apron_setback_mm: int = 0
+    edge_radius_mm: float = 0
+    roles: dict[str, RoleSpec]
+    joints: dict[str, JointSpec]
 
 
 class PlayTableOption(_Base):
@@ -83,3 +132,66 @@ class PlayTableOption(_Base):
     stock_parts: list[str]
     size_mark: int
     tool_tier: ToolTier
+    pros: str = ""
+    cons: str = ""
+    design: DesignTemplate | None = None
+
+
+class Species(_Base):
+    id: str
+    name: str
+    hardwood: bool
+    note: str = ""
+
+
+class Tier(_Base):
+    id: str
+    label: str
+    pitch: str
+    species: dict[str, list[str]]
+
+
+class FinishSpec(_Base):
+    stock: str
+    component: str
+    coats: int = 1
+    rule: str = ""
+
+
+class Materials(_Base):
+    species: list[Species]
+    tiers: list[Tier]
+    finish: FinishSpec
+
+
+class Sku(_Base):
+    """One product at one shop. Boards and timber have size_mm = (length, width, thickness)."""
+
+    sku: str
+    stock: str
+    name: str
+    species: str | None = None
+    size_mm: tuple[int, int, int] | None = None
+    component: str | None = None
+    pack: int = 1
+    price: float | None = None
+    url: str = ""
+    note: str = ""
+    volume_l: float | None = None
+    coverage_m2_per_l: float | None = None
+
+
+class CutService(_Base):
+    kerf_mm: float
+    min_piece_mm: tuple[int, int] | None = None
+    price_per_cut: float | None = None
+    note: str = ""
+
+
+class Shop(_Base):
+    id: str
+    shop: str
+    currency: str
+    retrieved: str
+    cut_service: CutService
+    items: list[Sku]

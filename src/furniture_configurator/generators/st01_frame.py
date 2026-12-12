@@ -1,0 +1,143 @@
+"""ST-01 leg-and-apron frame (PT-A): four legs, four aprons, top held by clips."""
+from __future__ import annotations
+
+import math
+
+from ..assembly import Assembly, Joint, Measurement, Part
+from ..materials import resolve_board, resolve_timber, species_order
+from . import CORNERS, Context, DesignError
+
+
+def generate(ctx: Context) -> Assembly:
+    spec, t, cat = ctx.spec, ctx.template, ctx.cat
+    L, W, H = spec.length_mm, spec.width_mm, ctx.table_height_mm
+    inset = spec.leg_inset_mm
+    setback = t.apron_setback_mm
+
+    top_m = resolve_board(cat, ctx.shop, "top", t.roles["top"], species_order("top", ctx.tier, spec.species), L, W)
+    tt = top_m.thickness_mm
+    glide = ctx.connection_params("floor").get("glide_height_mm", 0)
+    leg_len = H - tt - glide
+
+    legs_role = t.roles["legs"]
+    legs_m = resolve_timber(
+        cat, ctx.shop, "legs", legs_role, species_order("legs", ctx.tier, spec.species),
+        min_length=leg_len, square=True, preferred=spec.leg_section_mm or legs_role.preferred_section_mm,
+    )
+    s = legs_m.width_mm
+    long_len = L - 2 * inset - 2 * s
+    short_len = W - 2 * inset - 2 * s
+    if short_len <= 0:
+        raise DesignError("The top is too small for these legs and this inset")
+    aprons_m = resolve_timber(
+        cat, ctx.shop, "aprons", t.roles["aprons"], species_order("aprons", ctx.tier, spec.species),
+        min_length=max(long_len, short_len), square=False, max_thickness=s - setback,
+    )
+    ah, at = aprons_m.width_mm, aprons_m.thickness_mm
+
+    parts: list[Part] = [
+        Part(
+            id="top", label="T", role="top", name="Top", material=top_m,
+            length_mm=L, width_mm=W, thickness_mm=tt,
+            center=(0, 0, H - tt / 2), size=(L, W, tt), grain="x", explode=(0, 0, 260),
+        )
+    ]
+    leg_xy = {}
+    for label, sx, sy, where in CORNERS:
+        x = sx * (L / 2 - inset - s / 2)
+        y = sy * (W / 2 - inset - s / 2)
+        leg_xy[label] = (x, y, sx, sy)
+        parts.append(
+            Part(
+                id=f"leg-{label}", label=f"L{label}", role="legs", name=f"Leg, {where}", material=legs_m,
+                length_mm=leg_len, width_mm=s, thickness_mm=s,
+                center=(x, y, glide + leg_len / 2), size=(s, s, leg_len), grain="z",
+                explode=(sx * 150, sy * 150, -40),
+            )
+        )
+    z_apron = H - tt - ah / 2
+    y_long = W / 2 - inset - setback - at / 2
+    x_short = L / 2 - inset - setback - at / 2
+    aprons = [
+        ("1", "Apron, front (long)", (0, -y_long), (long_len, at), "x", (0, -170, 30)),
+        ("2", "Apron, right (short)", (x_short, 0), (at, short_len), "y", (170, 0, 30)),
+        ("3", "Apron, back (long)", (0, y_long), (long_len, at), "x", (0, 170, 30)),
+        ("4", "Apron, left (short)", (-x_short, 0), (at, short_len), "y", (-170, 0, 30)),
+    ]
+    for label, name, (x, y), (dx, dy), grain, ex in aprons:
+        parts.append(
+            Part(
+                id=f"apron-{label}", label=f"A{label}", role="aprons", name=name, material=aprons_m,
+                length_mm=long_len if grain == "x" else short_len, width_mm=ah, thickness_mm=at,
+                center=(x, y, z_apron), size=(dx, dy, ah), grain=grain, explode=ex,
+            )
+        )
+
+    joints: list[Joint] = []
+    frame = t.joints["leg_frame"]
+    cn_frame = cat.connections[frame.connection]
+    reach = cn_frame.params.get("bracket_reach_mm", 50)
+    for label, sx, sy, _ in CORNERS:
+        long_id = "apron-1" if sy < 0 else "apron-3"
+        short_id = "apron-2" if sx > 0 else "apron-4"
+        a = (sx * (L / 2 - inset - s - reach), sy * (W / 2 - inset - setback - at))
+        b = (sx * (L / 2 - inset - setback - at), sy * (W / 2 - inset - s - reach))
+        joints.append(
+            Joint(
+                id=f"bracket-{label}", kind="leg_frame", connection=frame.connection,
+                parts=[f"leg-{label}", long_id, short_id],
+                position=((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z_apron),
+                hardware=cn_frame.hardware, direction=(sx / math.sqrt(2), sy / math.sqrt(2), 0),
+                explode=(sx * 95, sy * 95, 30),
+                params={"kerf_from_leg_mm": reach, "ends": [a, b]},
+            )
+        )
+
+    fix = t.joints["top_fixing"]
+    cn_fix = cat.connections[fix.connection]
+    spacing = cn_fix.params.get("max_spacing_mm", 300)
+    for p in parts:
+        if p.role != "aprons":
+            continue
+        n = max(2, math.ceil(p.length_mm / spacing))
+        along_x = p.grain == "x"
+        inward = -1 if (p.center[1] if along_x else p.center[0]) > 0 else 1
+        for k in range(n):
+            u = -p.length_mm / 2 + p.length_mm * (k + 0.5) / n
+            face = (p.center[1] if along_x else p.center[0]) + inward * at / 2
+            pos = (u, face, H - tt) if along_x else (face, u, H - tt)
+            direction = (0, inward, 0) if along_x else (inward, 0, 0)
+            joints.append(
+                Joint(
+                    id=f"clip-{p.label}-{k + 1}", kind="top_fixing", connection=fix.connection,
+                    parts=[p.id, "top"], position=pos, hardware=cn_fix.hardware, direction=direction,
+                    explode=(p.explode[0], p.explode[1], p.explode[2] + 110),
+                )
+            )
+
+    floor = t.joints["floor"]
+    cn_floor = cat.connections[floor.connection]
+    for label, (x, y, sx, sy) in leg_xy.items():
+        joints.append(
+            Joint(
+                id=f"glide-{label}", kind="floor", connection=floor.connection, parts=[f"leg-{label}"],
+                position=(x, y, 0), hardware=cn_floor.hardware, direction=(0, 0, -1),
+                explode=(sx * 150, sy * 150, -110),
+            )
+        )
+
+    knee = H - tt - ah
+    return Assembly(
+        option=ctx.option.id, structure=t.generator, parts=parts, joints=joints,
+        length_mm=L, width_mm=W, height_mm=H, seat_height_mm=ctx.seat_height_mm,
+        materials={"top": top_m, "legs": legs_m, "aprons": aprons_m},
+        measurements=[
+            Measurement("table_height", "Table height", H, f"Size mark {spec.size_mark}"),
+            Measurement("seat_height", "Matching seat height", ctx.seat_height_mm, "FR-04: same size mark"),
+            Measurement("knee_room", "Knee room under aprons", knee, "FR-01 check comes with M2"),
+            Measurement("leg_span_x", "Leg span (length)", L - 2 * inset),
+            Measurement("leg_span_y", "Leg span (depth)", W - 2 * inset),
+            Measurement("overhang", "Top overhang past legs", inset),
+        ],
+        notes=[n for n in (cn_frame.kid_notes, cn_fix.kid_notes) if n],
+    )

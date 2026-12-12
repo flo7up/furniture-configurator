@@ -1,0 +1,137 @@
+# Dated SKU table for one shop. Parts reference generic CP-xx; this file maps
+# them to products and indicative prices. Prices incl. VAT as shown on
+# hornbach.ch product pages (some pages were cached copies from Oct 2026).
+# Always check in store before buying.
+id: hornbach-ch
+shop: Hornbach CH
+currency: CHF
+retrieved: '2026-12-12'
+cut_service:
+  kerf_mm: 4
+  min_piece_mm: [250, 100]
+  price_per_cut: null
+  note: >-
+    Straight cuts at the shop's panel saw. Kerf is an assumption (not published).
+    Minimum piece 250 x 100 mm is toom DE's published panel-saw limit; Hornbach CH
+    does not publish one. Cut prices vary (toom DE: straight cuts usually free;
+    OBI AT: first cut per article free, then EUR 0.99).
+items:
+# Boards (size_mm = length, width, thickness)
+- sku: '1061310'
+  stock: CP-02
+  name: Leimholzplatte Fichte A/B 800 x 400 x 28 mm
+  species: Fichte
+  size_mm: [800, 400, 28]
+  price: 19.20
+  url: https://www.hornbach.ch/de/p/leimholzplatte-fichte-a-b-800-x-400-x-28-mm/1061310/
+- sku: '1061354'
+  stock: CP-02
+  name: Leimholzplatte Fichte A/B 1200 x 600 x 28 mm
+  species: Fichte
+  size_mm: [1200, 600, 28]
+  price: 42.90
+  url: https://www.hornbach.ch/de/p/leimholzplatte-fichte-a-b-1200-x-600-x-28-mm/1061354/
+- sku: '5210693'
+  stock: CP-02
+  name: Leimholzplatte Fichte A/B 2500 x 800 x 28 mm
+  species: Fichte
+  size_mm: [2500, 800, 28]
+  price: 119.90
+  url: https://www.hornbach.ch/de/p/leimholzplatte-fichte-a-b-2500-x-800-x-28-mm/5210693/
+- sku: '5065380'
+  stock: CP-02
+  name: Tischplatte Buche B/C 1200 x 600 x 27 mm
+  species: Buche
+  size_mm: [1200, 600, 27]
+  price: 52.90
+  url: https://www.hornbach.ch/de/p/tischplatte-buche-b-c-1200x600x27-mm/5065380/
+  note: Listing does not say Leimholz explicitly; check it is solid beech in store
+- sku: '10454784'
+  stock: CP-25
+  name: Leimholz Eiche Vintage 1200 x 600 x 20 mm
+  species: Eiche
+  size_mm: [1200, 600, 20]
+  price: 65.90
+  url: https://www.hornbach.ch/de/p/leimholz-eiche-vintage-1200x600x20-mm/10454784/
+- sku: '10454785'
+  stock: CP-25
+  name: Leimholzplatte Eiche Vintage 2000 x 600 x 20 mm
+  species: Eiche
+  size_mm: [2000, 600, 20]
+  price: 99.90
+  url: https://www.hornbach.ch/de/p/leimholzplatte-eiche-vintage-2000x600x20-mm/10454785/
+# Timber (size_mm = length, width, thickness)
+- sku: '1001281'
+  stock: CP-06
+  name: Konsta Kantholz Fichte gehobelt 44 x 44 x 2500 mm
+  species: Fichte
+  size_mm: [2500, 44, 44]
+  price: 8.90
+  url: https://www.hornbach.ch/de/p/konsta-kantholz-fichte-gehobelt-44x44x2500-mm/1001281/
+- sku: '1001338'
+  stock: CP-07
+  name: Konsta Kantholz Fichte 54 x 54 x 2500 mm
+  species: Fichte
+  size_mm: [2500, 54, 54]
+  price: 12.80
+  url: https://www.hornbach.ch/de/p/konsta-kantholz-fichte-54-x-54-x-2500-mm/1001338/
+- sku: '1000460'
+  stock: CP-10
+  name: Konsta Kantholz Fichte gehobelt 24 x 74 x 2500 mm
+  species: Fichte
+  size_mm: [2500, 74, 24]
+  price: 9.40
+  url: https://hornbach.ch/shop/Konsta-Kantholz-Fichte-gehobelt-24x74x2500-mm/1000460/artikel.html
+- sku: '12245734'
+  stock: CP-24
+  name: Leimstollen Eiche Vintage 60 x 60 x 1200 mm
+  species: Eiche
+  size_mm: [1200, 60, 60]
+  price: 22.50
+  url: https://www.hornbach.ch/de/p/leimstollen-eiche-vintage-60x60x1200-mm/12245734/
+- sku: '12058237'
+  stock: CP-24
+  name: Kantholz Eiche Vintage 2400 x 60 x 60 mm
+  species: Eiche
+  size_mm: [2400, 60, 60]
+  price: 44.90
+  url: https://www.hornbach.ch/de/p/kantholz-eiche-vintage-2400x60x60-mm/12058237/
+- sku: '12058221'
+  stock: CP-24
+  name: Kantholz Eiche Vintage 2400 x 40 x 60 mm
+  species: Eiche
+  size_mm: [2400, 60, 40]
+  price: 28.90
+  url: https://www.hornbach.ch/de/p/kantholz-eiche-vintage-2400x40x60-mm/12058221/
+# Hardware and consumables (pack = pieces per pack)
+- sku: '10711462'
+  stock: CP-18
+  component: mounting-plate-m8
+  name: Hettich Montageplatte für Tischbeine M8 140 x 80 mm, Stahl verzinkt
+  pack: 1
+  price: 2.65
+  url: https://www.hornbach.ch/de/p/montageplatte-fuer-tischbeine-m8-x-140-x-80-mm-stahl-verzinkt/10711462/
+- sku: '6460405'
+  stock: CP-18
+  component: hanger-bolt-m8
+  name: Stockschraube M8 x 80 mm verzinkt, 5 Stück
+  pack: 5
+  price: 1.30
+  url: https://www.hornbach.ch/de/p/stockschraube-m8x80-mm-verzinkt-5-stueck/6460405/
+- sku: '6163618'
+  stock: CP-22
+  component: felt-glide
+  name: Tarrox Filzgleiter mit Nagel 24 mm rund grau, 24 Stück
+  pack: 24
+  price: 9.90
+  url: https://www.hornbach.ch/de/p/tarrox-filzgleiter-mit-nagel-24-mm-rund-grau-24-stueck/6163618/
+- sku: '8842244'
+  stock: CP-21
+  component: finish-oil
+  name: Remmers Hartwachsöl farblos 375 ml
+  pack: 1
+  volume_l: 0.375
+  coverage_m2_per_l: 33.2
+  price: 21.95
+  url: https://www.hornbach.ch/de/p/remmers-hartwachsoel-farblos-375-ml/8842244/
+  note: Listed as suitable for children's toys; the hornbach.de listing shows an EN 71-3 seal. Check the can.

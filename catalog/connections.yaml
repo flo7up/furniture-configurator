@@ -78,6 +78,24 @@ connections:
   min_thickness: Legs 44 mm+
   kid_notes: Classic leg-apron corner; plate on the inside
   source: Typical practice
+  hardware:
+  - component: corner-bracket
+    label: Corner bracket
+    stock: CP-26
+    qty: 1
+  - component: hanger-bolt-m8
+    label: Hanger bolt M8
+    stock: CP-26
+    qty: 1
+  - component: nut-washer-m8
+    label: Nut and washer M8
+    stock: CP-26
+    qty: 1
+  params:
+    bracket_reach_mm: 50
+    kerf_depth_mm: 8
+    pilot_bore_mm: 6
+    params_source: Typical practice, not verified; follow the bracket's own leaflet
 - id: CN-08
   connection: Leg mounting plate
   shop_term: Anschraubplatte (gerade / schräg)
@@ -89,6 +107,25 @@ connections:
   min_thickness: 27-28 mm top (project rule)
   kid_notes: Check wobble under side push
   source: Kaufland listing (screw-on legs)
+  hardware:
+  - component: mounting-plate-m8
+    label: Mounting plate M8
+    stock: CP-18
+    qty: 1
+  - component: hanger-bolt-m8
+    label: Hanger bolt M8
+    stock: CP-18
+    qty: 1
+  - component: wood-screw-plate
+    label: Wood screw for plate
+    stock: CP-18
+    qty: 4
+  params:
+    plate_size_mm: [140, 80]
+    plate_thickness_mm: 3
+    pilot_bore_mm: 6
+    screw_margin_mm: 6
+    params_source: Plate size from Hornbach CH listing 10711462; thickness and pilot bore typical practice, not verified
 - id: CN-09
   connection: Angle bracket
   shop_term: Stuhlwinkel / Winkelverbinder
@@ -122,6 +159,19 @@ connections:
   min_thickness: '-'
   kid_notes: Stops Leimholz tops from splitting
   source: Typical practice
+  hardware:
+  - component: tabletop-clip
+    label: Tabletop clip
+    stock: CP-27
+    qty: 1
+  - component: wood-screw-clip
+    label: Wood screw for clip
+    stock: CP-27
+    qty: 2
+  params:
+    max_spacing_mm: 300
+    screw_margin_mm: 6
+    params_source: Typical practice, not verified
 - id: CN-12
   connection: Confirmat screw
   shop_term: Euroschraube / Confirmat
@@ -210,3 +260,11 @@ connections:
   min_thickness: '-'
   kid_notes: Levelers fix wobble; glides protect floor
   source: Typical practice
+  hardware:
+  - component: felt-glide
+    label: Felt glide
+    stock: CP-22
+    qty: 1
+  params:
+    glide_height_mm: 0
+    params_source: Felt glides compress; height ignored until measured

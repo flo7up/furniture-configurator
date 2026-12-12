@@ -1,0 +1,43 @@
+# Wood species and material tiers.
+# Tiers say which species to try for each role, in order of preference.
+# The configurator takes the first species the shop stocks in a size that fits.
+species:
+- id: Fichte
+  name: Spruce
+  hardwood: false
+  note: Light and affordable; softer, so it dents more easily
+- id: Buche
+  name: Beech
+  hardwood: true
+  note: Hard, fine-grained and smooth; classic for children's furniture
+- id: Eiche
+  name: Oak
+  hardwood: true
+  note: Hard-wearing with a strong grain; the most durable choice
+tiers:
+- id: essential
+  label: Essential
+  pitch: Solid spruce throughout. The lowest cost.
+  species:
+    top: [Fichte]
+    legs: [Fichte]
+    aprons: [Fichte]
+- id: select
+  label: Select
+  pitch: Solid beech top for a harder-wearing surface, on a spruce base.
+  species:
+    top: [Buche, Fichte]
+    legs: [Fichte]
+    aprons: [Fichte]
+- id: premium
+  label: Premium
+  pitch: Solid oak wherever the shop stocks it. The most durable.
+  species:
+    top: [Eiche, Buche]
+    legs: [Eiche]
+    aprons: [Eiche]
+finish:
+  stock: CP-21
+  component: finish-oil
+  coats: 2
+  rule: SF-13

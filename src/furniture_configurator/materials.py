@@ -1,0 +1,144 @@
+"""Pick a stock profile (species, CP item, cross-section) for each part role from what the shop sells."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from .catalog import Catalog
+from .models import RoleSpec, Shop, Sku, Tier
+
+
+@dataclass
+class Material:
+    """The stock profile one part role is cut from, and the SKUs that carry it."""
+
+    role: str
+    species: str
+    species_name: str
+    stock: str
+    stock_item: str
+    width_mm: int  # timber: face width; boards: max board width offered
+    thickness_mm: int
+    skus: list[Sku] = field(default_factory=list)
+
+    @property
+    def section(self) -> tuple[int, int]:
+        return self.width_mm, self.thickness_mm
+
+
+class MaterialError(ValueError):
+    pass
+
+
+def species_order(role: str, tier: Tier, override: dict[str, str]) -> list[str]:
+    if role in override:
+        return [override[role]]
+    return tier.species.get(role, [])
+
+
+def _in(value: int, bounds: tuple[int, int] | None) -> bool:
+    return bounds is None or bounds[0] <= value <= bounds[1]
+
+
+def _material(cat: Catalog, role: str, species: str, skus: list[Sku]) -> Material:
+    first = skus[0]
+    assert first.size_mm is not None
+    return Material(
+        role=role,
+        species=species,
+        species_name=cat.species_name(species),
+        stock=first.stock,
+        stock_item=cat.stock_parts[first.stock].item,
+        width_mm=max(s.size_mm[1] for s in skus if s.size_mm),
+        thickness_mm=first.size_mm[2],
+        skus=skus,
+    )
+
+
+def resolve_board(
+    cat: Catalog, shop: Shop, role: str, spec: RoleSpec, species: list[str], length: int, width: int
+) -> Material:
+    """Cheapest board profile whose boards cover length x width with the grain along the length."""
+    for sp in species:
+        fits = [
+            s
+            for s in shop.items
+            if s.stock in spec.stock
+            and s.species == sp
+            and s.size_mm
+            and _in(s.size_mm[2], spec.thickness_mm)
+            and s.size_mm[0] >= length
+            and s.size_mm[1] >= width
+        ]
+        if fits:
+            best = min(fits, key=lambda s: s.price or 1e9)
+            thickness = best.size_mm[2]
+            return _material(cat, role, sp, [s for s in fits if s.size_mm[2] == thickness])
+    names = " or ".join(cat.species_name(s).lower() for s in species)
+    lo, hi = spec.thickness_mm or (0, 0)
+    largest = [
+        f"{s.size_mm[0]}x{s.size_mm[1]}x{s.size_mm[2]}"
+        for s in shop.items
+        if s.stock in spec.stock and s.species in species and s.size_mm and _in(s.size_mm[2], spec.thickness_mm)
+    ]
+    hint = f" Largest offered: {', '.join(largest)}." if largest else " None is offered in that thickness."
+    raise MaterialError(
+        f"{shop.shop} has no {names} board {lo}-{hi} mm thick that covers {length} x {width} mm.{hint}"
+    )
+
+
+def resolve_timber(
+    cat: Catalog,
+    shop: Shop,
+    role: str,
+    spec: RoleSpec,
+    species: list[str],
+    min_length: int,
+    square: bool,
+    preferred: int | None = None,
+    max_thickness: int | None = None,
+) -> Material:
+    """Timber profile for legs (square) or aprons (on edge: width = height, thickness across)."""
+    for sp in species:
+        fits = []
+        for s in shop.items:
+            if s.stock not in spec.stock or s.species != sp or not s.size_mm or s.size_mm[0] < min_length:
+                continue
+            _, w, t = s.size_mm
+            if square:
+                if w != t or not _in(w, spec.section_mm):
+                    continue
+            else:
+                if not _in(w, spec.height_mm) or not _in(t, spec.thickness_mm):
+                    continue
+                if max_thickness is not None and t > max_thickness:
+                    continue
+            fits.append(s)
+        if not fits:
+            continue
+        sections = sorted({(s.size_mm[1], s.size_mm[2]) for s in fits})
+        if preferred is not None:
+            section = min(sections, key=lambda wt: (abs(wt[0] - preferred), -wt[0]))
+        else:
+            # cheapest per metre
+            section = min(
+                sections,
+                key=lambda wt: min((s.price or 1e9) / s.size_mm[0] for s in fits if s.size_mm[1:] == wt),
+            )
+        return _material(cat, role, sp, [s for s in fits if (s.size_mm[1], s.size_mm[2]) == section])
+    names = " or ".join(cat.species_name(s).lower() for s in species)
+    what = "square timber" if square else "timber for aprons"
+    raise MaterialError(f"{shop.shop} has no {names} {what} that fits this design.")
+
+
+def available_leg_sections(cat: Catalog, shop: Shop, spec: RoleSpec, species: str) -> list[int]:
+    return sorted(
+        {
+            s.size_mm[1]
+            for s in shop.items
+            if s.stock in spec.stock
+            and s.species == species
+            and s.size_mm
+            and s.size_mm[1] == s.size_mm[2]
+            and _in(s.size_mm[1], spec.section_mm)
+        }
+    )

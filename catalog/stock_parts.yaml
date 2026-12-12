@@ -3,6 +3,7 @@
 stock_parts:
 - id: CP-01
   category: Board
+  solid_wood: true
   item: Leimholzplatte 18 mm
   standard_sizes: 800 / 1200 / 2000 long x 200 / 400 / 600 wide x 18
   material_grade: Fichte, Kiefer, Buche; B/C or A/B; D3 glue
@@ -11,14 +12,16 @@ stock_parts:
   source: Hornbach DE / AT listings
 - id: CP-02
   category: Board
+  solid_wood: true
   item: Leimholzplatte 27-28 mm
-  standard_sizes: 800x600x28, 1200x200x28; Eiche 1200x600x27
-  material_grade: Fichte A/B, Eiche
+  standard_sizes: 800x600x28, 1200x200x28; Eiche 1200x600x27; Buche 1200x600x27
+  material_grade: Fichte A/B, Eiche, Buche B/C
   used_in: []
   notes: Enough screw depth for leg plates
   source: Hornbach DE listings
 - id: CP-03
   category: Board
+  solid_wood: true
   item: Massivholzplatte 28 mm large
   standard_sizes: 2500x1230x28
   material_grade: Fichte, sanded
@@ -27,6 +30,7 @@ stock_parts:
   source: Hornbach AT listing
 - id: CP-04
   category: Sheet
+  solid_wood: false
   item: Multiplexplatte Birke
   standard_sizes: 2500x1250 or 2440x1220; 9/12/15/18/21/24 (30) mm
   material_grade: Birch or eucalyptus/birch, BB/BB, phenolic glue
@@ -35,6 +39,7 @@ stock_parts:
   source: zeg-holz, Hornbach, toom, OBI
 - id: CP-05
   category: Sheet
+  solid_wood: false
   item: Fixmaß Multiplex
   standard_sizes: 1200x600x12
   material_grade: Birch BB/WG
@@ -43,6 +48,7 @@ stock_parts:
   source: Hornbach DE listing
 - id: CP-06
   category: Timber
+  solid_wood: true
   item: Kantholz gehobelt 44x44
   standard_sizes: 44x44 x 2500 / 3000
   material_grade: Fichte/Tanne, 4 sides planed, chamfered
@@ -51,6 +57,7 @@ stock_parts:
   source: Hornbach AT, Bauhaus listings
 - id: CP-07
   category: Timber
+  solid_wood: true
   item: Kantholz gehobelt 54x54
   standard_sizes: 54x54 x 2500
   material_grade: Fichte, planed
@@ -58,6 +65,7 @@ stock_parts:
   source: Hornbach DE listing
 - id: CP-08
   category: Timber
+  solid_wood: true
   item: Kantholz gehobelt 70x70 / 74x74
   standard_sizes: 70x70 x 2000; 74x74 x 2500
   material_grade: Fichte, planed
@@ -65,6 +73,7 @@ stock_parts:
   source: Hornbach DE / AT listings
 - id: CP-09
   category: Timber
+  solid_wood: true
   item: Rahmenholz gehobelt 34x34 / 45x45
   standard_sizes: 34x34 x 1000; 45x45 x 2400
   material_grade: Fichte/Tanne, Fichte/Kiefer
@@ -72,6 +81,7 @@ stock_parts:
   source: OBI, Hornbach AT listings
 - id: CP-10
   category: Timber
+  solid_wood: true
   item: Kantholz / Latte gehobelt (flat)
   standard_sizes: 24x44, 24x74, 34x54, 44x74, 24x94 x 2500-3000
   material_grade: Fichte, planed
@@ -79,6 +89,7 @@ stock_parts:
   source: Hornbach DE / AT listings
 - id: CP-11
   category: Timber
+  solid_wood: true
   item: Rahmenholz sägerau
   standard_sizes: 38x58 x 2000 / 2500
   material_grade: Fichte, rough sawn
@@ -137,7 +148,7 @@ stock_parts:
 - id: CP-18
   category: Legs
   item: Möbelfüße / Tischbeine + Anschraubplatte
-  standard_sizes: e.g. 150 mm conical beech sets; longer legs with M8
+  standard_sizes: e.g. 150 mm conical beech sets; longer legs with M8; mounting plate M8 140x80; hanger bolt M8x80
   material_grade: Beech, metal
   used_in:
   - ST-02
@@ -189,3 +200,37 @@ stock_parts:
   used_in: []
   notes: Configurator output = cut list per shop
   source: Bauhaus, Hornbach, toom pages
+- id: CP-24
+  category: Timber
+  solid_wood: true
+  item: Kantholz / Leimstollen Eiche gehobelt
+  standard_sizes: 60x60 x 1200 / 2400; 40x60 x 2400
+  material_grade: Oak, glued continuous lamellas, D3, planed 4 sides
+  used_in: []
+  notes: Hardwood legs and aprons; glued solid oak
+  source: Hornbach CH listings 12245734, 12058237, 12058221
+- id: CP-25
+  category: Board
+  solid_wood: true
+  item: Leimholzplatte Eiche 20 mm
+  standard_sizes: 1200x600x20, 2000x600x20, 1200x400x20
+  material_grade: Oak, continuous lamellas, D3
+  used_in: []
+  notes: 20 mm only with aprons (FR-03)
+  source: Hornbach CH listings 10454784, 10454785
+- id: CP-26
+  category: Fitting
+  item: Tischbein-Eckbeschlag + Stockschraube M8
+  standard_sizes: Corner bracket 50x50x35 or 70x70x70; M8 hanger bolt with nut and washer
+  material_grade: Steel, galvanised
+  used_in:
+  - CN-07
+  source: Hornbach DE listing 8673899 (bracket); hanger bolts see CP-18
+- id: CP-27
+  category: Fitting
+  item: Tischplattenhalter (Z-clip / figure-8)
+  standard_sizes: Z-clip or figure-8 fastener with 2 wood screws
+  material_grade: Steel
+  used_in:
+  - CN-11
+  source: Typical practice; no listing checked yet

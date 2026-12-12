@@ -10,15 +10,57 @@ options:
   - CN-05
   - CN-07
   - CN-11
+  - CN-19
   stock_parts_note: CP-02 top 800x600x28, CP-07 legs, CP-10 aprons
   stock_parts:
   - CP-02
   - CP-07
   - CP-10
+  - CP-06
+  - CP-24
+  - CP-25
   size_mark: 2
   tool_tier: T1
   pros: Rigid, no exposed hardware, knock-down
   cons: Most cutting and drilling
+  design:
+    name: Frame
+    tagline: Legs and aprons, rigid and knock-down
+    generator: ST-01
+    size_marks: [1, 2, 3, 4]
+    defaults:
+      size_mark: 2
+      length_mm: 800
+      width_mm: 600
+      tier: premium
+    limits:
+      length_mm: [600, 1400]
+      width_mm: [450, 800]
+      leg_inset_mm: [0, 60]
+    leg_inset_mm: 15
+    apron_setback_mm: 6
+    edge_radius_mm: 3
+    roles:
+      top:
+        stock: [CP-02, CP-25]
+        thickness_mm: [20, 28]
+      legs:
+        stock: [CP-06, CP-07, CP-24]
+        section_mm: [44, 60]
+        preferred_section_mm: 54
+      aprons:
+        stock: [CP-10, CP-24]
+        height_mm: [60, 95]
+        thickness_mm: [20, 45]
+    joints:
+      leg_frame:
+        connection: CN-07
+        per: leg
+      top_fixing:
+        connection: CN-11
+      floor:
+        connection: CN-19
+        per: leg
 - id: PT-B
   concept: 'Fast: thick top on screw-in legs'
   structures:
@@ -31,10 +73,44 @@ options:
   - CP-02
   - CP-06
   - CP-18
+  - CP-07
+  - CP-24
   size_mark: 2
   tool_tier: T0
   pros: One afternoon, cheapest
   cons: Side wobble; weakest if kids sit on top
+  design:
+    name: Minimal
+    tagline: Thick top on screw-in legs, built in an afternoon
+    generator: ST-02
+    size_marks: [1, 2, 3, 4]
+    defaults:
+      size_mark: 2
+      length_mm: 800
+      width_mm: 600
+      tier: select
+    limits:
+      length_mm: [600, 1200]
+      width_mm: [450, 700]
+      leg_inset_mm: [40, 90]
+    leg_inset_mm: 60
+    edge_radius_mm: 3
+    roles:
+      top:
+        stock: [CP-02]
+        thickness_mm: [27, 28]
+        rule: FR-03
+      legs:
+        stock: [CP-06, CP-07, CP-24]
+        section_mm: [44, 60]
+        preferred_section_mm: 44
+    joints:
+      leg_top:
+        connection: CN-08
+        per: leg
+      floor:
+        connection: CN-19
+        per: leg
 - id: PT-C
   concept: 'Bench table: slab ends with box benches'
   structures:

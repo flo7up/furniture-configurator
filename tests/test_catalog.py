@@ -5,7 +5,7 @@ def test_catalog_loads_and_references_resolve():
     cat = Catalog.load()
     assert len(cat.structures) == 16
     assert len(cat.connections) == 19
-    assert len(cat.stock_parts) == 23
+    assert len(cat.stock_parts) == 27
     assert cat.errors == []
 
 
