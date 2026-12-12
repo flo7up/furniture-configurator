@@ -1,6 +1,6 @@
 # Build plan
 
-Status (2026-12-12): M0 and M1 done. First versions of M3 (shop list), M5 (build manual) and M6 (web designer) pulled forward so the design can be seen and priced. Next: M2 checks engine, which then gates the build outputs.
+Status (2026-12-12): M0, M1 and M2 done; first versions of M3 (shop list and board packing for two Swiss shops), M5 (build manual), M6 (web designer) and M8 (desk, bench, shelf) are in. M9, the chat design assistant, has its first version: the person describes what they want and a team of Claude agents builds it with the configurator's own tools. Next: M10 feedback and evals, then M7 (first real build).
 
 ## Goal
 
@@ -48,12 +48,12 @@ catalog/*.yaml ──► DesignSpec ──► Generator (per ST pattern) ──�
 | `generators/st01_frame.py`, `st02_direct_legs.py` | Parametric builders for the first play-table options | Done |
 | `joints/` | Per `CN-xx`: hardware count and drilling features | Replaced by data: `hardware` and `params` on each connection in `connections.yaml`; generators place joints |
 | `materials.py` | Species and stock size per part for a cost level (`materials.yaml`) | Done |
-| `checks/` | `stability.py`, `ergonomics.py`, `safety.py`, `stock_fit.py` | M2 (stock fit done inside `materials.py`) |
-| `purchase.py` | Shop list: 1D first-fit-decreasing packing of timber with kerf, one board per top, hardware packs, oil by area | First version (M3) |
-| `cutplan.py` | Guillotine packing onto stock boards for several board parts | M3 |
+| `checks.py`, `catalog/checks.yaml` | Tip-over when leaning and sitting on the edge, knee room, top and shelf sag, sideways sway; loads and limits are catalog data | Done (M2); stock fit is checked in `materials.py` |
+| `purchase.py` | Shop list across shops: 1D packing of timber with kerf, two-stage guillotine packing of board parts, hardware packs, oil by area | Done (M3); PDF for the cutting service still open |
 | `geometry.py`, `drawings.py` | build123d model, GLB/STEP export, 1:1 drilling templates | M4 (the viewer draws parts as rounded boxes from the assembly for now) |
 | `instructions.py` | Assembly steps per structure with 3D view hints | First version (M5) |
 | `design.py`, `api.py`, `web/` | FastAPI backend, React + three.js (react-three-fiber) designer | First version (M6) |
+| `assistant/` | Chat design assistant: tools for Claude over the core (`tools.py`), reviewer and specialists (`team.py`), the lead designer's streamed loop (`agent.py`) | First version (M9) |
 
 ## Milestones
 
@@ -63,22 +63,41 @@ Size: S = an evening, M = a weekend, L = several weekends.
 |---|---|---|---|---|
 | M0 | Foundation | Repo, catalog YAML from the Sheet, typed models, reference check, tests | `fc validate` passes | Done |
 | M1 | Play-table vertical slice (CLI) | `fc design PT-A --size-mark 2 --top 800x600` prints parts, hardware and cut list | Output matches a hand calculation; every part maps to a `CP-xx` | M |
-| M2 | Checks engine | Stability (static tip-over at the worst edge), knee clearance, heights per size mark, encodable SF rules, stock fit | Failing designs are blocked with a readable report; unit test per rule | M |
+| M2 | Checks engine | Stability (static tip-over at the worst edge), knee clearance, heights per size mark, encodable SF rules, stock fit | Failing designs are blocked with a readable report; unit test per rule | Done |
 | M3 | Cut plan + shop list | Guillotine packing (rectpack) onto stock boards incl. kerf; SKU table for Swiss shops; CSV/PDF for the cutting service | Plan fits the bought boards with offcut shown; dated SKU table | M |
 | M4 | 3D + drawings | build123d model, GLB for the viewer, STEP, 1:1 drilling templates | Template printed at 100% matches the real part | L |
 | M5 | Assembly instructions | Step list derived from joints and part order | A second person can build from it without help | M |
 | M6 | Web configurator | FastAPI + 3D viewer; size-mark and dimension controls; live check results | Change a value, see model, BOM and checks update | L |
 | M7 | First real build | Buy parts, build, load and tip test, record findings | Findings fed back into rules and parameters | M |
-| M8 | More patterns | Stools and benches (ST-04 box, ST-16 flip cube), ST-03 slab-end bench table | Each new pattern passes M2 checks and has a build | L |
+| M8 | More patterns | Desk (frame, slab), bench (frame, slab), open shelf done; stools (ST-04 box, ST-16 flip cube) next | Each new pattern passes M2 checks and has a build | L |
+| M9 | Chat design assistant | Chat-first UI; a lead designer (Claude) drives the toolbox; reviewer fixes failing checks; specialists pin notes to parts in 3D | Describe a piece in words, get a checked, priced design with a build guide | Done (first version) |
+| M10 | Feedback and evals | Ratings per generated design (thumbs and per-criterion scores), criteria the owner edits (scale, weight), stored generations, quality over time, rubric grading by an agent, regression eval suite for prompt and tool changes | Every change to prompts or tools runs the eval suite and shows its score next to the last one | M |
 
-### What the first web version does (2026-12-12)
+### What the web designer does (2026-12-12)
 
-- **Live 3D preview** of the exact parts the generator produces: solid-wood textures per species, assembled and exploded views, dimension lines, a stool at the matching seat height, hover for part size and stock.
-- **Cost levels.** Every design is priced at Essential (spruce), Select (beech top, spruce base) and Premium (oak where stocked). A level that cannot be built from stock is shown as unavailable with the reason; a level that falls back to another species says so.
-- **Shopping list** per shop with article numbers and dated indicative prices (`catalog/shops/hornbach-ch.yaml`), CSV export and a cut list for the shop's cutting service. Items without a mapped article are listed without a price.
+- **Chat first.** The person describes what they want ("a desk for two monitors, 140 cm wide"); the design team builds it while they watch. The 3D view sits beside the chat; the controls (Adjust, Checks, Wood & price, Build) open on demand. Without Claude API credentials on the server, the chat explains how to set them up and the controls open instead.
+- **The design team.** A lead designer (Claude Opus 5.5, streamed) works the design through five tools: `list_options`, `update_design`, `get_design_details`, `show_in_3d` and `review_with_team`. The review runs a reviewer that fixes failing checks in up to three rounds, then structure, materials and build-guide specialists in parallel; each pins notes to parts in the 3D view in its own colour. Every step shows live in the chat's work log and on the stage. Agents change the design only through the same validated inputs the controls use, so the catalog and the checks stay in charge.
+- **Live 3D preview** of the exact parts the generator produces: GPU-generated wood per species (growth rings, rays, pores, knots, end grain), assembled and exploded views, camera presets, dimension lines, a matching stool or table as a ghost, hover for part size and stock.
+- **Checks gate output.** Tip-over, knee room, sag and sway are checked against the project's rules for every design; a failing design shows what fails and how to fix it, and gets no shopping list or build guide.
+- **Cost levels.** Every design is priced at Essential (spruce), Select (beech top, spruce base) and Premium (oak where stocked). A level that cannot be built from stock is shown as unavailable with the reason.
+- **Shopping list** across Hornbach CH and OBI CH with article numbers and dated indicative prices, CSV export and a cut list for the cutting service.
 - **Build guide** with one 3D view per step and a printable manual (browser print to PDF).
 - **Saving.** Autosaved draft, named designs in the browser with thumbnails, share links that carry the whole design, design files to download and import.
-- **Not yet:** the M2 checks. The guide says so and builds the project's SF rules into the step text; it does not claim the design passed checks.
+
+### M9 detail: the design assistant
+
+- Messages API with a manual tool loop on the server (not a hosted agent): every tool runs in-process on the design this browser has open, and each step streams to the browser as server-sent events (`POST /api/chat`). `GET /api/assistant` says whether credentials are present.
+- Model `claude-opus-5-5` (override with `FC_MODEL`; `FC_TEAM_MODEL` for the team). Lead at effort medium with prompt caching; team members at effort low with structured outputs (JSON schema). Server-side fallbacks (`fallbacks: "default"`) re-run a declined request on another model; refusals end the turn without changing the design.
+- Tool inputs stream eagerly and are validated against their schemas before anything runs; a cut-off input is never executed.
+- Conversations live in server memory (most recent 200), so a restart starts fresh chats. Tests use a local mock of the API only (`tests/test_assistant.py`).
+
+### M10 plan: feedback and evals
+
+1. Rating on every assistant reply that produced a design: thumbs up/down, optional scores per criterion, a comment.
+2. Criteria the owner defines and edits (name, what it means, scale, weight), e.g. fits the brief, structurally sound, cost-efficient, buildable by a beginner, looks modern.
+3. Each generation stored with its prompt, tool calls, final design and ratings.
+4. An owner view: quality over time per criterion, worst-rated generations first.
+5. Feeding back: highly rated designs become examples; an agent grades new generations against the same rubric; a regression suite of saved briefs runs when prompts or tools change and reports its score against the last run.
 
 ### M1 detail (done)
 

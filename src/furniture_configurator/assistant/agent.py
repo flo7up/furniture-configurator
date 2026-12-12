@@ -202,9 +202,10 @@ class Assistant:
     async def _run(self, conv: Conversation, message: str, spec: dict[str, Any] | None, emit: Any) -> None:
         conv.messages.append({"role": "user", "content": self._user_content(conv, message, spec)})
         reviewed = False
+        said = {"text": False}
         for _ in range(MAX_CALLS_PER_TURN):
             emit({"type": "activity", "agent": DESIGNER.id, "status": "working", "label": "Thinking"})
-            final = await self._stream(conv, emit)
+            final = await self._stream(conv, emit, said)
             if final.stop_reason == "refusal":
                 raise Refused()
             kept, calls = echo_content(final.content)
@@ -233,8 +234,8 @@ class Assistant:
         conv.messages.append({"role": "assistant", "content": [
             {"type": "text", "text": "(Stopped here: that took more steps than one turn allows.)"}]})
 
-    async def _stream(self, conv: Conversation, emit: Any) -> Any:
-        """One streamed request. Text goes to the browser as it arrives."""
+    async def _stream(self, conv: Conversation, emit: Any, said: dict[str, bool]) -> Any:
+        """One streamed request. Text goes to the browser as it arrives, a new paragraph per text block."""
         for attempt in range(2):
             try:
                 async with self.client.beta.messages.stream(
@@ -251,11 +252,13 @@ class Assistant:
                     async for event in stream:
                         if event.type == "text":
                             emit({"type": "text", "text": event.text})
+                            said["text"] = True
+                        elif event.type == "content_block_start" and event.content_block.type == "text":
+                            if said["text"]:
+                                emit({"type": "text", "text": "\n\n"})
                         elif event.type == "content_block_start" and event.content_block.type == "tool_use":
                             emit({"type": "activity", "agent": DESIGNER.id, "status": "working",
                                   "label": TOOL_LABELS.get(event.content_block.name, event.content_block.name)})
-                        elif event.type == "content_block_start" and event.content_block.type == "fallback":
-                            emit({"type": "text", "text": "\n\n"})
                     return await stream.get_final_message()
             except ValueError:
                 # Tool input that is not JSON at all: the SDK cannot parse it. Ask again once.

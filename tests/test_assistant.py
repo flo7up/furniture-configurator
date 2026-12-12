@@ -253,7 +253,7 @@ def test_a_turn_designs_reviews_and_answers(cat: Any) -> None:
     types = [e["type"] for e in events]
     assert types[0] == "start" and types[-1] == "done" and "error" not in types
     text = "".join(e["text"] for e in events if e["type"] == "text")
-    assert "A desk for two screens." in text and "140 x 70 cm" in text
+    assert text == "A desk for two screens.\n\nHere it is: 140 x 70 cm."  # one paragraph per text block
     designs = [e for e in events if e["type"] == "design"]
     assert designs[0]["by"] == "designer" and designs[0]["spec"]["option"] == "DK-A"
     notes = [e for e in events if e["type"] == "notes"]

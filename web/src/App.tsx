@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fetchCatalog, fetchDesign } from "./api";
+import { useAssistant, type AgentInfo, type ChatEvent } from "./assistant";
 import { cutListText, money, shoppingCsv } from "./exporters";
 import {
   compactSpec, decodeHash, deleteDesign, designFile, download, encodeHash, listDesigns, loadDraft, newId,
@@ -7,21 +8,33 @@ import {
 } from "./storage";
 import { PRESETS, type CameraPreset } from "./three/camera";
 import type { ViewState } from "./three/Model";
-import { Viewer, type CameraCommand, type ViewerHandle } from "./three/Viewer";
+import { Viewer, type CameraCommand, type Pin, type ViewerHandle } from "./three/Viewer";
 import {
   hasModel, isGood, type CatalogInfo, type DesignResult, type DesignSpec, type ModelResult, type OptionInfo,
 } from "./types";
+import { AgentAvatar, ChatPanel, FALLBACK_AGENT } from "./ui/ChatPanel";
 import { checkVerdict, ChecksPanel, StatusIcon } from "./ui/ChecksPanel";
 import { DesignPanel, MARK_COLOURS, type Values } from "./ui/DesignPanel";
 import { DesignsDrawer } from "./ui/DesignsDrawer";
 import { GuidePanel } from "./ui/GuidePanel";
 import {
-  IconChair, IconCheck, IconCube, IconExplode, IconFolder, IconReset, IconRuler, IconSave, IconShare, IconWarn,
+  IconChair, IconCheck, IconClose, IconCube, IconExplode, IconFolder, IconReset, IconRuler, IconSave, IconShare,
+  IconWarn,
 } from "./ui/icons";
 import { MaterialsPanel } from "./ui/MaterialsPanel";
 import { PrintManual } from "./ui/PrintManual";
 
 type Tab = "design" | "checks" | "materials" | "guide";
+
+/** What an agent is doing right now, shown over the 3D view. */
+interface Presence {
+  agent: string;
+  label: string;
+  until: number; // ms timestamp; Infinity while working
+}
+
+const PRESET_OF: Record<string, CameraPreset> = { "3d": "persp", front: "front", side: "side", top: "top" };
+const DETAILS_KEY = "fc.details.v1";
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 const frames = async (n: number) => {
@@ -150,6 +163,108 @@ export default function App() {
     setSelected(null);
     setCheckFocus(null);
   }, []);
+
+  // ---- the design team (chat) -------------------------------------------------------------------
+  const [detailsOpen, setDetailsOpen] = useState<boolean>(() => localStorage.getItem(DETAILS_KEY) === "1");
+  useEffect(() => localStorage.setItem(DETAILS_KEY, detailsOpen ? "1" : "0"), [detailsOpen]);
+  const openDetails = useCallback((t?: Tab) => {
+    if (t) setTab(t);
+    setDetailsOpen(true);
+  }, []);
+  const [pins, setPins] = useState<{ key: string; agent: string; part: string; text: string }[]>([]);
+  const [showPins, setShowPins] = useState(true);
+  const [pinOpen, setPinOpen] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pinOpen) return;
+    const t = window.setTimeout(() => setPinOpen(null), 6500);
+    return () => window.clearTimeout(t);
+  }, [pinOpen]);
+  const [presence, setPresence] = useState<Presence[]>([]);
+  const [agentFocus, setAgentFocus] = useState<string[]>([]);
+  const specRef = useRef(spec);
+  specRef.current = spec;
+  const getSpec = useCallback(() => specRef.current, []);
+
+  const showPresence = useCallback((agent: string, label: string, ms: number) => {
+    const until = ms === Infinity ? Infinity : Date.now() + ms;
+    setPresence((all) => [...all.filter((p) => p.agent !== agent), { agent, label, until }]);
+  }, []);
+  useEffect(() => {
+    const timed = presence.filter((p) => p.until !== Infinity);
+    if (!timed.length) return;
+    const wait = Math.min(...timed.map((p) => p.until)) - Date.now();
+    const t = window.setTimeout(() => setPresence((all) => all.filter((p) => p.until > Date.now())), Math.max(50, wait));
+    return () => window.clearTimeout(t);
+  }, [presence]);
+
+  const productOf = useCallback((id: string) => catalog?.options.find((o) => o.id === id)?.product, [catalog]);
+
+  /** The team's work, mirrored into the editor and the 3D view as it happens. */
+  const onAssistantEvent = useCallback(
+    (e: ChatEvent) => {
+      switch (e.type) {
+        case "start":
+          setAgentFocus([]);
+          break;
+        case "design": {
+          const before = specRef.current.option;
+          setSpec(e.spec);
+          if (productOf(before) !== productOf(e.spec.option)) {
+            resetView();
+            setExploded(false);
+            setPins([]);
+            reframe("persp");
+          } else {
+            reframe();
+          }
+          showPresence(e.by, e.note || "Changed the design", 3500);
+          break;
+        }
+        case "view":
+          setCam((c) => ({ preset: PRESET_OF[e.view] ?? c.preset, n: c.n + 1 }));
+          setExploded(e.exploded);
+          setSelected(null);
+          setAgentFocus(e.highlight);
+          if (e.step) {
+            setStep(e.step - 1);
+            openDetails("guide");
+          } else {
+            setTab((t) => (t === "guide" ? "design" : t));
+          }
+          break;
+        case "team":
+          setPins([]);
+          break;
+        case "notes": {
+          const stamp = Date.now();
+          setPins((all) => [
+            ...all.filter((p) => p.agent !== e.agent),
+            ...e.notes.map((n, i) => ({ key: `${e.agent}-${stamp}-${i}`, agent: e.agent, part: n.part, text: n.text })),
+          ]);
+          setShowPins(true);
+          setPinOpen(e.agent);
+          break;
+        }
+        case "activity":
+          showPresence(e.agent, e.label, e.status === "working" ? Infinity : e.status === "error" ? 6000 : 2500);
+          break;
+        case "done":
+          setPresence((all) => all.map((p) => (p.until === Infinity ? { ...p, until: Date.now() + 1200 } : p)));
+          break;
+      }
+    },
+    [productOf, resetView, reframe, showPresence, openDetails],
+  );
+
+  const chat = useAssistant(getSpec, onAssistantEvent);
+  const agentById = useMemo(
+    () => new Map<string, AgentInfo>((chat.status?.agents ?? []).map((a) => [a.id, a])),
+    [chat.status],
+  );
+  // Without chat the controls are the way in, so show them.
+  useEffect(() => {
+    if (chat.status && !chat.status.available) setDetailsOpen(true);
+  }, [chat.status]);
 
   /** Another style of the same product: keep what still fits, take the new style's defaults otherwise. */
   const setOption = useCallback(
@@ -299,7 +414,7 @@ export default function App() {
   const focusedCheck = tab === "checks" && checkFocus ? checks.find((c) => c.rule + c.title === checkFocus) : undefined;
 
   // ---- 3D view state --------------------------------------------------------------------------
-  const guideStep = capture ? capture.step : tab === "guide" && good ? step : null;
+  const guideStep = capture ? capture.step : tab === "guide" && detailsOpen && good ? step : null;
   const view: ViewState = useMemo(() => {
     const st = good && guideStep !== null ? good.steps[guideStep] : null;
     const instant = !!capture?.instant;
@@ -319,12 +434,22 @@ export default function App() {
       explode: capture ? 0 : exploded ? 1 : 0,
       instant,
       show: null,
-      focus: selected ? new Set([selected]) : new Set(focusedCheck?.focus ?? []),
+      focus: selected ? new Set([selected]) : new Set(focusedCheck?.focus ?? agentFocus),
       fail,
       joints: null,
-      labels: !!focusedCheck && focusedCheck.focus.length > 0,
+      labels: focusedCheck ? focusedCheck.focus.length > 0 : !selected && agentFocus.length > 0,
     };
-  }, [good, guideStep, exploded, selected, capture, failing, focusedCheck]);
+  }, [good, guideStep, exploded, selected, capture, failing, focusedCheck, agentFocus]);
+  const viewerPins: Pin[] = useMemo(
+    () =>
+      showPins && !capture && guideStep === null
+        ? pins.map((p) => ({
+            key: p.key, part: p.part, text: p.text, open: p.agent === pinOpen,
+            agent: agentById.get(p.agent) ?? FALLBACK_AGENT,
+          }))
+        : [],
+    [pins, showPins, capture, guideStep, agentById, pinOpen],
+  );
   const frameKey = `${guideStep ?? "-"}|${view.explode}`;
 
   if (loadError && !catalog) {
@@ -347,10 +472,10 @@ export default function App() {
   const pairable = option.product !== "shelf";
   const pairTitle = option.product === "bench" ? "Matching table height" : "Matching seat height";
   const tabs: [Tab, string][] = [
-    ["design", "Design"],
+    ["design", "Adjust"],
     ["checks", "Checks"],
     ["materials", "Wood & price"],
-    ["guide", "Build guide"],
+    ["guide", "Build"],
   ];
 
   return (
@@ -362,10 +487,7 @@ export default function App() {
             <rect x="6" y="13" width="4" height="14" rx="1.5" fill="#9c6c3c" />
             <rect x="22" y="13" width="4" height="14" rx="1.5" fill="#9c6c3c" />
           </svg>
-          <div>
-            <div className="brand-name">Solid wood designer</div>
-            <div className="brand-sub">Design it · check it · build it yourself</div>
-          </div>
+          <div className="brand-name">Solid wood designer</div>
         </div>
         <input
           className="name"
@@ -389,7 +511,20 @@ export default function App() {
         </div>
       </header>
 
-      <main className="main">
+      <main className={"main" + (detailsOpen ? " with-details" : "")}>
+        <ChatPanel
+          status={chat.status}
+          turns={chat.turns}
+          busy={chat.busy}
+          onSend={chat.send}
+          onStop={chat.stop}
+          onReset={() => {
+            chat.reset();
+            setPins([]);
+            setAgentFocus([]);
+          }}
+          onManual={() => openDetails("design")}
+        />
         <div className="stage">
           {model ? (
             <Viewer
@@ -408,6 +543,7 @@ export default function App() {
               camera={cam}
               frameKey={frameKey}
               insetTop={inset}
+              pins={viewerPins}
             />
           ) : (
             <div className="stage-empty">{blocked ? "" : `Building your ${product?.noun ?? "design"}…`}</div>
@@ -415,10 +551,10 @@ export default function App() {
 
           <div className="stage-tools">
             <div className="seg">
-              <button className={!exploded ? "active" : ""} onClick={() => setExploded(false)} disabled={tab === "guide"}>
+              <button className={!exploded ? "active" : ""} onClick={() => setExploded(false)} disabled={guideStep !== null}>
                 <IconCube width={16} height={16} /> <span className="seg-label">Assembled</span>
               </button>
-              <button className={exploded ? "active" : ""} onClick={() => setExploded(true)} disabled={tab === "guide"}>
+              <button className={exploded ? "active" : ""} onClick={() => setExploded(true)} disabled={guideStep !== null}>
                 <IconExplode width={16} height={16} /> <span className="seg-label">Exploded</span>
               </button>
             </div>
@@ -428,6 +564,20 @@ export default function App() {
             {pairable && (
               <button className={"toggle" + (pair ? " on" : "")} onClick={() => setPair(!pair)} title={pairTitle} aria-pressed={pair}>
                 <IconChair width={16} height={16} />
+              </button>
+            )}
+            {pins.length > 0 && (
+              <button
+                className={"toggle notes-toggle" + (showPins ? " on" : "")}
+                onClick={() => setShowPins(!showPins)}
+                title="The team's notes"
+                aria-pressed={showPins}
+              >
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10z" />
+                  <circle cx="12" cy="11" r="2" />
+                </svg>
+                <span className="notes-count">{pins.length}</span>
               </button>
             )}
           </div>
@@ -443,6 +593,11 @@ export default function App() {
             <button className="toggle" onClick={() => reframe()} title="Fit to view">
               <IconReset width={16} height={16} />
             </button>
+            {!detailsOpen && (
+              <button className="btn details-btn" onClick={() => openDetails()}>
+                Details
+              </button>
+            )}
           </div>
 
           {blocked && failing.length > 0 && (
@@ -469,8 +624,8 @@ export default function App() {
                       ))}
                     </>
                   )}
-                  {tab !== "checks" && (
-                    <button className="link" onClick={() => setTab("checks")}>
+                  {(tab !== "checks" || !detailsOpen) && (
+                    <button className="link" onClick={() => openDetails("checks")}>
                       See all checks
                     </button>
                   )}
@@ -500,7 +655,7 @@ export default function App() {
             </div>
           )}
 
-          {good && tab === "guide" && (
+          {good && guideStep !== null && !capture && (
             <div className="stage-step">
               <span className="step-n">{step + 1}</span>
               <div>
@@ -518,10 +673,29 @@ export default function App() {
             </div>
           )}
 
-          {current && tab !== "guide" && (
+          {presence.length > 0 && (
+            <div className="presence" aria-live="polite">
+              {presence.map((p) => {
+                const a = agentById.get(p.agent) ?? FALLBACK_AGENT;
+                return (
+                  <div
+                    key={p.agent}
+                    className={"presence-chip" + (p.until === Infinity ? " working" : "")}
+                    style={{ ["--agent" as string]: a.color }}
+                  >
+                    <AgentAvatar agent={a} size={18} busy={p.until === Infinity} />
+                    <b>{a.name}</b>
+                    <span>{p.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {current && guideStep === null && (
             <div className="stage-summary">
               {mark && <span className="dot" style={{ background: MARK_COLOURS[mark.colour] ?? "#ccc" }} />}
-              <span>
+              <span className="summary-dims">
                 {current.dimensions.length_mm} × {current.dimensions.width_mm} × {current.dimensions.height_mm} mm
               </span>
               <span className="sep" />
@@ -531,11 +705,13 @@ export default function App() {
               {total !== undefined && (
                 <>
                   <span className="sep" />
-                  <b>{money(total, good?.purchase.currency)}</b>
+                  <button className="summary-price" onClick={() => openDetails("materials")} title="Wood, cost levels and shopping list">
+                    {money(total, good?.purchase.currency)}
+                  </button>
                 </>
               )}
               {verdict && (
-                <button className={"check-chip " + verdict.status} onClick={() => setTab("checks")} title="Open the checks">
+                <button className={"check-chip " + verdict.status} onClick={() => openDetails("checks")} title="Open the checks">
                   <StatusIcon status={verdict.status} size={14} />
                   <span>
                     {verdict.status === "fail"
@@ -544,13 +720,19 @@ export default function App() {
                   </span>
                 </button>
               )}
+              {good && (
+                <button className="summary-build" onClick={() => openDetails("guide")}>
+                  How to build it
+                </button>
+              )}
               {busy && <span className="spinner" aria-label="Updating" />}
             </div>
           )}
           <div className="stage-hint">Drag to rotate · Scroll to zoom · Click a part</div>
         </div>
 
-        <aside className="side">
+        {detailsOpen && (
+        <aside className="side" aria-label="Details">
           <nav className="tabs" role="tablist">
             {tabs.map(([id, label]) => (
               <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "active" : ""} onClick={() => setTab(id)}>
@@ -561,6 +743,9 @@ export default function App() {
                 {id === "materials" && total !== undefined && <span className="tab-badge">{Math.round(total)}</span>}
               </button>
             ))}
+            <button className="tabs-close" onClick={() => setDetailsOpen(false)} aria-label="Close details" title="Close">
+              <IconClose width={16} height={16} />
+            </button>
           </nav>
           <div className="side-scroll">
             {tab === "design" && (
@@ -603,6 +788,7 @@ export default function App() {
               ))}
           </div>
         </aside>
+        )}
       </main>
 
       {drawer && (

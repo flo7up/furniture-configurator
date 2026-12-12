@@ -38,6 +38,19 @@ interface Props {
   frameKey: string;
   /** Pixels at the top of the stage covered by a message; the model is framed below it. */
   insetTop?: number;
+  /** Notes the design team pinned to parts, drawn in each agent's colour. */
+  pins?: Pin[];
+}
+
+const NO_PINS: Pin[] = [];
+
+export interface Pin {
+  key: string;
+  part: string;
+  text: string;
+  agent: { name: string; color: string };
+  /** Show the note's text, not just the agent's dot (the newest notes; hover shows any). */
+  open: boolean;
 }
 
 // ---- matching furniture, drawn as translucent ghosts ----------------------------------------------
@@ -405,7 +418,7 @@ function KeyLight({ reach }: { reach: number }) {
 export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
   {
     result, product, connections, view, dims, pair, hovered, selected, onHover, onSelect, stale, camera, frameKey,
-    insetTop = 0,
+    insetTop = 0, pins = NO_PINS,
   },
   ref,
 ) {
@@ -469,6 +482,25 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
         out.push({ key: `tag-${id}`, part: id, cls: "tag", content: partsById.get(id)!.label });
       }
     }
+    const perPart = new Map<string, number>();
+    for (const pin of pins) {
+      if (!partsById.has(pin.part)) continue;
+      const n = perPart.get(pin.part) ?? 0;
+      perPart.set(pin.part, n + 1);
+      out.push({
+        key: `pin-${pin.key}`,
+        part: pin.part,
+        cls: pin.open ? "pin open" : "pin",
+        content: (
+          <div className="pin-inner" style={{ top: n * 30, ["--agent" as string]: pin.agent.color }}>
+            <span className="pin-dot">{pin.agent.name[0]}</span>
+            <span className="pin-body">
+              <b>{pin.agent.name}</b> {pin.text}
+            </span>
+          </div>
+        ),
+      });
+    }
     const h = hovered ? partsById.get(hovered) : undefined;
     if (h) {
       out.push({
@@ -488,7 +520,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
       });
     }
     return out;
-  }, [specs, showGhost, ghost, view.labels, view.focus, hovered, partsById]);
+  }, [specs, showGhost, ghost, view.labels, view.focus, hovered, partsById, pins]);
   const labelNodes = useRef(new Map<string, HTMLDivElement>());
   const wallZ = product === "shelf" ? -(result.dimensions.width_mm * M) / 2 : null;
   const span = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
