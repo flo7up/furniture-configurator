@@ -74,6 +74,8 @@ def catalog_json(cat: Catalog) -> dict:
                 "fronts": [{"id": k, "label": v.get("label", k)}
                            for k, v in d.params.get("fronts", {}).get("kinds", {}).items()]
                 if "fronts" in d.controls else [],
+                # storage benches: lift_off or hinged, from the lid joint's connection
+                "lid": cat.connections[d.joints["lid"].connection].params.get("lid_kind") if "lid" in d.joints else None,
             }
         )
     products = [

@@ -13,7 +13,7 @@ products:
 - id: bench
   name: Bench
   noun: bench
-  blurb: A bench at the matching seat height
+  blurb: A bench at the matching seat height, open or with storage under the seat
   options_file: bench_options.yaml
 - id: shelf
   name: Shelf

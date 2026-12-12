@@ -1072,6 +1072,180 @@ class _Manual:
         )
         return steps
 
+    def chest(self) -> list[Step]:
+        """Storage bench: hand holes, dowelled box, then the lid (lift-off strips or hinge and supports)."""
+        asm, cat = self.asm, self.cat
+        chest = asm.analysis["chest"]
+        lid_info = chest["lid"]
+        lid = asm.part("top")
+        ends = asm.parts_by_role("ends")
+        walls = asm.parts_by_role("walls")
+        bottom = asm.part("bottom")
+        corners = asm.joints_by_kind("box_corner")
+        bottoms = asm.joints_by_kind("box_bottom")
+        holes = asm.joints_by_kind("hand_hole")
+        lid_j = asm.joints_by_kind("lid")
+        glides = asm.joints_by_kind("floor")
+        cn_dowel = cat.connections[corners[0].connection]
+        hole = cn_dowel.params.get("holes", [{}])[0]
+        d = hole.get("d_mm", 8)
+        box = [p.id for p in ends + walls] + [bottom.id]
+        te, tw = ends[0].thickness_mm, walls[0].thickness_mm
+        hh = holes[0].params
+        hp = cat.connections[holes[0].connection].params
+        ends_from = [mm(v) for v in corners[0].params["dowels_from_top_mm"]]
+        u_end = ", ".join(mm(v) for v in next(j for j in bottoms if j.parts[0].startswith("end")).params["dowels_from_front_mm"])
+        u_wall = ", ".join(mm(v) for v in next(j for j in bottoms if j.parts[0].startswith("wall")).params["dowels_from_left_mm"])
+        diag = math.hypot(walls[0].length_mm + 2 * te, ends[0].width_mm)
+        steps = self.start()
+        steps += [
+            Step(
+                id="hand-holes",
+                title="Cut the hand holes",
+                summary="One slot in each end panel: it carries the box and lets air in when the lid is shut (SF-16).",
+                items=[
+                    (
+                        f"On the outside of {' and '.join(p.label for p in ends)}, mark a {mm(hh['width_mm'])} x "
+                        f"{mm(hh['height_mm'])} slot in the middle, its centre {mm(hh['from_top_mm'])} below the top edge."
+                    ),
+                    (
+                        f"Clamp the panel on a scrap board and drill a {mm(hp['holes'][0]['d_mm'])} hole at each end of the "
+                        "slot with the Forstner bit, so the bit does not tear the back face."
+                    ),
+                    "Saw out the wood between the holes along the two lines with a jigsaw or a coping saw.",
+                    f"File and sand the slot smooth and round its edges to {self.edge_r:g} mm all round, inside too (SF-04).",
+                ],
+                tools=["Drill/driver", f"Forstner bit {mm(hp['holes'][0]['d_mm'])}", "Jigsaw or coping saw", "Clamps",
+                       "Rasp or file", "Sanding block"],
+                rules=["SF-16", "SF-04", "SF-01"],
+                show=[p.id for p in ends],
+                focus=[p.id for p in ends],
+                joints=[j.id for j in holes],
+                explode=0.7,
+            ),
+            Step(
+                id="dowels",
+                title="Drill the dowel holes",
+                summary="Glued dowels make the end panels, walls and bottom one stiff box.",
+                items=[
+                    (
+                        f"On the inside face of each end panel, draw a line {mm(tw / 2)} in from the front and the back "
+                        f"edge. Drill {d} mm holes {hole.get('depth_mm', 19)} mm deep on each line at "
+                        + ", ".join(ends_from) + " below the top edge."
+                    ),
+                    (
+                        f"For the bottom ({bottom.label}), drill holes on a line {mm(bottom.thickness_mm / 2)} above the "
+                        f"bottom edge of each end panel, at {u_end} from the front edge, and on a line the same height on "
+                        f"the inside of each wall, at {u_wall} from its left end."
+                    ),
+                    "Put dowel centre points in the holes, press the wall ends and bottom edges on to mark them, and drill those holes too.",
+                ],
+                tools=["Drill/driver", f"Wood drill {d} mm with depth stop", "Dowel centre points", "Square"],
+                show=box,
+                focus=box,
+                joints=[j.id for j in corners + bottoms],
+                explode=0.7,
+            ),
+            self.oil(),
+            Step(
+                id="box",
+                title="Glue the box together",
+                summary="Work on a flat floor: the bottom goes in with the walls, then the second end panel.",
+                items=[
+                    f"Lay {ends[0].label} flat, inside face up. Put glue in its holes and tap in the dowels.",
+                    f"Glue and fit {walls[0].label}, {walls[1].label} and the bottom {bottom.label} between them, then glue and press on {ends[1].label}.",
+                    f"Clamp across, check that both diagonals of the top measure {mm(diag)}, and wipe off squeezed-out glue.",
+                    "Let the glue dry overnight.",
+                ],
+                tools=["Clamps (2 long)", "Rubber mallet", "Damp cloth", "Tape measure"],
+                hardware=_hardware(corners + bottoms),
+                show=box,
+                focus=box,
+                joints=[j.id for j in corners + bottoms],
+                explode=0.0,
+            ),
+        ]
+        if lid_info["kind"] == "lift_off":
+            cleats = [asm.part(pid) for pid in lid_info["cleats"]]
+            cp = cat.connections[lid_j[0].connection].params
+            steps.append(
+                Step(
+                    id="lid",
+                    title="Fit the strips under the lid",
+                    summary="The strips hold the lid in place on the box. No hinge, no catch: it lifts off (SF-16).",
+                    items=[
+                        (
+                            f"Lay the lid {lid.label} face down. Draw a line {mm(lid_info['cleat_from_end_mm'])} in from each "
+                            f"end and centre {' and '.join(c.label for c in cleats)} ({mm(cleats[0].length_mm)} long) "
+                            "against the inside of the lines, across the grain."
+                        ),
+                        (
+                            f"Drill each strip for {cp.get('screws_per_cleat', 3)} screws: the middle hole a snug pilot hole, "
+                            f"the outer ones {mm(cp.get('clearance_hole_mm', 6))} wide so the lid can swell and shrink across "
+                            "its width. Screw the strips on without glue."
+                        ),
+                        (
+                            f"Put the lid on the box: the strips drop in just inside the end panels and the lid overhangs "
+                            f"the box by {mm(self.t.params.get('lid_overhang_mm', 12))} all round."
+                        ),
+                        (
+                            f"The lid weighs {lid_info['mass_kg']:.1f} kg, light enough for a child inside to push up. "
+                            "Never fit a catch or a lock to it (SF-16)."
+                        ),
+                    ],
+                    tools=["Drill/driver", "Wood drill 2 mm and 6 mm", "Square", "Pencil"],
+                    rules=["SF-16"],
+                    hardware=_hardware(lid_j),
+                    show=self.every,
+                    focus=[lid.id] + [c.id for c in cleats],
+                    joints=[j.id for j in lid_j],
+                    explode=0.4,
+                )
+            )
+        else:
+            j = lid_j[0]
+            cp = cat.connections[j.connection].params
+            steps.append(
+                Step(
+                    id="lid",
+                    title="Hang the lid",
+                    summary="A piano hinge along the back, and a lid support each side that holds the lid wherever you let go (SF-16).",
+                    items=[
+                        (f"Cut the {mm(lid_info['hinge_length_mm'])} piano hinge to {mm(lid_info['hinge_cut_mm'])} with a "
+                         "hacksaw and file the cut end smooth: no sharp burr may remain (SF-04)."),
+                        (f"Lay the lid {lid.label} on the box, flush at the back and overhanging the front and the ends "
+                         f"equally. Screw one leaf of the hinge to the underside of the lid along its back edge, the "
+                         f"knuckle just past the edge, {mm(cp['hinge_margin_mm'])} short of each end, and the other leaf to "
+                         f"the back face of {walls[1].label} along its top edge. Pre-drill every hole."),
+                        (f"Fit the two toy-box lid supports as their leaflet shows: the base on the inside of each end "
+                         f"panel, the arm under the lid. The lid weighs {lid_info['mass_kg']:.1f} kg: buy a pair rated "
+                         "for that weight."),
+                        ("Test it: let go of the lid at a hand's width open, half open and nearly upright. It must stay "
+                         "where you let go every time; if it drops, adjust the supports as their leaflet says (SF-16)."),
+                        "Never fit a catch or a lock to the lid (SF-16).",
+                    ],
+                    tools=["Hacksaw", "Metal file", "Drill/driver", "Screwdriver", "Tape measure"],
+                    rules=["SF-16", "SF-04"],
+                    hardware=_hardware(lid_j),
+                    show=self.every,
+                    focus=[lid.id],
+                    joints=[j.id],
+                    explode=0.0,
+                )
+            )
+        steps.append(
+            self.finish(
+                glides,
+                [
+                    "Keep the hand holes free: do not stand the bench with both end panels against walls.",
+                    "Heavy toys go in last, on the bottom; nothing sits on the lid edge while a child looks inside.",
+                ],
+                ["SF-16"],
+                title="Glides, final check",
+            )
+        )
+        return steps
+
     def _side_fittings(self, foot: float) -> Step | None:
         """Runner halves and hinge plates go on the sides while they lie flat, before the glue-up."""
         asm, cat = self.asm, self.cat
@@ -1252,7 +1426,8 @@ class _Manual:
 
 def manual(asm: Assembly, ctx: Context, buy: Purchase, results: list[CheckResult]) -> list[Step]:
     m = _Manual(asm, ctx, buy, results)
-    build = {"ST-01": m.frame, "ST-02": m.direct_legs, "ST-03": m.slab, "ST-04": m.shelf}.get(asm.structure)
+    box = m.chest if "chest" in asm.analysis else m.shelf
+    build = {"ST-01": m.frame, "ST-02": m.direct_legs, "ST-03": m.slab, "ST-04": box}.get(asm.structure)
     if build is None:
         raise ValueError(f"No manual for {asm.structure} yet")
     return _with_prefs(build(), asm, ctx)

@@ -251,7 +251,7 @@ export function DesignPanel({
                 className={"card option" + (o.id === option.id ? " active" : "")}
                 onClick={() => setOption(o.id)}
               >
-                <StructurePictogram structure={o.structure.id} product={o.product} fronts={o.controls.includes("fronts")} />
+                <StructurePictogram structure={o.structure.id} product={o.product} fronts={o.controls.includes("fronts")} lid={o.lid} />
                 <div className="card-title">{o.name}</div>
                 <div className="card-sub">{o.tagline}</div>
                 <div className="badges">

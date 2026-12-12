@@ -95,3 +95,15 @@ safety_rules:
   applies_to: ST-04, ST-13
   type: Project rule
   source: Project rule; EN 14749 / EN 16122 test storage stability, values to be taken from them
+- id: SF-16
+  rule: Toy chests and storage benches
+  threshold: >-
+    For a box of 0.031 m3 or more whose inside is at least 152 mm in every direction: no catch that latches by
+    itself; a hinged lid stays where it is let go (drops at most 12.7 mm anywhere from 50.8 mm open to 60 degrees);
+    at least two vent openings of 1290 mm2 in total, at least 254 mm apart, in the top quarter of the walls and
+    still open with the box against a wall
+  applies_to: ST-04, CN-18, CN-29, CN-30
+  type: Standard-derived
+  source: >-
+    ASTM F834 (lid support and scope, from the published sample); Minnesota Rules 2630.3200 (vents, no positive
+    latch); US CPSC toy-chest advice

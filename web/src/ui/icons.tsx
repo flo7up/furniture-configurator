@@ -85,9 +85,28 @@ const WOOD_3 = "#a8743f";
 const STEEL = "#9aa0a6";
 
 /** Pictogram of a design option, drawn from its structure and product. */
-export function StructurePictogram({ structure, product, fronts }: { structure: string; product?: string; fronts?: boolean }) {
+export function StructurePictogram({ structure, product, fronts, lid }: {
+  structure: string; product?: string; fronts?: boolean; lid?: string | null;
+}) {
   const low = product === "bench";
   const top = low ? 18 : 8;
+  if (structure === "ST-04" && low) {
+    // storage bench: a box under the seat lid; the hinged lid is drawn a little open
+    return (
+      <svg viewBox="0 0 64 40" width="64" height="40" aria-hidden>
+        <rect x="8" y="19" width="48" height="18" rx="1.2" fill={WOOD_3} />
+        <rect x="10.5" y="21" width="43" height="14" rx="0.8" fill={WOOD_2} />
+        <rect x="27" y="22.5" width="10" height="2.4" rx="1.2" fill={WOOD_3} />
+        {lid === "hinged" ? (
+          <g transform="rotate(-14 56 18)">
+            <rect x="6" y="15.5" width="52" height="3.2" rx="1.2" fill={WOOD} />
+          </g>
+        ) : (
+          <rect x="6" y="15.5" width="52" height="3.5" rx="1.2" fill={WOOD} />
+        )}
+      </svg>
+    );
+  }
   if (structure === "ST-04") {
     return (
       <svg viewBox="0 0 64 40" width="64" height="40" aria-hidden>

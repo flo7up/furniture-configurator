@@ -487,7 +487,10 @@ export default function App() {
   const okTiers = result?.tiers.filter((t) => t.ok) ?? [];
   const pairable = option.product !== "shelf";
   // what the open toggle moves: drawers only, or doors and flaps too
-  const openWhat = (current?.movers ?? []).some((m) => m.kind === "hinge") ? "doors, flaps and drawers" : "drawers";
+  const movers = current?.movers ?? [];
+  const openWhat = movers.some((m) => m.id === "lid")
+    ? "lid"
+    : movers.some((m) => m.kind === "hinge") ? "doors, flaps and drawers" : "drawers";
   const figureSpecsFor = capture ? [] : figureSpecs(figures, catalog.size_marks, values.size_mark);
   const pairTitle = option.product === "bench" ? "Matching table height" : "Matching seat height";
   const tabs: [Tab, string][] = [

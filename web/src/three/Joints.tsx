@@ -11,6 +11,8 @@ import { applyPose, M, toThree, type LiveState } from "./Model";
 
 const steel = new THREE.MeshStandardMaterial({ color: "#c9ced3", metalness: 0.75, roughness: 0.32, envMapIntensity: 1.1 });
 const darkSteel = new THREE.MeshStandardMaterial({ color: "#5d636a", metalness: 0.6, roughness: 0.45 });
+/** The dark inside of a hole cut through a panel. */
+const holeShade = new THREE.MeshStandardMaterial({ color: "#2b241e", metalness: 0, roughness: 1 });
 const brass = new THREE.MeshStandardMaterial({ color: "#c8a45c", metalness: 0.7, roughness: 0.35 });
 const dowelWood = new THREE.MeshStandardMaterial({ color: "#d9bd8c", roughness: 0.8 });
 const felt = new THREE.MeshStandardMaterial({ color: "#6a625a", roughness: 1 });
@@ -196,6 +198,7 @@ function body(j: JointData, parts: Map<string, PartData>, params: Record<string,
       );
     }
     case "CN-25": // wooden runner strips are parts of their own
+    case "CN-29": // the lid strips are parts of their own; their screws are hidden
     case "CN-01":
       return null; // screws hidden inside the joint
     case "CN-09": {
@@ -321,6 +324,42 @@ function body(j: JointData, parts: Map<string, PartData>, params: Record<string,
               <Rod a={off(t[0] - P[0], t[1] - P[1], t[2] - P[2])} b={off(t[3] - P[0], t[4] - P[1], t[5] - P[2])}
                    r={0.007} mat={darkSteel} seg={12} />
             </group>
+          ))}
+        </>
+      );
+    }
+    case "CN-30": {
+      // Hinged lid: a piano hinge along the back edge, a toy-box lid support inside each end panel.
+      const len = num(j.params.hinge_mm, 600) * M;
+      const supports = (j.params.supports as number[][] | undefined) ?? [];
+      return (
+        <>
+          <mesh material={steel} position={off(0, 1.5, 0)} rotation={[0, 0, Math.PI / 2]} castShadow>
+            <cylinderGeometry args={[0.0028, 0.0028, len, 10]} />
+          </mesh>
+          {supports.map((t, i) => (
+            <group key={i}>
+              <Rod a={off(t[0] - P[0], t[1] - P[1], t[2] - P[2])} b={off(t[3] - P[0], t[4] - P[1], t[5] - P[2])}
+                   r={0.005} mat={darkSteel} seg={10} />
+              <Box at={off(t[0] - P[0], t[1] - P[1], t[2] - P[2]).toArray()} size={[4 * M, 40 * M, 40 * M]} mat={steel} />
+            </group>
+          ))}
+        </>
+      );
+    }
+    case "CN-31": {
+      // Hand hole: a slot with round ends right through the end panel.
+      const w = num(j.params.width_mm, 120);
+      const h = num(j.params.height_mm, 35);
+      const t = num(j.params.thickness_mm, 18) + 0.8;
+      const a = new THREE.Vector3(-t / 2 * M, 0, 0);
+      const b = new THREE.Vector3(t / 2 * M, 0, 0);
+      return (
+        <>
+          <Box at={[0, 0, 0]} size={[t * M, h * M, (w - h) * M]} mat={holeShade} />
+          {[-1, 1].map((s) => (
+            <Rod key={s} a={a.clone().add(off(0, (s * (w - h)) / 2, 0))} b={b.clone().add(off(0, (s * (w - h)) / 2, 0))}
+                 r={(h / 2) * M} mat={holeShade} seg={20} />
           ))}
         </>
       );

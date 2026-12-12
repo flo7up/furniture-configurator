@@ -628,6 +628,77 @@ def check_flap_load(asm: Assembly, ctx: Context) -> CheckResult | None:
     )
 
 
+def check_chest_lid(asm: Assembly, ctx: Context) -> CheckResult | None:
+    """SF-16: a box a child can climb into must not trap or hit them: the lid cannot fall, no catch, air gets in."""
+    chest = asm.analysis.get("chest")
+    if not chest:
+        return None
+    cat, c = ctx.cat, ctx.cat.checks["chest_lid"]
+    inner = chest["inner_mm"]
+    if chest["volume_m3"] < c["min_volume_m3"] or min(inner) < c["min_inner_mm"]:
+        return CheckResult(
+            rule=c["rule"], title="Lid and air in the box", status="pass",
+            summary=(
+                f"The inside ({' x '.join(f'{v:.0f}' for v in inner)} mm) is too small for a child to climb in, "
+                "so the toy-chest rule does not apply."
+            ),
+            **_meta(cat, "chest_lid"),
+        )
+    lid = chest["lid"]
+    fails: list[str] = []
+    lines: list[str] = []
+    if lid["kind"] == "lift_off":
+        if lid["mass_kg"] > c["lift_off_max_kg"]:
+            fails.append("lid")
+            lines.append(
+                f"The lid lifts off, but at {lid['mass_kg']:.1f} kg it is too heavy for a child inside to push up "
+                f"(at most {c['lift_off_max_kg']:g} kg)."
+            )
+        else:
+            lines.append(
+                f"The lid lifts off ({lid['mass_kg']:.1f} kg): it has no hinge to fall shut on, and a child inside "
+                "can push it up."
+            )
+    elif lid.get("holds_any_position"):
+        lines.append("The hinged lid has supports that hold it wherever it is let go, so it cannot drop on a head or hands.")
+    else:
+        fails.append("lid")
+        lines.append("The hinged lid has no support that holds it in every position: let go half open, it falls shut.")
+    lines.append("There is no catch or lock, so the lid never latches by itself.")
+    vents = chest["vents"]
+    area = sum(v["area_mm2"] for v in vents)
+    # openings in opposite end panels: measured across the surfaces they are at least the box length apart
+    apart = max((abs(a["x"] - b["x"]) for a in vents for b in vents), default=0.0)
+    high = all(v["bottom_mm"] <= c["vent_band"] * v["wall_mm"] for v in vents)
+    vent_ok = len(vents) >= c["vent_count"] and area >= c["vent_area_mm2"] and apart >= c["vent_apart_mm"] and high
+    if vent_ok:
+        lines.append(
+            f"{len(vents)} hand holes in the end panels let air in ({area:.0f} mm2 together, {apart:.0f} mm apart, "
+            "in the top quarter), and stay open with the back against a wall."
+        )
+    else:
+        fails.append("vents")
+        lines.append(
+            f"The vents are not enough: {len(vents)} openings, {area:.0f} mm2 together (at least {c['vent_area_mm2']} mm2 "
+            f"in {c['vent_count']} openings {c['vent_apart_mm']} mm apart, in the top quarter of the walls)."
+        )
+    fix: list[str] = []
+    if "lid" in fails:
+        fix.append("choose the Storage style (the lid lifts off), or fit lid supports that hold the lid in any position"
+                   if lid["kind"] != "lift_off" else "choose a shorter or narrower bench so the lid gets lighter")
+    if "vents" in fails:
+        fix.append("make the bench longer or taller so the hand holes fit")
+    fix_text = "; ".join(fix)
+    return CheckResult(
+        rule=c["rule"], title="Lid and air in the box", status="fail" if fails else "pass", summary=" ".join(lines),
+        measured=f"{area:.0f} mm2 vents" + (f", lid {lid['mass_kg']:.1f} kg" if lid["kind"] == "lift_off" else ""),
+        limit=f"lid cannot fall, no catch, {c['vent_area_mm2']} mm2 vents",
+        fix=fix_text[:1].upper() + fix_text[1:] + "." if fix_text else "",
+        focus=["top"] if "lid" in fails else [v["part"] for v in vents] if fails else [],
+        **_meta(cat, "chest_lid"),
+    )
+
+
 def check_edges(asm: Assembly, ctx: Context) -> CheckResult:
     c = ctx.cat.checks["edges"]
     r = ctx.template.edge_radius_mm
@@ -761,6 +832,7 @@ def run(asm: Assembly, ctx: Context) -> list[CheckResult]:
         check_moving_gaps(asm, ctx),
         check_flap_hold(asm, ctx),
         check_flap_load(asm, ctx),
+        check_chest_lid(asm, ctx),
         check_edges(asm, ctx),
         check_holes(asm, ctx),
         check_screws(asm, ctx),

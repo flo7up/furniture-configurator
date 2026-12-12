@@ -690,3 +690,97 @@ connections:
     params_source: >-
       Stay limits from the Hornbach CH listing (one or two stays) and Hettich (400 mm high, 600 mm wide at most);
       opening angle from the Hettich page
+- id: CN-29
+  connection: Lift-off lid on cleats
+  shop_term: Deckel lose aufgelegt, Anschlagleisten
+  hardware_spec: >-
+    Two hardwood strips screwed under the lid fit just inside the end panels and keep the lid in place. No hinge
+    and no catch: the lid lifts off
+  drilling: Pilot holes; 6 mm clearance holes in the strips for the outer screws, so the lid can move
+  strength: '-'
+  knock_down: 'Yes'
+  tool_tier: T0
+  metal: false
+  min_thickness: Lid 18 mm+
+  kid_notes: >-
+    A lid without a hinge cannot fall shut on a head or hands, and without a catch a child inside can always push
+    it up (SF-16)
+  source: Typical practice; toy-chest hazards as summarised by the US CPSC
+  hardware:
+  - component: wood-screw-4x16
+    label: Wood screw 4 x 16 mm
+    stock: CP-28
+    qty: 6
+    length_mm: 16
+    through_mm: 8               # through the 8 mm strip first
+    into: surface
+  params:
+    lid_kind: lift_off
+    cleat_play_mm: 2            # gap between a strip and the end panel, so the lid drops in easily
+    screws_per_cleat: 3
+    clearance_hole_mm: 6        # the outer screws sit in wider holes: the lid swells and shrinks across its width
+    lift_mm: 260                # how far the 3D view lifts the lid
+    params_source: Typical practice
+- id: CN-30
+  connection: Hinged lid with lid supports
+  shop_term: Stangenscharnier, Deckelstütze für Spielzeugkisten (Soft-Close)
+  hardware_spec: >-
+    A piano hinge along the back edge joins the lid to the back wall. Two toy-box lid supports, one each side, hold
+    the lid wherever it is let go
+  drilling: Pilot holes only; the piano hinge is cut to length with a hacksaw
+  strength: '-'
+  knock_down: 'Yes'
+  tool_tier: T1
+  metal: true
+  min_thickness: Lid 18 mm+
+  kid_notes: >-
+    The lid supports must hold the lid in any position, so it cannot drop on a head or hands; there is no catch
+    (SF-16)
+  source: Hornbach CH listings 5651967, 5651968 (piano hinge); US CPSC advice on toy-chest lid supports
+  hardware:
+  - component: piano-hinge-{length}
+    label: Piano hinge 32 x {length} mm
+    stock: CP-36
+    qty: 1
+  - component: lid-support-toybox
+    label: Toy-box lid support, holds in any position (a pair)
+    stock: CP-40
+    qty: 1
+  - component: wood-screw-4x16
+    label: Wood screw 4 x 16 mm
+    stock: CP-28
+    qty: 20
+    length_mm: 16
+    through_mm: 1               # through the hinge leaf first
+    into: surface
+  params:
+    lid_kind: hinged
+    lengths_mm: [600, 1200]     # piano hinge lengths the shop sells
+    hinge_margin_mm: 20         # the hinge stops this far short of each end of the box
+    hinge_width_mm: 32
+    opening_deg: 95
+    holds_any_position: true    # only a support sold as doing this may be used (CP-40)
+    params_source: Hinge lengths from the Hornbach CH listings; opening angle typical for toy-box lid supports
+- id: CN-31
+  connection: Hand hole (vent and grip)
+  shop_term: Griffloch
+  hardware_spec: None. Two 35 mm holes and a saw cut between them make a slot that lets air in and carries the box
+  drilling: Forstner bit 35 mm; jigsaw or coping saw between the holes
+  strength: '-'
+  knock_down: '-'
+  tool_tier: T1
+  metal: false
+  power_tools: false
+  min_thickness: '-'
+  kid_notes: >-
+    The slots are far wider than a finger, so nothing gets trapped (SF-01); they keep air coming in when the lid
+    is shut (SF-16)
+  source: Typical practice
+  params:
+    width_mm: 120
+    height_mm: 35
+    from_top_mm: 45             # centre of the slot below the end panel's top edge, moved up on low boxes
+    min_wood_mm: 18             # wood left above the slot
+    holes:
+    - {d_mm: 35, depth_mm: 18, open: true}
+    params_source: Typical practice; sized to clear the SF-16 vent area with one slot per end

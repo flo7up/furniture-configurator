@@ -1,6 +1,6 @@
 # furniture-configurator
 
-Parametric furniture configurator. Designs are composed from a catalog of furniture design patterns and built only from standard parts available at a Baumarkt or online shop. Products: play tables, desks, benches and open shelves in solid wood.
+Parametric furniture configurator. Designs are composed from a catalog of furniture design patterns and built only from standard parts available at a Baumarkt or online shop. Products: play tables, desks, benches (open or with storage under the seat) and shelves (open or with doors, drawers and flaps) in solid wood.
 
 Describe what you want to build in the chat, and a design team of Claude agents builds it with the configurator's own tools while you watch it in 3D: every design is checked for tipping, sag, sway and knee room, priced at three solid-wood cost levels, turned into a shopping list for Swiss DIY stores and a step-by-step build guide with a printable manual. The same controls are there to adjust it by hand. Designs can be saved in the browser, shared as a link or downloaded as a file.
 
@@ -86,12 +86,13 @@ catalog/            Pattern library (source of truth), one YAML per layer
   shops/*.yaml          dated SKU and price tables (Hornbach CH, OBI CH)
   repos.yaml            RP existing projects assessed for reuse
 src/furniture_configurator/   models, catalog loader, CLI
-  generators/           parametric builders per structure (ST-01 frame, ST-02 direct legs, ST-04 shelf);
-                        fronts.py builds drawers, doors on cup hinges and flaps (down or up) for any of them
+  generators/           parametric builders per structure (ST-01 frame, ST-02 direct legs, ST-04 shelf
+                        and storage bench); fronts.py builds drawers, doors on cup hinges and flaps
+                        (down or up) for any of them
   materials.py          pick a species and stock size per part for a cost level
   purchase.py           shopping list: timber packed onto stock lengths with saw kerf, boards, hardware packs, oil
   instructions.py       build manual steps with hints for the 3D step view
-  checks.py             tip-over, knee room, sag, sway, open-front and flap checks (limits in catalog/checks.yaml)
+  checks.py             tip-over, knee room, sag, sway, open-front, flap and lid checks (limits in catalog/checks.yaml)
   preferences.py        build preferences: switch joints to the option's alternatives, report what stays
   design.py, api.py     one design end to end; FastAPI app
   assistant/            chat design assistant: tools for Claude, reviewer and specialists, the lead designer's loop

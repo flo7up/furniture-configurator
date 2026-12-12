@@ -80,3 +80,7 @@ joint_labels:
   door_hinge: Door hinges
   flap_down: Flap that opens down
   flap_up: Flap that opens up
+  box_corner: Box corners
+  box_bottom: Box bottom
+  lid: Lid
+  hand_hole: Hand holes

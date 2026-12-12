@@ -277,7 +277,10 @@ def options_overview(cat: Catalog, option: str | None = None) -> dict[str, Any]:
             opts.append({
                 "id": o["id"], "name": o["name"], "tagline": o["tagline"], "pros": o["pros"], "cons": o["cons"],
                 "tools_needed": o["tool_tier"],
-                "controls": {k: o["limits"].get(k) for k in o["controls"] if k in o["limits"]},
+                # every input the style takes, with its [min, max] where it has one (fronts: see below)
+                "controls": {k: o["limits"].get(k) for k in o["controls"]},
+                **({"fronts": [f["id"] for f in o["fronts"]]} if o.get("fronts") else {}),
+                **({"lid": o["lid"]} if o.get("lid") else {}),
                 "size_marks": [
                     {"size_mark": s, "who": marks.get(s, {}).get("age_indication") or o["heights"][str(s)]["label"],
                      "height_mm": o["heights"][str(s)]["height_mm"]}
