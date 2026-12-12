@@ -12,9 +12,8 @@ import os
 from dataclasses import dataclass
 from typing import Any
 
+from ..provider import fallback_args
 from .criteria import Criteria
-
-FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 GRADER_SYSTEM = """You grade the work of the AI designer in a furniture configurator. People describe a piece of solid-wood furniture in chat (play tables, desks, benches, open shelves); the designer builds it with the configurator's tools and replies. The configurator computed the design from its catalog and checked it against the project's safety and stability rules: trust its numbers (sizes, checks, prices) and never invent others.
 
@@ -131,8 +130,7 @@ class Grader:
                 system=GRADER_SYSTEM,
                 messages=[{"role": "user", "content": content}],
                 output_config={"effort": "medium", "format": {"type": "json_schema", "schema": grader_schema(criteria)}},
-                betas=[FALLBACK_BETA],
-                fallbacks="default",
+                **fallback_args(),
             )
         except anthropic.APIError as e:
             raise GradeError(f"the Claude API returned an error ({getattr(e, 'status_code', 'no response')})") from e
