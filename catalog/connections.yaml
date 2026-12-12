@@ -1,5 +1,7 @@
 # CN - connections (shop-bought hardware + simple drilling)
 # Source of truth for the configurator. Edit here, not in the Sheet.
+# metal: the joint needs bought metal fittings (screws and glue alone do not count). power_tools: it cannot
+# be done well without a power tool. Both feed the build preferences in preferences.yaml.
 connections:
 - id: CN-01
   connection: Butt joint + screws + glue
@@ -72,6 +74,7 @@ connections:
   strength: Medium
   knock_down: 'Yes'
   tool_tier: T1
+  metal: true
   min_thickness: 15 mm
   kid_notes: Can loosen; avoid as the only load path in seating
   source: OBI / Hornbach listings
@@ -83,6 +86,7 @@ connections:
   strength: High
   knock_down: 'Yes'
   tool_tier: T1
+  metal: true
   min_thickness: 34 mm legs / 18 mm rails
   kid_notes: Preferred knock-down joint for legs and rails
   source: moebel.de / OBI listings
@@ -110,6 +114,7 @@ connections:
   strength: High, repeatable
   knock_down: 'Yes'
   tool_tier: T1
+  metal: true
   min_thickness: 18 mm
   kid_notes: Good for modules that are rebuilt often
   source: eBay / moebel.de listings
@@ -121,6 +126,7 @@ connections:
   strength: High
   knock_down: 'Yes'
   tool_tier: T1
+  metal: true
   min_thickness: Legs 44 mm+
   kid_notes: Classic leg-apron corner; plate on the inside
   source: Typical practice
@@ -163,6 +169,7 @@ connections:
   strength: Medium (moment-limited)
   knock_down: 'Yes'
   tool_tier: T0
+  metal: true
   min_thickness: 27-28 mm top (project rule)
   kid_notes: Check wobble under side push
   source: Kaufland listing (screw-on legs)
@@ -198,6 +205,7 @@ connections:
   strength: Medium
   knock_down: 'Yes'
   tool_tier: T0
+  metal: true
   min_thickness: 15 mm
   kid_notes: Inside only; edges need covering
   source: OBI (Hettich) listing
@@ -226,6 +234,7 @@ connections:
   strength: Low-medium
   knock_down: 'Yes'
   tool_tier: T0
+  metal: true
   min_thickness: 15 mm
   kid_notes: Underside only
   source: Hornbach / OBI (Hettich) listings
@@ -237,6 +246,7 @@ connections:
   strength: Low (holds, does not carry)
   knock_down: 'Yes'
   tool_tier: T0
+  metal: true
   min_thickness: '-'
   kid_notes: Stops Leimholz tops from splitting
   source: Typical practice
@@ -274,6 +284,7 @@ connections:
   strength: Medium-high
   knock_down: 2-3 cycles
   tool_tier: T0
+  metal: true
   min_thickness: 15-19 mm panels
   kid_notes: Cover heads with caps not reachable by under-3s
   source: eBay listing
@@ -296,6 +307,7 @@ connections:
   strength: High
   knock_down: 'Yes'
   tool_tier: T0
+  metal: true
   min_thickness: '-'
   kid_notes: Cap tube ends, cover set screws
   source: Typical practice
@@ -307,6 +319,7 @@ connections:
   strength: Low-medium
   knock_down: 'Yes'
   tool_tier: T0
+  metal: true
   min_thickness: '-'
   kid_notes: Light duty; not for seating loads (project rule)
   source: alfer product pages
@@ -340,6 +353,7 @@ connections:
   strength: '-'
   knock_down: 'Yes'
   tool_tier: T0
+  metal: true
   min_thickness: 12 mm
   kid_notes: Mandatory lid stay for toy boxes; see SF-02
   source: Typical practice
@@ -372,6 +386,7 @@ connections:
   strength: Medium
   knock_down: 'Yes'
   tool_tier: T0
+  metal: true
   min_thickness: 15 mm
   kid_notes: 5 mm holes are below the finger-entrapment band (SF-01)
   source: Hornbach CH listing 8673633
@@ -396,6 +411,8 @@ connections:
   strength: Holds the unit upright; not a load-bearing hanger
   knock_down: 'Yes'
   tool_tier: T0
+  metal: true
+  power_tools: true
   min_thickness: '-'
   kid_notes: Fit before loading the shelves; choose plugs for your wall type (SF-15)
   source: Project rule SF-15
@@ -429,6 +446,7 @@ connections:
   strength: 35 kg per pair (Hettich listing)
   knock_down: 'Yes'
   tool_tier: T0
+  metal: true
   min_thickness: Drawer sides 12 mm+
   kid_notes: >-
     End stop and anti-roll-out catch keep the drawer in; soft close stops fingers being slammed.
@@ -511,4 +529,42 @@ connections:
     block_mm: [40, 20, 12]   # length x width x height, cut from an offcut
     button_mm: [60, 20, 12]  # turn button: length x width x thickness, one screw near one end
     back_drop_mm: 15         # the drawer back is this much lower than the sides so it passes the block
-
+- id: CN-25
+  connection: Wooden drawer runners
+  shop_term: Laufleisten aus Buche (Rechteckleiste)
+  hardware_spec: >-
+    A beech strip glued and screwed along the bottom of each bearer, and a second strip on the outside of each
+    drawer side that rides on it. The top above keeps the drawer from tipping down when it is pulled out
+  drilling: Pilot holes and countersinks
+  strength: Light loads (toys, paper); runs best rubbed with candle wax
+  knock_down: 'No'
+  tool_tier: T0
+  min_thickness: Drawer sides 12 mm+
+  kid_notes: >-
+    No metal parts. Wooden runners have no end stop, so a travel stop (CN-24) is always fitted and keeps the
+    drawer in and the piece from tipping (FR-07)
+  source: Traditional side-hung drawer; strip from Hornbach CH listing 8867532
+  hardware:
+  - component: wood-screw-4x16
+    label: Wood screw 4 x 16 mm
+    stock: CP-28
+    qty: 12                 # per drawer: three per strip, four strips
+    length_mm: 16
+    through_mm: 8
+    into: rail
+  - component: wood-glue-d3
+    label: Wood glue D3
+    stock: CP-20
+    qty: 1
+    consumable: true
+  params:
+    clearance_mm: 1         # between a strip and the face it slides past
+    depth_step_mm: 10       # the box depth is rounded down to this
+    depth_extra_mm: 5       # free depth left behind the box
+    bottom_space_mm: 3      # the box hangs this far above the bearers' bottom edge
+    min_length_mm: 200
+    max_travel_ratio: 0.67  # opens at most this share of the box depth; the rest stays on the strips
+    screws_per_strip: 3
+    params_source: >-
+      Two thirds of the depth is the usual most a drawer on wooden runners opens; strip size from the Hornbach CH
+      listing; clearance typical practice

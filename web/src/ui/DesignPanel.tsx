@@ -21,6 +21,7 @@ export interface Values {
   leg_inset_mm: number;
   drawers: number | null;
   species: Record<string, string>;
+  prefs: string[];
 }
 
 /** What the drawers came out as: inside size and how far they open (a travel stop when the piece could tip). */
@@ -35,6 +36,54 @@ function DrawerNote({ result }: { result: DesignResult | null }) {
       Inside {inside.note}. Opens {travel.value_mm} mm
       {stop ? ": a travel stop keeps a child leaning on it from tipping the piece." : " on soft-close runners."}
     </p>
+  );
+}
+
+/** Build preferences: four switches, then what they changed and what stayed (and why). */
+function HowYouBuild({
+  catalog, values, result, update,
+}: {
+  catalog: CatalogInfo;
+  values: Values;
+  result: DesignResult | null;
+  update: (patch: Partial<DesignSpec>) => void;
+}) {
+  const prefs = catalog.preferences ?? [];
+  if (!prefs.length) return null;
+  const on = new Set(values.prefs);
+  const report = result?.preferences && result.spec.option === values.option ? result.preferences : null;
+  const toggle = (id: string, checked: boolean) => {
+    const next = prefs.map((p) => p.id).filter((p) => (p === id ? checked : on.has(p)));
+    update({ prefs: next });
+  };
+  return (
+    <section className="how">
+      <h3>How you build</h3>
+      {prefs.map((p) => (
+        <label key={p.id} className="switch">
+          <input type="checkbox" checked={on.has(p.id)} onChange={(e) => toggle(p.id, e.target.checked)} />
+          <span className="switch-track" aria-hidden />
+          <span>
+            <b>{p.label}</b>
+            <small>{p.help}</small>
+          </span>
+        </label>
+      ))}
+      {report && (report.changes.length > 0 || report.kept.length > 0) && (
+        <ul className="pref-report" aria-label="What your settings changed">
+          {report.changes.map((c) => (
+            <li key={"c" + c.joint} className="changed">
+              <b>{c.label}:</b> {c.now_name.toLowerCase()} instead of {c.was_name.toLowerCase()}
+            </li>
+          ))}
+          {report.kept.map((k) => (
+            <li key={"k" + k.joint} className="kept">
+              <b>{k.label} stays:</b> {k.note}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -327,6 +376,8 @@ export function DesignPanel({
           </label>
         </section>
       )}
+
+      <HowYouBuild catalog={catalog} values={values} result={result} update={update} />
 
       {measurements.length > 0 && (
         <section>

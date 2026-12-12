@@ -395,3 +395,11 @@ items:
   name: Möbelknopf Holz Kiefer roh Ø 40 x 28 mm
   pack: 1
   price: 1.85
+# Wooden drawer runners (added 2026-12-12, price from the product page)
+- sku: '8867532'
+  stock: CP-34
+  name: Rechteckleiste Buche roh 950 x 23 x 8 mm
+  species: Buche
+  size_mm: [950, 23, 8]
+  price: 4.00
+  url: https://www.hornbach.ch/de/p/rechteckleiste-buche-roh-950-x-23-x-8-mm/8867532/

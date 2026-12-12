@@ -158,6 +158,7 @@ export default function App() {
       leg_inset_mm: spec.leg_inset_mm ?? resolved?.leg_inset_mm ?? d.leg_inset_mm,
       drawers: option.controls.includes("drawers") ? (spec.drawers ?? resolved?.drawers ?? d.drawers ?? 0) : null,
       species: spec.species ?? {},
+      prefs: spec.prefs ?? resolved?.prefs ?? [],
     };
   }, [option, spec, result]);
 
@@ -292,6 +293,7 @@ export default function App() {
         drawers: o.controls.includes("drawers") && within(o, "drawers", values.drawers) ? values.drawers : null,
         tier: values.tier,
         species: {},
+        prefs: values.prefs,
       });
       resetView();
       reframe();
@@ -305,12 +307,12 @@ export default function App() {
       if (!catalog || pid === option?.product) return;
       const first = catalog.options.find((o) => o.product === pid);
       if (!first) return;
-      setSpec({ option: first.id });
+      setSpec({ option: first.id, prefs: values?.prefs ?? [] });
       resetView();
       setExploded(false);
       reframe("persp");
     },
-    [catalog, option, resetView, reframe],
+    [catalog, option, values, resetView, reframe],
   );
 
   const good = isGood(result) ? result : null;

@@ -195,6 +195,7 @@ function body(j: JointData, parts: Map<string, PartData>, params: Record<string,
         </Local>
       );
     }
+    case "CN-25": // wooden runner strips are parts of their own
     case "CN-01":
       return null; // screws hidden inside the joint
     case "CN-09": {

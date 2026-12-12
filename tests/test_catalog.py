@@ -4,8 +4,8 @@ from furniture_configurator.catalog import Catalog
 def test_catalog_loads_and_references_resolve():
     cat = Catalog.load()
     assert len(cat.structures) == 16
-    assert len(cat.connections) == 24
-    assert len(cat.stock_parts) == 33
+    assert len(cat.connections) == 25
+    assert len(cat.stock_parts) == 34
     assert set(cat.products) == {"play-table", "desk", "bench", "shelf"}
     assert {o for o in cat.options if cat.options[o].design} >= {"PT-A", "PT-B", "DK-A", "DK-B", "BN-A", "BN-B", "SH-A"}
     assert cat.errors == []

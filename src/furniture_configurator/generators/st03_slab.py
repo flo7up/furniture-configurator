@@ -34,7 +34,7 @@ def generate(ctx: Context) -> Assembly:
         raise DesignError("The end panels are set in too far for this length")
     rail_m = resolve_board(cat, ctx.shop, "rail", t.roles["rail"], ctx.species("rail"), rail_len, rh)
     tr = rail_m.thickness_mm
-    cn_bolt = cat.connections[t.joints["rail_end"].connection]
+    cn_bolt = cat.connections[ctx.joint("rail_end").connection]
     min_rail = cn_bolt.params.get("min_rail_thickness_mm", 0)
     if tr < min_rail:
         raise DesignError(f"The rail must be at least {min_rail} mm thick for the connector bolts")
@@ -88,7 +88,7 @@ def generate(ctx: Context) -> Assembly:
             )
         )
 
-    fix = t.joints["top_fixing"]
+    fix = ctx.joint("top_fixing")
     cn_fix = cat.connections[fix.connection]
     max_spacing = cn_fix.params.get("max_spacing_mm", 300)
     n_end = max(2, math.ceil(end_d / max_spacing))
@@ -118,7 +118,7 @@ def generate(ctx: Context) -> Assembly:
             )
         )
 
-    floor = t.joints["floor"]
+    floor = ctx.joint("floor")
     for label, sx in (("1", -1), ("2", 1)):
         for k, sy in enumerate((-1, 1), 1):
             joints.append(

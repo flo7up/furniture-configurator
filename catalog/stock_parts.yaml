@@ -289,3 +289,12 @@ stock_parts:
   used_in:
   - CN-23
   source: Hornbach CH listing 8095217
+- id: CP-34
+  category: Timber
+  solid_wood: true
+  item: Rechteckleiste Buche roh (runner strips)
+  standard_sizes: 950 x 23 x 8 mm
+  material_grade: Beech, unplaned smooth (roh)
+  used_in:
+  - CN-25
+  source: Hornbach CH listing 8867532

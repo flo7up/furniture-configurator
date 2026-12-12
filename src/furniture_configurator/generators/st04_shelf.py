@@ -82,7 +82,7 @@ def generate(ctx: Context) -> Assembly:
         )
 
     joints: list[Joint] = []
-    cn_dowel = cat.connections[t.joints["fixed_shelf"].connection]
+    cn_dowel = cat.connections[ctx.joint("fixed_shelf").connection]
     margin = cn_dowel.params.get("edge_margin_mm", 40)
     for sid in (shelf_ids[0], shelf_ids[-1]):
         z = next(q.center[2] for q in parts if q.id == sid)
@@ -100,13 +100,13 @@ def generate(ctx: Context) -> Assembly:
         for side, sx in (("1", -1), ("2", 1)):
             joints.append(
                 Joint(
-                    id=f"dowel-rail-{label}-{side}", kind="rail", connection=t.joints["rail"].connection,
+                    id=f"dowel-rail-{label}-{side}", kind="rail", connection=ctx.joint("rail").connection,
                     parts=[f"side-{side}", f"rail-{label}"], position=(sx * inner / 2, y_rail, z),
                     hardware=ctx.hardware("rail"), direction=(sx, 0, 0), explode=(sx * 90, 120, 0),
                     params={"dowels_from_top_mm": [rh * (k + 0.5) / rail_dowels for k in range(rail_dowels)]},
                 )
             )
-    cn_pin = cat.connections[t.joints["loose_shelf"].connection]
+    cn_pin = cat.connections[ctx.joint("loose_shelf").connection]
     from_front = cn_pin.params.get("from_front_mm", 40)
     pin_heights = []
     for i, sid in enumerate(shelf_ids[1:-1], 2):
@@ -122,7 +122,7 @@ def generate(ctx: Context) -> Assembly:
                         params={"height_mm": z},
                     )
                 )
-    cn_wall = cat.connections[t.joints["wall"].connection]
+    cn_wall = cat.connections[ctx.joint("wall").connection]
     per_unit = cn_wall.params.get("per_unit", 2)
     from_side = p.get("anchor_from_side_mm", 120)
     z_anchor = z_t - rh
@@ -139,7 +139,7 @@ def generate(ctx: Context) -> Assembly:
         for k, sy in enumerate((-1, 1), 1):
             joints.append(
                 Joint(
-                    id=f"glide-{label}{k}", kind="floor", connection=t.joints["floor"].connection,
+                    id=f"glide-{label}{k}", kind="floor", connection=ctx.joint("floor").connection,
                     parts=[f"side-{label}"], position=(sx * (L / 2 - ts / 2), sy * (D / 2 - glide_in), 0),
                     hardware=ctx.hardware("floor"), direction=(0, 0, -1), explode=(sx * 170, 0, -100),
                 )

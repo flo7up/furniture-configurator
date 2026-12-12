@@ -12,6 +12,7 @@ from .models import (
     DesignTemplate,
     FunctionalRule,
     Materials,
+    Preference,
     Product,
     SafetyRule,
     Shop,
@@ -45,6 +46,8 @@ class Catalog:
     materials: Materials
     shops: dict[str, Shop]
     checks: dict  # parameters of the checks engine (checks.yaml)
+    preferences: dict[str, Preference] = field(default_factory=dict)  # build preferences, in catalog order
+    joint_labels: dict[str, str] = field(default_factory=dict)
     errors: list[str] = field(default_factory=list)
 
     @property
@@ -76,6 +79,9 @@ class Catalog:
             },
             checks=_read(d / "checks.yaml"),
         )
+        prefs = _read(d / "preferences.yaml")
+        cat.preferences = {p["id"]: Preference(**p) for p in prefs["preferences"]}
+        cat.joint_labels = prefs.get("joint_labels", {})
         cat.errors = cat.check_references()
         return cat
 
@@ -168,9 +174,17 @@ class Catalog:
                     errors.append(f"{o.id}: role {role} uses {ref}, not in the option's stock_parts")
             if not spec.species and (spec.tier_role or role) not in tier_roles:
                 errors.append(f"{o.id}: role {role} has no species in the material tiers (set tier_role)")
-        for name, joint in d.joints.items():
+        for name in d.alternatives:
+            if name not in d.joints:
+                errors.append(f"{o.id}: alternatives for unknown joint {name}")
+        joints = [(name, j) for name, j in d.joints.items()]
+        joints += [(name, j) for name, alts in d.alternatives.items() for j in alts]
+        for name, joint in joints:
             if joint.connection not in o.connections:
                 errors.append(f"{o.id}: joint {name} uses {joint.connection}, not in the option's connections")
+                continue
+            if name not in self.joint_labels:
+                errors.append(f"{o.id}: joint {name} has no label in preferences.yaml joint_labels")
             components = {h.component for h in self.connections[joint.connection].hardware}
             for comp in joint.qty:
                 if comp not in components:

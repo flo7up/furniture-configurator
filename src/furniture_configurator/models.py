@@ -60,6 +60,8 @@ class Connection(_Base):
     drilling: str = ""
     hardware: list[HardwareReq] = []
     params: dict = {}
+    metal: bool = False  # needs bought metal fittings (screws and glue alone do not count)
+    power_tools: bool = False  # cannot be done well without a power tool
 
 
 class StockPart(_Base):
@@ -117,6 +119,7 @@ class JointSpec(_Base):
     connection: str
     per: Literal["leg"] | None = None
     qty: dict[str, int] = {}  # per-component quantity overrides for this joint
+    keep_note: str = ""  # why this joint stays when a build preference would avoid it
 
 
 class HeightOverride(_Base):
@@ -154,6 +157,23 @@ class DesignTemplate(_Base):
     params: dict = {}
     roles: dict[str, RoleSpec]
     joints: dict[str, JointSpec]
+    alternatives: dict[str, list[JointSpec]] = {}  # other connections a joint may use (build preferences)
+
+
+Avoid = Literal["metal", "other_shop", "power_tools", "above_t0"]
+
+
+class Preference(_Base):
+    """A build preference the user can switch on (preferences.yaml)."""
+
+    id: str
+    label: str
+    short: str
+    help: str = ""
+    avoid: Avoid
+    avoids: str  # plain words for what it avoids, e.g. "metal fittings"
+    tools: dict[str, str | list[str]] = {}  # tool renames in the build manual (a list: several tools)
+    tips: list[str] = []
 
 
 class Product(_Base):

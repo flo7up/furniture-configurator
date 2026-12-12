@@ -16,6 +16,7 @@ from .checks import CheckResult
 from .generators import Context, DesignError, generate
 from .instructions import Step, manual
 from .materials import MaterialError, available_leg_sections, species_order
+from .preferences import Choices, resolve, used
 from .purchase import Purchase, plan
 from .spec import DesignSpec, option_and_template, validate, with_defaults
 
@@ -47,15 +48,24 @@ class DesignResult:
     tiers: list[TierQuote] = field(default_factory=list)
     leg_sections: list[int] = field(default_factory=list)
     checks: list[CheckResult] = field(default_factory=list)
+    choices: Choices | None = None  # what the build preferences changed and what stayed
+
+
+def _report(ctx: Context, asm: Assembly) -> Choices | None:
+    if ctx.choices is None:
+        return None
+    return used(ctx.choices, {j.kind for j in asm.joints})
 
 
 def _context(spec: DesignSpec, cat: Catalog) -> Context:
     option, template = option_and_template(spec, cat)
     seat, table = cat.heights(spec.size_mark, template) if spec.size_mark is not None else (0, 0)
     tier = next(t for t in cat.materials.tiers if t.id == spec.tier)
+    shop = cat.shops[spec.shop]
     return Context(
-        cat=cat, shop=cat.shops[spec.shop], spec=spec, option=option, template=template,
+        cat=cat, shop=shop, spec=spec, option=option, template=template,
         tier=tier, table_height_mm=table, seat_height_mm=seat,
+        choices=resolve(template, spec.prefs, cat, shop) if spec.prefs else None,
     )
 
 
@@ -119,7 +129,7 @@ def quote_tiers(spec: DesignSpec, cat: Catalog) -> list[TierQuote]:
         if failed:
             q.reason = "Fails the " + " and ".join(f.lower() for f in failed) + " check"
         else:
-            q.total = plan(asm, cat, ctx.shop).totals["total"]
+            q.total = plan(asm, cat, ctx.shop, spec.prefs).totals["total"]
         quotes.append(q)
     return quotes
 
@@ -148,12 +158,12 @@ def build(spec: DesignSpec, cat: Catalog, tiers: bool = True) -> DesignResult:
     if failed:
         return DesignResult(
             spec=spec, ok=False, errors=[f"{r.title}: {r.summary}" for r in failed], assembly=asm,
-            tiers=quotes, leg_sections=sections, checks=results,
+            tiers=quotes, leg_sections=sections, checks=results, choices=_report(ctx, asm),
         )
-    buy = plan(asm, cat, ctx.shop)
+    buy = plan(asm, cat, ctx.shop, spec.prefs)
     return DesignResult(
         spec=spec, ok=True, errors=[], assembly=asm, purchase=buy, steps=manual(asm, ctx, buy, results),
-        tiers=quotes, leg_sections=sections, checks=results,
+        tiers=quotes, leg_sections=sections, checks=results, choices=_report(ctx, asm),
     )
 
 
@@ -188,6 +198,15 @@ def _joint_json(j) -> dict[str, Any]:
     }
 
 
+def _prefs_json(r: DesignResult, cat: Catalog) -> dict[str, Any]:
+    c = r.choices
+    return {
+        "active": list(r.spec.prefs),
+        "changes": [asdict(x) for x in c.changes] if c else [],
+        "kept": [asdict(x) for x in c.kept] if c else [],
+    }
+
+
 def to_json(r: DesignResult, cat: Catalog) -> dict[str, Any]:
     out: dict[str, Any] = {
         "spec": r.spec.model_dump(),
@@ -196,6 +215,7 @@ def to_json(r: DesignResult, cat: Catalog) -> dict[str, Any]:
         "tiers": [asdict(t) for t in r.tiers],
         "leg_sections": r.leg_sections,
         "checks": [asdict(c) for c in r.checks],
+        "preferences": _prefs_json(r, cat),
     }
     if r.assembly is None:
         return out

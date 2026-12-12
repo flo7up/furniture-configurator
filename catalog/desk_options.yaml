@@ -3,8 +3,8 @@ options:
 - id: DK-A
   concept: 'Frame desk: legs and aprons'
   structures: [ST-01]
-  connections: [CN-07, CN-11, CN-19, CN-01, CN-02, CN-09, CN-22, CN-23, CN-24]
-  stock_parts: [CP-02, CP-25, CP-07, CP-24, CP-10, CP-01, CP-32]
+  connections: [CN-07, CN-11, CN-19, CN-01, CN-02, CN-09, CN-22, CN-23, CN-24, CN-25]
+  stock_parts: [CP-02, CP-25, CP-07, CP-24, CP-10, CP-01, CP-32, CP-34]
   size_mark: 7
   tool_tier: T1
   pros: Rigid and knock-down; thin tops are fine because aprons carry them
@@ -82,12 +82,18 @@ options:
         thickness_mm: [6, 6]
         kind: drawer
         species: [Buche]
+      runners:
+        stock: [CP-34]
+        kind: rail
+        species: [Buche]
     joints:
       leg_frame:
         connection: CN-07
         per: leg
+        keep_note: The frame corners take the most strain, and both joints the frame offers need careful drilling. The guide walks you through it, with a dry fit first.
       top_fixing:
         connection: CN-11
+        keep_note: A solid top swells and shrinks across its width with the seasons; the slotted angles let it move without splitting. Wooden buttons would need a groove routed into the aprons.
       floor:
         connection: CN-19
         per: leg
@@ -98,6 +104,7 @@ options:
       drawer_box:
         connection: CN-02
         qty: {dowel-8x35: 2}
+        keep_note: Dowels keep the drawer box square and strong; a dowel jig places the holes for you.
       drawer_bottom:
         connection: CN-01
         qty: {wood-screw-4x16: 6}
@@ -105,6 +112,16 @@ options:
         connection: CN-23
       drawer_stop:
         connection: CN-24
+    alternatives:
+      leg_frame:
+      - connection: CN-02
+        per: leg
+        qty: {dowel-8x35: 2}
+      bearer_end:
+      - connection: CN-02
+        qty: {dowel-8x35: 2}
+      drawer_runner:
+      - connection: CN-25
 
 - id: DK-B
   concept: 'Slab desk: two solid end panels and a back rail'
@@ -168,7 +185,11 @@ options:
     joints:
       rail_end:
         connection: CN-05
+        keep_note: >-
+          The connector bolts let the end panels come off, so the desk packs flat for a move. For glued wooden
+          joints choose the Frame style.
       top_fixing:
         connection: CN-11
+        keep_note: A solid top swells and shrinks across its width with the seasons; the slotted angles let it move without splitting. Wooden buttons would need a groove routed into the panels.
       floor:
         connection: CN-19

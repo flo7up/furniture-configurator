@@ -6,7 +6,7 @@ import math
 from ..assembly import Assembly, Joint, Measurement, Part
 from ..materials import resolve_board, resolve_timber
 from . import CORNERS, Context, DesignError, height_measurements
-from .fronts import Bay, Drawer, drawer, drawer_layout, drawer_measurements
+from .fronts import Bay, Drawer, drawer, drawer_layout, drawer_measurements, wooden
 
 
 def generate(ctx: Context) -> Assembly:
@@ -96,12 +96,28 @@ def generate(ctx: Context) -> Assembly:
             )
 
     joints: list[Joint] = []
-    frame = t.joints["leg_frame"]
+    frame = ctx.joint("leg_frame")
     cn_frame = cat.connections[frame.connection]
     reach = cn_frame.params.get("bracket_reach_mm", 50)
+    dowelled = "dowel_d_mm" in cn_frame.params  # glued dowels instead of a corner bracket
+    dowels_at = [ah / 4, 3 * ah / 4]  # from the aprons' top edge
     for label, sx, sy, _ in CORNERS:
         long_id = (front_ids[0] if sx < 0 else front_ids[-1]) if sy < 0 else "apron-3"
         short_id = "apron-2" if sx > 0 else "apron-4"
+        if dowelled:
+            for which, apron, pos, d in (
+                ("long", long_id, (sx * (L / 2 - inset - s), sy * y_long), (sx, 0, 0)),
+                ("short", short_id, (sx * x_short, sy * (W / 2 - inset - s)), (0, sy, 0)),
+            ):
+                joints.append(
+                    Joint(
+                        id=f"dowels-{label}-{which}", kind="leg_frame", connection=frame.connection,
+                        parts=[f"leg-{label}", apron], position=(pos[0], pos[1], z_apron),
+                        hardware=ctx.hardware("leg_frame"), direction=d,
+                        explode=(sx * 95, sy * 95, 30), params={"dowels_from_top_mm": dowels_at},
+                    )
+                )
+            continue
         a = (sx * (L / 2 - inset - s - reach), sy * (W / 2 - inset - setback - at))
         b = (sx * (L / 2 - inset - setback - at), sy * (W / 2 - inset - s - reach))
         joints.append(
@@ -120,7 +136,7 @@ def generate(ctx: Context) -> Assembly:
         y_front = -(W / 2 - inset - setback)  # front face of the front aprons
         y_back_in = W / 2 - inset - setback - at  # inside face of the back apron
         bearer_len = y_back_in - (y_front + at)
-        ends = t.joints["bearer_end"]
+        ends = ctx.joint("bearer_end")
         box_m = resolve_board(
             cat, ctx.shop, "drawer_box", t.roles["drawer_box"], ctx.species("drawer_box"),
             runner_room(ctx, y_back_in - y_front - at), ah,
@@ -130,6 +146,12 @@ def generate(ctx: Context) -> Assembly:
             100, 100,
         )
         travel = spec.drawer_travel_mm if spec.drawer_travel_mm is not None else ctx.auto.get("drawer_travel_mm")
+        strip_m = None
+        if "runners" in t.roles and wooden(ctx.connection_params("drawer_runner")):
+            strip_m = resolve_timber(
+                cat, ctx.shop, "runners", t.roles["runners"], ctx.species("runners"),
+                min_length=math.ceil(bearer_len), square=False,
+            )
         for i, (x0, x1) in enumerate(openings, start=1):
             bearer_ids = []
             for side, bx, sgn in (("left", x0 - at / 2, -1), ("right", x1 + at / 2, 1)):
@@ -147,12 +169,18 @@ def generate(ctx: Context) -> Assembly:
                 )
                 face = bx + sgn * at / 2  # outer face, away from the drawer
                 for end, y, other in (("front", y_front + at, seg), ("back", y_back_in, "apron-3")):
+                    dy = 1 if end == "front" else -1
+                    if "dowel_d_mm" in cat.connections[ends.connection].params:
+                        # dowels from the bearer's end grain into the apron's inside face
+                        at_, d, params = (bx, y, z_apron), (0, dy, 0), {"dowels_from_top_mm": [ah / 4, 3 * ah / 4]}
+                    else:
+                        at_, d = (face, y + 20 * dy, z_apron), (sgn, 0, 0)
+                        params = {"corner": [face, y], "dx": sgn, "dy": dy}
                     joints.append(
                         Joint(
                             id=f"{bid}-{end}", kind="bearer_end", connection=ends.connection, parts=[bid, other],
-                            position=(face, y + (20 if end == "front" else -20), z_apron),
-                            hardware=ctx.hardware("bearer_end"), direction=(sgn, 0, 0), explode=(sgn * 60, 0, -120),
-                            params={"corner": [face, y], "dx": sgn, "dy": 1 if end == "front" else -1},
+                            position=at_, hardware=ctx.hardware("bearer_end"), direction=d,
+                            explode=(sgn * 60, 0, -120), params=params,
                         )
                     )
             bay = Bay(
@@ -160,12 +188,12 @@ def generate(ctx: Context) -> Assembly:
                 sides=(bearer_ids[0], bearer_ids[1]), above="top",
                 front_drop=t.params["drawers"]["reveal_mm"], reveal=t.params["drawers"]["reveal_mm"],
             )
-            d = drawer(ctx, bay, aprons_m, box_m, bottom_m, travel)
+            d = drawer(ctx, bay, aprons_m, box_m, bottom_m, travel, strip_m)
             drawers.append(d)
             parts.extend(d.parts)
             joints.extend(d.joints)
 
-    fix = t.joints["top_fixing"]
+    fix = ctx.joint("top_fixing")
     cn_fix = cat.connections[fix.connection]
     spacing = cn_fix.params.get("max_spacing_mm", 300)
     for p in parts:
@@ -192,7 +220,7 @@ def generate(ctx: Context) -> Assembly:
                 )
             )
 
-    floor = t.joints["floor"]
+    floor = ctx.joint("floor")
     for label, (x, y, sx, sy) in leg_xy.items():
         joints.append(
             Joint(

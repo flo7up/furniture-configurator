@@ -28,6 +28,9 @@ class DesignSpec(BaseModel):
         default=None,
         description="How far the drawers open; unset = as far as the runners allow while the tip check passes",
     )
+    prefs: list[str] = Field(
+        default_factory=list, description="Build preferences from preferences.yaml (wood, one_shop, hand_tools, beginner)",
+    )
     shop: str = "hornbach-ch"
 
 
@@ -58,6 +61,8 @@ def with_defaults(spec: DesignSpec, cat: Catalog) -> DesignSpec:
             "shelves": pick("shelves") if "shelves" in t.limits else None,
             "drawers": pick("drawers", 0) if "drawers" in t.limits else (spec.drawers or None),
             "tier": pick("tier"),
+            # catalog order, no repeats; unknown ids stay so validate() can name them
+            "prefs": [p for p in cat.preferences if p in spec.prefs] + [p for p in spec.prefs if p not in cat.preferences],
             "leg_inset_mm": spec.leg_inset_mm if spec.leg_inset_mm is not None else t.leg_inset_mm,
             # a bench is always checked as a seat; other products only when the user says so
             "sit_on": True if t.height_from == "seat" else spec.sit_on,
@@ -112,6 +117,9 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
             errors.append(f"{option.id} has no part role '{role}'")
         if sp not in known:
             errors.append(f"Unknown species {sp}")
+    for p in spec.prefs:
+        if p not in cat.preferences:
+            errors.append(f"Unknown build preference {p} (choose from {', '.join(cat.preferences)})")
     shop = cat.shops.get(spec.shop)
     if shop is None:
         errors.append(f"Unknown shop {spec.shop}")

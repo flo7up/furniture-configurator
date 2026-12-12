@@ -17,6 +17,7 @@ options:
   - CN-22
   - CN-23
   - CN-24
+  - CN-25
   stock_parts_note: CP-02 top 800x600x28, CP-07 legs, CP-10 aprons
   stock_parts:
   - CP-02
@@ -27,6 +28,7 @@ options:
   - CP-25
   - CP-01
   - CP-32
+  - CP-34
   size_mark: 2
   tool_tier: T1
   pros: Rigid, no exposed hardware, knock-down
@@ -98,12 +100,18 @@ options:
         thickness_mm: [6, 6]
         kind: drawer
         species: [Buche]
+      runners:
+        stock: [CP-34]
+        kind: rail
+        species: [Buche]
     joints:
       leg_frame:
         connection: CN-07
         per: leg
+        keep_note: The frame corners take the most strain, and both joints the frame offers need careful drilling. The guide walks you through it, with a dry fit first.
       top_fixing:
         connection: CN-11
+        keep_note: A solid top swells and shrinks across its width with the seasons; the slotted angles let it move without splitting. Wooden buttons would need a groove routed into the aprons.
       floor:
         connection: CN-19
         per: leg
@@ -114,6 +122,7 @@ options:
       drawer_box:
         connection: CN-02
         qty: {dowel-8x35: 2}
+        keep_note: Dowels keep the drawer box square and strong; a dowel jig places the holes for you.
       drawer_bottom:
         connection: CN-01
         qty: {wood-screw-4x16: 6}
@@ -121,6 +130,16 @@ options:
         connection: CN-23
       drawer_stop:
         connection: CN-24
+    alternatives:
+      leg_frame:
+      - connection: CN-02
+        per: leg
+        qty: {dowel-8x35: 2}
+      bearer_end:
+      - connection: CN-02
+        qty: {dowel-8x35: 2}
+      drawer_runner:
+      - connection: CN-25
 
 - id: PT-B
   concept: 'Fast: thick top on screw-in legs'
@@ -176,6 +195,9 @@ options:
     joints:
       leg_top:
         connection: CN-08
+        keep_note: >-
+          The legs screw into steel plates under the top; this style has no wooden joint. For glued wooden joints
+          choose the Frame style.
         per: leg
       floor:
         connection: CN-19

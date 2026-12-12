@@ -64,12 +64,20 @@ options:
     joints:
       fixed_shelf:
         connection: CN-02
+        keep_note: Dowels hold the fixed shelves square and strong; a dowel jig places the holes for you.
       rail:
         connection: CN-02
         qty: {dowel-8x35: 2}
+        keep_note: Dowels hold the back rails; a dowel jig places the holes for you.
       loose_shelf:
         connection: CN-20
+        keep_note: >-
+          Loose shelves sit on 5 mm steel pins. Wooden pins need 8 mm holes, and empty 8 mm holes can trap small
+          fingers (SF-01).
       wall:
         connection: CN-21
+        keep_note: >-
+          The wall anchor stops the shelf tipping onto a child (SF-15), so it always stays. A masonry wall needs a
+          hammer drill for the plug hole: borrow one or ask a helper for that one step.
       floor:
         connection: CN-19

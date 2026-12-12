@@ -82,6 +82,9 @@ def catalog_json(cat: Catalog) -> dict:
         "options": options,
         "size_marks": [m.model_dump() for m in cat.size_marks.values()],
         "tiers": [t.model_dump() for t in cat.materials.tiers],
+        "preferences": [
+            {"id": p.id, "label": p.label, "short": p.short, "help": p.help} for p in cat.preferences.values()
+        ],
         "species": [s.model_dump() for s in cat.materials.species],
         "shops": [
             {"id": s.id, "shop": s.shop, "currency": s.currency, "retrieved": s.retrieved,

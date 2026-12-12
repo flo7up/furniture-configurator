@@ -9,7 +9,8 @@ parts. The grain stays along the board's length, so parts are never turned. Two 
 boards of one size, or the best board for the largest part left, again and again) and the cheaper one wins.
 
 Hardware the main shop does not stock is taken from the next shop that does (for example OBI CH for
-corner brackets), and the line says which shop.
+corner brackets), and the line says which shop. With a build preference that keeps everything in one
+store (`avoid: other_shop`), nothing comes from a second shop: such a line stays unpriced and says so.
 """
 from __future__ import annotations
 
@@ -255,18 +256,19 @@ def _plan_boards(parts: list[Part], kerf: float) -> list[StockPiece]:
 # ---- shopping list ---------------------------------------------------------------------------------
 
 
-def _hardware_sku(component: str, main: Shop, cat: Catalog) -> tuple[Shop, Sku] | None:
+def _hardware_sku(component: str, main: Shop, cat: Catalog, one_shop: bool = False) -> tuple[Shop, Sku] | None:
     """The main shop's article for a component, else the first other shop that stocks it."""
     others = sorted((s for s in cat.shops.values() if s.id != main.id), key=lambda s: (not s.hardware_only, s.id))
-    for shop in (main, *others):
+    for shop in (main, *([] if one_shop else others)):
         sku = next((s for s in shop.items if s.component == component), None)
         if sku is not None:
             return shop, sku
     return None
 
 
-def plan(asm: Assembly, cat: Catalog, shop: Shop) -> Purchase:
+def plan(asm: Assembly, cat: Catalog, shop: Shop, prefs: list[str] | None = None) -> Purchase:
     assert shop.cut_service is not None
+    one_shop = any(cat.preferences[p].avoid == "other_shop" for p in prefs or [] if p in cat.preferences)
     cut = shop.cut_service
     kerf = cut.kerf_mm
     pieces: list[StockPiece] = []
@@ -300,13 +302,18 @@ def plan(asm: Assembly, cat: Catalog, shop: Shop) -> Purchase:
         for h in j.hardware:
             needed[(h.component, h.stock, h.display)] += h.qty
     for (component, stock, label), qty in needed.items():
-        found = _hardware_sku(component, shop, cat)
+        found = _hardware_sku(component, shop, cat, one_shop)
         if found is None:
             unpriced.append(f"{qty} x {label}")
+            elsewhere = one_shop and _hardware_sku(component, shop, cat) is not None
+            note = (
+                f"Not stocked at {shop.shop}: ask there for an equivalent ({cat.stock_parts[stock].item})"
+                if elsewhere else f"Not priced yet ({cat.stock_parts[stock].item})"
+            )
             lines.append(
                 BuyLine(
                     kind="hardware", stock=stock, name=label, qty=qty, unit_price=None, total=None,
-                    uses=f"{qty} needed", note=f"Not priced yet ({cat.stock_parts[stock].item})",
+                    uses=f"{qty} needed", note=note, shop=shop.shop if elsewhere else "",
                 )
             )
             continue
@@ -322,7 +329,7 @@ def plan(asm: Assembly, cat: Catalog, shop: Shop) -> Purchase:
 
     fin = cat.materials.finish
     area = sum(p.surface_m2 for p in asm.parts)
-    found = _hardware_sku(fin.component, shop, cat)
+    found = _hardware_sku(fin.component, shop, cat, one_shop)
     oil = found[1] if found else None
     if found and oil and oil.coverage_m2_per_l and oil.volume_l:
         litres = area * fin.coats / oil.coverage_m2_per_l

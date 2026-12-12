@@ -48,6 +48,14 @@ def spec_fields(cat: Catalog) -> dict[str, dict[str, Any]]:
             "passes (a travel stop is fitted when needed). Leave null unless the person asks.",
         ),
         "tier": nullable("string", "Cost level.", enum=tiers),
+        "prefs": nullable(
+            "array",
+            "Build preferences, the whole list (replaces the current one; [] clears them): "
+            + "; ".join(f"{p.id} = {p.label}" for p in cat.preferences.values())
+            + ". Set them when the person says how they want to build (no metal, one shop trip, no power tools, "
+            "first build). The design reports which joints changed and which stayed, and why.",
+            items={"type": "string", "enum": list(cat.preferences)},
+        ),
     }
 
 
@@ -68,6 +76,7 @@ class SpecChanges(BaseModel):
     drawers: int | None = None
     drawer_travel_mm: int | None = None
     tier: str | None = None
+    prefs: list[str] | None = None
 
 
 def strict_object(properties: dict[str, Any]) -> dict[str, Any]:
@@ -114,7 +123,7 @@ class DesignSession:
         if option_id != data["option"]:
             t = self.cat.options[option_id].design
             assert t is not None
-            keep: dict[str, Any] = {"option": option_id, "tier": data.get("tier")}
+            keep: dict[str, Any] = {"option": option_id, "tier": data.get("tier"), "prefs": data.get("prefs", [])}
             # Carry "children may sit on it" only when it was a choice before and is one now: a bench is
             # always a seat, which says nothing about sitting on a table.
             old = self.cat.options[data["option"]].design
@@ -132,6 +141,9 @@ class DesignSession:
         data.update(given)
         if data.get("drawer_travel_mm") == 0 or not data.get("drawers"):
             data["drawer_travel_mm"] = None  # automatic
+        unknown = [p for p in data.get("prefs") or [] if p not in self.cat.preferences]
+        if unknown:
+            raise ToolError(f"Unknown build preference {unknown[0]}. Use any of {list(self.cat.preferences)}.")
         tiers = {t.id for t in self.cat.materials.tiers}
         if data.get("tier") not in (None, *tiers):
             raise ToolError(f"Unknown tier {data['tier']}. Use one of {sorted(tiers)}.")
@@ -191,6 +203,14 @@ def summary(r: dict[str, Any]) -> dict[str, Any]:
             for t in r.get("tiers", [])
         ],
     }
+    prefs = r.get("preferences") or {}
+    if prefs.get("active"):
+        out["build_preferences"] = {
+            "active": prefs["active"],
+            "changed": [f"{c['label']}: {c['now_name'].lower()} instead of {c['was_name'].lower()}"
+                        for c in prefs.get("changes", [])],
+            "stays": [f"{k['label']}: {k['name'].lower()}. {k['note']}" for k in prefs.get("kept", [])],
+        }
     if r.get("purchase"):
         p = r["purchase"]
         out["price"] = {"currency": p["currency"], **{k: money(v) for k, v in p["totals"].items()}}

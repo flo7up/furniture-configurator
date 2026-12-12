@@ -17,6 +17,7 @@ export interface DesignSpec {
   leg_inset_mm?: number | null;
   drawers?: number | null;
   drawer_travel_mm?: number | null;
+  prefs?: string[];
   shop?: string;
 }
 
@@ -89,11 +90,26 @@ export interface SpeciesInfo {
   note: string;
 }
 
+export interface PreferenceInfo {
+  id: string;
+  label: string;
+  short: string;
+  help: string;
+}
+
+/** What the build preferences did: joints that changed, and joints that stayed with the reason. */
+export interface PreferenceReport {
+  active: string[];
+  changes: { joint: string; label: string; was: string; now: string; was_name: string; now_name: string; because: string[] }[];
+  kept: { joint: string; label: string; connection: string; name: string; against: string[]; note: string }[];
+}
+
 export interface CatalogInfo {
   products: ProductInfo[];
   options: OptionInfo[];
   size_marks: SizeMark[];
   tiers: TierInfo[];
+  preferences?: PreferenceInfo[];
   species: SpeciesInfo[];
   shops: { id: string; shop: string; currency: string; retrieved: string; hardware_only: boolean }[];
   connections: Record<string, { name: string; params: Record<string, unknown> }>;
@@ -256,6 +272,7 @@ export interface DesignResult {
   tiers: TierQuote[];
   leg_sections: number[];
   checks: CheckResult[];
+  preferences?: PreferenceReport;
   title?: string;
   product?: string;
   preview?: boolean;
