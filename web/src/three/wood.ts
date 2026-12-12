@@ -234,8 +234,17 @@ uint hash2(ivec2 c, uint s) { return pcg(uint(c.x + 1048576) + pcg(uint(c.y + 10
 float h1(uint a) { return float(a) * (1.0 / 4294967295.0); }
 vec2 h22(ivec2 c, uint s) { uint a = hash2(c, s); return vec2(h1(a), h1(pcg(a))); }
 vec4 h24(ivec2 c, uint s) { uint a = hash2(c, s); uint b = pcg(a); uint d = pcg(b); return vec4(h1(a), h1(b), h1(d), h1(pcg(d))); }
-int imod(int a, int m) { return int(mod(float(a), float(m)) + 0.5) % m; }
-ivec2 wrapc(ivec2 c, int px) { return px > 0 ? ivec2(imod(c.x, px), c.y) : c; }
+// Never divide by a zero that is known when the shader compiles. Edge and Chrome on Windows hand the
+// shader to Direct3D's compiler, which rejects "% 0" even in a branch that never runs (error X4010)
+// and then drops the page's WebGL context. A ternary does not help: HLSL evaluates both sides.
+int imod(int a, int m) {
+  int n = max(m, 1);
+  return int(mod(float(a), float(n)) + 0.5) % n;
+}
+ivec2 wrapc(ivec2 c, int px) {
+  if (px > 0) c.x = imod(c.x, px);
+  return c;
+}
 
 // Gradient noise, periodic along x with period px lattice cells (px <= 0: no wrap). About -0.7..0.7.
 float gnoise(vec2 p, int px, uint s) {
@@ -272,10 +281,9 @@ ${COMMON}
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outSurface;
 
-uniform int uMode;        // 0 face, 1 end grain
 uniform vec2 uSizeMm;     // size of this texture in mm
 uniform vec2 uRes;        // size in pixels
-uniform int uSamples;     // 1 or 4
+uniform int uSamples;     // 1, 2 or 4 per pixel
 uniform float uFaceZ;     // end grain: height of the face above the section centre, mm
 uniform float uFaceLen;   // face texture length in mm (for the sweep phase on the end)
 uniform int uGlue;
@@ -297,10 +305,12 @@ uniform vec4 uRough;      // base, late, pore, ray
 
 struct S { vec3 col; float h; float r; };
 
+// Loops run to a count from a uniform, so Direct3D's compiler keeps them as loops instead of copying
+// the body out 16 or 32 times (which made the shader take seconds to compile on Windows).
 int lamAt(float y) {
   int li = 0;
-  for (int i = 1; i < MAXL; i++) {
-    if (i >= uCount) break;
+  int n = min(uCount, MAXL);
+  for (int i = 1; i < n; i++) {
     if (y >= uLamA[i].x) li = i;
   }
   return li;
@@ -381,8 +391,8 @@ S faceAt(vec2 p) {
   float knotSeed = 0.0;
   vec2 knotV = vec2(0.0);
   float pocket = 0.0;
-  for (int k = 0; k < MAXK; k++) {
-    if (k >= uKnots) break;
+  int nk = min(uKnots, MAXK);
+  for (int k = 0; k < nk; k++) {
     vec4 K = uKnotA[k];
     if (int(K.w) != li) continue;
     vec4 KB = uKnotB[k];
@@ -563,25 +573,30 @@ S endAt(vec2 p) {
   return S(col, h, rough);
 }
 
+// Face and end grain are separate programs (MODE), each half the size of one that holds both.
 S sampleAt(vec2 p) {
-  if (uMode == 0) return faceAt(p);
+#if MODE == 0
+  return faceAt(p);
+#else
   return endAt(p);
+#endif
 }
 
 void main() {
   vec2 px = uSizeMm / uRes;
   vec2 base = gl_FragCoord.xy * px;
   S acc = S(vec3(0.0), 0.0, 0.0);
-  if (uSamples >= 4) {
-    vec2 o[4] = vec2[4](vec2(0.125, 0.375), vec2(0.375, -0.125), vec2(-0.125, -0.375), vec2(-0.375, 0.125));
-    for (int i = 0; i < 4; i++) {
-      S s = sampleAt(base + o[i] * px);
-      acc.col += s.col; acc.h += s.h; acc.r += s.r;
-    }
-    acc.col *= 0.25; acc.h *= 0.25; acc.r *= 0.25;
-  } else {
-    acc = sampleAt(base);
+  // One call to sampleAt in one loop: the samples sit on a rotated grid, (0.125, 0.375) turned by a
+  // quarter (4 samples) or a half (2 samples) each time.
+  int n = clamp(uSamples, 1, 4);
+  vec2 o = n == 1 ? vec2(0.0) : vec2(0.125, 0.375);
+  for (int i = 0; i < n; i++) {
+    S s = sampleAt(base + o * px);
+    acc.col += s.col; acc.h += s.h; acc.r += s.r;
+    o = n == 4 ? vec2(o.y, -o.x) : -o;
   }
+  float inv = 1.0 / float(n);
+  acc.col *= inv; acc.h *= inv; acc.r *= inv;
   outColor = vec4(max(acc.col, vec3(0.0)), 1.0);
   float h16 = floor(clamp(acc.h, 0.0, 1.0) * 65535.0 + 0.5);
   float hi = floor(h16 / 256.0);
@@ -640,30 +655,44 @@ export interface WoodMaps {
 interface Quality {
   scale: number; // 1 = 0.39 mm per pixel; 0.5 = 0.78 mm
   samples: number;
-  plain: boolean; // no generated textures at all: one flat colour per species
+  plain: boolean; // no GPU generation at all: simpler wood drawn on the CPU (safe mode)
 }
 
 let quality: Quality | null = null;
 
-// A WebGL context lost while the textures are generated (a slow GPU that the driver resets) makes
-// Chrome and Edge block 3D for the whole site after a repeat. Each loss is remembered for the browser
-// tab, so the next attempt is lighter: smaller textures after the first, flat colours after the second.
-const LOSS_KEY = "fc.webglLosses";
+function param(name: string): string | null {
+  return typeof location !== "undefined" ? new URLSearchParams(location.search).get(name) : null;
+}
 
-function lossesSoFar(): number {
+// After a page loses its WebGL context, Chrome and Edge may switch 3D off for the site, so a page must
+// not repeat what it was doing. A loss is remembered on this device for a week, and until then the
+// viewer runs in safe mode: wood drawn on the CPU, no shadows, no antialiasing, one pixel per CSS
+// pixel, frames only when something changes. ?gpu=safe forces it, ?gpu=full turns it off again.
+const SAFE_KEY = "fc.gpuSafeSince";
+const SAFE_DAYS = 7;
+
+export function safeMode(): boolean {
+  const forced = param("gpu");
   try {
-    return Number(sessionStorage.getItem(LOSS_KEY) ?? 0) || 0;
+    if (forced === "full") localStorage.removeItem(SAFE_KEY);
+    if (forced === "safe" || param("wood") === "plain") return true;
+    if (forced === "full") return false;
+    const since = Number(localStorage.getItem(SAFE_KEY) ?? 0) || 0;
+    return since > 0 && Date.now() - since < SAFE_DAYS * 86_400_000;
   } catch {
-    return 0;
+    return forced === "safe" || lostThisPage;
   }
 }
 
+let lostThisPage = false;
+
 /** Call when the WebGL context was lost: every generated texture went with it. */
 export function noteContextLost() {
+  lostThisPage = true;
   try {
-    sessionStorage.setItem(LOSS_KEY, String(lossesSoFar() + 1));
+    localStorage.setItem(SAFE_KEY, String(Date.now()));
   } catch {
-    // private mode: the lighter settings then hold until the page is reloaded
+    // storage blocked: safe mode then holds until the page is reloaded
   }
   quality = null;
   cache.clear();
@@ -708,9 +737,8 @@ const TIME_BUDGET_MS = 1500;
 
 function pickQuality(gl: THREE.WebGLRenderer): Quality {
   if (quality) return quality;
-  const forced = typeof location !== "undefined" ? new URLSearchParams(location.search).get("wood") : null;
-  const losses = lossesSoFar();
-  if (forced === "plain" || (losses >= 2 && forced !== "high" && forced !== "low")) {
+  const forced = param("wood");
+  if (safeMode() || lostThisPage) {
     quality = { scale: 0.5, samples: 1, plain: true };
     return quality;
   }
@@ -720,8 +748,8 @@ function pickQuality(gl: THREE.WebGLRenderer): Quality {
   const software = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
   const small = typeof screen !== "undefined" && Math.min(screen.width, screen.height) < 700;
   const big = gl.capabilities.maxTextureSize >= 8192;
-  let high = !software && !small && big && losses === 0;
-  let samples = losses > 0 ? 2 : 4;
+  let high = !software && !small && big;
+  let samples = 4;
   if (!forced && !software) {
     // Measure instead of guessing from the GPU's name: office laptops with a weak integrated GPU
     // get smaller textures (a quarter of the pixels) and fewer samples per pixel if still slow.
@@ -805,11 +833,10 @@ function woodShader(
   return new THREE.RawShaderMaterial({
     glslVersion: THREE.GLSL3,
     vertexShader: VERT,
-    fragmentShader: WOOD,
+    fragmentShader: `#define MODE ${mode === "face" ? 0 : 1}\n${WOOD}`,
     depthTest: false,
     depthWrite: false,
     uniforms: {
-      uMode: { value: mode === "face" ? 0 : 1 },
       uSizeMm: { value: sizeMm },
       uRes: { value: new THREE.Vector2(w, h) },
       uSamples: { value: samples },
@@ -904,32 +931,163 @@ function generate(gl: THREE.WebGLRenderer, species: string, form: WoodForm, mode
 
 const cache = new Map<string, WoodMaps>();
 
-/** One flat colour per species, with a flat normal map: for GPUs that cannot generate the wood. */
-function plainMaps(species: string): WoodMaps {
-  const solid = (hex: string, colorSpace: THREE.ColorSpace) => {
-    const c = new THREE.Color(hex);
-    const t = new THREE.DataTexture(
-      new Uint8Array([Math.round(c.r * 255), Math.round(c.g * 255), Math.round(c.b * 255), 255]), 1, 1,
-    );
-    t.colorSpace = colorSpace;
-    t.needsUpdate = true;
-    return t;
-  };
+// ---- safe mode: simpler wood drawn on the CPU ---------------------------------------------------
+// The same boards as the GPU generator (lamellae, pith positions, ring widths, colours) without
+// knots, pores and rays, at 1.25 mm per pixel. Nothing runs on the GPU but the texture upload.
+
+const CPU_MM_PER_PX = 1.25;
+
+let srgbLut: Uint8ClampedArray | null = null;
+/** Linear 0..1.5 (4096 steps) to 8-bit sRGB. */
+function toSrgb8(v: number): number {
+  if (!srgbLut) {
+    srgbLut = new Uint8ClampedArray(4096);
+    for (let i = 0; i < 4096; i++) {
+      const c = Math.min(1, (i / 4095) * 1.5);
+      srgbLut[i] = Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055));
+    }
+  }
+  return srgbLut[Math.max(0, Math.min(4095, Math.round((v / 1.5) * 4095)))];
+}
+
+function smooth(a: number, b: number, x: number) {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+function cpuTexture(data: Uint8Array, w: number, h: number, wrapY: boolean) {
+  const t = new THREE.DataTexture(data, w, h);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = wrapY ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}
+
+function cpuMaps(species: string, form: WoodForm): WoodMaps {
   const look = lookFor(species);
+  const lay = layout(species, form);
+  const L = TEX_LENGTH_M * 1000;
+  const W = WIDTH_M[form] * 1000;
+  const E = END_V_M * 1000;
+  const early = linear(look.early);
+  const late = linear(look.late);
+  const [p0, p1, contrast, edge] = look.profile;
+  const rand = mulberry32(lay.count * 7919 + species.length);
+  const lam = (y: number) => {
+    let li = 0;
+    for (let i = 1; i < lay.count; i++) if (y >= lay.lamA[i].x) li = i;
+    return li;
+  };
+  const lateAt = (f: number) => smooth(p0, p1, f) * (1 - smooth(1 - edge, 1, f));
+  const ring = (r: number, ringMm: number, phase: number) => {
+    const s = r / (ringMm * 5);
+    return r / ringMm + 0.85 * (0.6 * Math.sin(s * 2.3 + phase) + 0.4 * Math.sin(s * 5.7 + 2 * phase));
+  };
+
+  // Face: L x W mm, tiles both ways.
+  const fw = Math.round(L / CPU_MM_PER_PX);
+  const fh = Math.round(W / CPU_MM_PER_PX);
+  const face = new Uint8Array(fw * fh * 4);
+  // Per lamella and column: where the pith sits under the face and how far (sweep and wobble).
+  const cols = lay.lamA.map((A, li) => {
+    const B = lay.lamB[li];
+    const C = lay.lamC[li];
+    const ph = [rand(), rand(), rand()].map((v) => v * Math.PI * 2);
+    const d = new Float32Array(fw);
+    const yc = new Float32Array(fw);
+    const wob = new Float32Array(fw);
+    for (let x = 0; x < fw; x++) {
+      const t = x / fw;
+      d[x] = A.w + C.x * Math.sin(2 * Math.PI * C.z * t + C.y) + 0.35 * C.x * Math.sin(2 * Math.PI * (C.z + 1) * t + 2.3 * C.y);
+      yc[x] = A.z + 2 * Math.sin(2 * Math.PI * t + 0.7 * C.y);
+      wob[x] = B.x * (0.7 * Math.sin(2 * Math.PI * 4 * t + ph[0]) + 0.3 * Math.sin(2 * Math.PI * 11 * t + ph[1]));
+    }
+    return { d, yc, wob, phase: ph[2] };
+  });
+  const rowFibre = new Float32Array(fh).map(() => (rand() * 2 - 1) * look.fibre);
+  for (let y = 0; y < fh; y++) {
+    const Y = (y + 0.5) * CPU_MM_PER_PX;
+    const li = lam(Y);
+    const A = lay.lamA[li];
+    const B = lay.lamB[li];
+    const c = cols[li];
+    const tone = B.y;
+    const tint = [1 + B.z, 1, 1 - B.z];
+    const glue = form === "panel" ? 1 - 0.12 * (1 - smooth(0.6, 2.5, Math.min(Y - A.x, A.y - Y))) : 1;
+    const fib = 1 + 0.6 * rowFibre[y] + 0.4 * rowFibre[(y + 1) % fh];
+    for (let x = 0; x < fw; x++) {
+      const dy = Y - c.yc[x];
+      const r = Math.sqrt(dy * dy + c.d[x] * c.d[x]) + c.wob[x];
+      const f = ring(r, B.x, c.phase);
+      const lw = lateAt(f - Math.floor(f)) * contrast;
+      const mot = 1 + look.mottle * 0.5 * Math.sin(2 * Math.PI * (3 * x / fw) + li) * Math.sin(Y / 9 + li);
+      const k = tone * glue * fib * mot * (1 + (rand() - 0.5) * 0.03);
+      const o = (y * fw + x) * 4;
+      face[o] = toSrgb8((early.r + (late.r - early.r) * lw) * k * tint[0]);
+      face[o + 1] = toSrgb8((early.g + (late.g - early.g) * lw) * k * tint[1]);
+      face[o + 2] = toSrgb8((early.b + (late.b - early.b) * lw) * k * tint[2]);
+      face[o + 3] = 255;
+    }
+  }
+
+  // End grain: W x E mm, the rings round the same piths.
+  const ew = Math.round(W / CPU_MM_PER_PX);
+  const eh = Math.round(E / CPU_MM_PER_PX);
+  const end = new Uint8Array(ew * eh * 4);
+  const faceZ = form === "solid" ? SOLID_FACE_Z_MM : PANEL_FACE_Z_MM;
+  for (let y = 0; y < eh; y++) {
+    const Z = (y + 0.5) * CPU_MM_PER_PX - E / 2;
+    for (let x = 0; x < ew; x++) {
+      const Y = (x + 0.5) * CPU_MM_PER_PX;
+      const li = lam(Y);
+      const A = lay.lamA[li];
+      const B = lay.lamB[li];
+      const C = lay.lamC[li];
+      const d0 = A.w + C.x * Math.sin(C.y) + 0.35 * C.x * Math.sin(2.3 * C.y);
+      const qx = Y - (A.z + 2 * Math.sin(0.7 * C.y));
+      const qy = Z - (faceZ - d0);
+      const r = Math.sqrt(qx * qx + qy * qy);
+      const f = ring(r, B.x, cols[li].phase);
+      const lw = Math.min(1, lateAt(f - Math.floor(f)) * (contrast + 0.15));
+      const glue = form === "panel" ? 1 - 0.18 * (1 - smooth(0.6, 2.5, Math.min(Y - A.x, A.y - Y))) : 1;
+      const k = look.endDark * B.y * glue * (1 - 0.4 * (1 - smooth(0.8, 1.6, r))) * (1 + (rand() - 0.5) * 0.06);
+      const o = (y * ew + x) * 4;
+      end[o] = toSrgb8((early.r + (late.r - early.r) * lw) * k * (1 + B.z));
+      end[o + 1] = toSrgb8((early.g + (late.g - early.g) * lw) * k);
+      end[o + 2] = toSrgb8((early.b + (late.b - early.b) * lw) * k * (1 - B.z));
+      end[o + 3] = 255;
+    }
+  }
+
+  // Flat normals, roughness in alpha (as the generated normal maps carry it).
   const normal = () => {
     const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, Math.round(look.rough[0] * 255)]), 1, 1);
     t.needsUpdate = true;
     return t;
   };
-  const face = SPECIES_SWATCH[species] ?? look.early;
-  return { face: solid(face, THREE.SRGBColorSpace), faceNormal: normal(), end: solid(look.late, THREE.SRGBColorSpace), endNormal: normal() };
+  return {
+    face: cpuTexture(face, fw, fh, true),
+    faceNormal: normal(),
+    end: cpuTexture(end, ew, eh, false),
+    endNormal: normal(),
+  };
 }
 
 export function woodMaps(species: string, form: WoodForm, gl: THREE.WebGLRenderer): WoodMaps {
   const key = `${species}|${form}`;
   let m = cache.get(key);
   if (!m && pickQuality(gl).plain) {
-    m = plainMaps(species);
+    const t0 = performance.now();
+    m = cpuMaps(species, form);
+    if (typeof window !== "undefined" && "__woodMaps" in window) {
+      const w = window as unknown as { __woodTimings?: Record<string, number> };
+      (w.__woodTimings ??= {})[key] = Math.round(performance.now() - t0);
+    }
     cache.set(key, m);
   }
   if (!m) {
