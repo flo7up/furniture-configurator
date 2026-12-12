@@ -61,6 +61,17 @@ export function dimSpecs(r: ModelResult, product: string): DimSpec[] {
       accent: true,
     });
   }
+  // a play tray: the rim (and the lid) stand above the play surface, so show where the child plays
+  const surface = measure(r, "rim_height") ? measure(r, "table_height") : undefined;
+  if (surface) {
+    out.push({
+      key: "play",
+      from: new THREE.Vector3(-L / 2, 0, W / 2),
+      to: new THREE.Vector3(-L / 2, surface.value_mm * M, W / 2),
+      offset: new THREE.Vector3(-0.14, 0, 0),
+      label: `Play surface ${Math.round(surface.value_mm)} mm`,
+    });
+  }
   if (product === "shelf") {
     const shelves = r.parts
       .filter((p) => p.kind === "shelf" || p.role === "shelves")

@@ -347,6 +347,7 @@ function body(j: JointData, parts: Map<string, PartData>, params: Record<string,
     }
     case "CN-25": // wooden runner strips are parts of their own
     case "CN-29": // the lid strips are parts of their own; their screws are hidden
+    case "CN-43": // a tray's strips: screwed from below, through the top
     case "CN-01":
       return null; // screws hidden inside the joint
     case "CN-09": {

@@ -28,6 +28,10 @@ export interface DesignSpec {
   fronts?: string[] | null;
   /** Clear height of each shelf compartment, top to bottom; 0 shares out what is left. */
   compartments_mm?: number[] | null;
+  /** A play tray on a table top: a rim, compartments at the ends, a lid in two halves. */
+  tray?: TrayKind | null;
+  tray_compartments?: number | null;
+  rim_height_mm?: number | null;
   /** Fittings the user picked: joint kind (knob, door_hinge, loose_shelf, ...) to connection id. */
   hardware?: Record<string, string>;
   prefs?: string[];
@@ -44,6 +48,7 @@ export interface DesignSpec {
 export type TopShape = "rectangle" | "rounded" | "round" | "oval";
 export type DrawerAlign = "center" | "left" | "right" | "sides";
 export type DrawerInsert = "none" | "two" | "three" | "grid";
+export type TrayKind = "none" | "rim" | "lid";
 
 /** A choice offered with what speaks for and against it (drawers.yaml, front kinds, fittings). */
 export interface ProsCons {
@@ -62,6 +67,8 @@ export interface Layout {
   compartments_set?: number[];
   compartments_total_mm?: number;
   min_gap_mm?: number;
+  /** The most compartments a play tray can have on this top. */
+  tray_compartments_max?: number;
 }
 
 export interface CutoutSpec {
@@ -79,7 +86,8 @@ export interface CutoutSpec {
 export type Control =
   | "size_mark" | "length_mm" | "width_mm" | "height_mm" | "shelves" | "leg_section_mm" | "leg_inset_mm" | "sit_on"
   | "drawers" | "fronts" | "top_shape" | "corner_radius_mm"
-  | "drawer_width_mm" | "drawer_height_mm" | "drawer_align" | "drawer_insert" | "compartments_mm";
+  | "drawer_width_mm" | "drawer_height_mm" | "drawer_align" | "drawer_insert" | "compartments_mm"
+  | "tray" | "tray_compartments" | "rim_height_mm";
 
 export interface Preset {
   label: string;
@@ -104,7 +112,7 @@ export interface OptionInfo {
   defaults: {
     size_mark?: number; length_mm: number; width_mm: number; height_mm?: number; shelves?: number;
     tier: string; leg_inset_mm: number; drawers?: number; fronts?: string[]; top_shape?: TopShape;
-    corner_radius_mm?: number;
+    corner_radius_mm?: number; tray?: TrayKind; tray_compartments?: number; rim_height_mm?: number;
   };
   limits: Record<string, [number, number]>;
   size_marks: number[];
@@ -125,6 +133,8 @@ export interface OptionInfo {
   round_limits?: [number, number] | [];
   /** Fittings the user can pick, per joint kind: connection ids, the default first. */
   hardware?: Record<string, string[]>;
+  /** A play tray on the top: its kinds in the order to offer them, and the rim heights. */
+  tray?: { kinds: ({ id: TrayKind; label: string } & ProsCons)[]; rim_heights_mm: number[] } | null;
 }
 
 export interface ProductInfo {

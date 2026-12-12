@@ -79,7 +79,8 @@ def catalog_json(cat: Catalog) -> dict:
                 "labels": {k: label(d, k) for k in
                            ("length_mm", "width_mm", "height_mm", "shelves", "leg_inset_mm", "leg_section_mm",
                             "top_shape", "corner_radius_mm", "drawer_width_mm", "drawer_height_mm",
-                            "drawer_align", "drawer_insert", "compartments_mm")},
+                            "drawer_align", "drawer_insert", "compartments_mm", "tray", "tray_compartments",
+                            "rim_height_mm")},
                 # plan shapes the top may take; a round top's diameter range
                 "shapes": list(d.shapes),
                 "round_limits": list(round_limits(d) or []) if "round" in d.shapes else [],
@@ -88,6 +89,12 @@ def catalog_json(cat: Catalog) -> dict:
                 "fronts": [{"id": k, "label": v.get("label", k), "pros": v.get("pros", ""), "cons": v.get("cons", "")}
                            for k, v in d.params.get("fronts", {}).get("kinds", {}).items()]
                 if "fronts" in d.controls else [],
+                # a play tray on the top (generators/tray.py): its kinds in the order to offer them, the rim heights
+                "tray": {
+                    "kinds": [{"id": k, "label": v.get("label", k), "pros": v.get("pros", ""), "cons": v.get("cons", "")}
+                              for k, v in d.params.get("tray", {}).get("kinds", {}).items()],
+                    "rim_heights_mm": list(d.params.get("tray", {}).get("rim_heights_mm", [])),
+                } if "tray" in d.controls else None,
                 # storage benches: lift_off or hinged, from the lid joint's connection
                 "lid": cat.connections[d.joints["lid"].connection].params.get("lid_kind") if "lid" in d.joints else None,
                 # fittings the user can pick per joint (handles, hinges, shelf pins, ...), first is the default

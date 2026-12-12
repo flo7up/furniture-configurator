@@ -57,6 +57,18 @@ top_sag:
   basis: project
   source: Simple beam model; span/300 and the strength factor are project values
 
+# FR-09 Play tray with a lid (generators/tray.py). The table is built lower by half the rim and lid, so the
+# play surface and the lid top straddle the size mark's table height; it stays as low as the knee room allows.
+# Each surface should stay nearer its own size mark's table height than a neighbouring mark's (half a step);
+# beside the first or last mark the band is as wide on both sides. A lid half should be light enough for a
+# child to lift off. The lid's sag under a lean (or a child sitting) is checked like the top (FR-03).
+play_tray:
+  rule: FR-09
+  band_tolerance_mm: 5        # project value: a rim and a lid together are about one size step high
+  lid_max_kg: 4               # project value: a lid half a child lifts off and puts back alone
+  basis: project
+  source: Size-mark table heights from ergonomics.yaml; half a size step and the lid weight are project values
+
 # FR-07 Tip-over with the drawers open: every drawer fully open and filled, a vertical force on the
 # middle of the front edge of the worst drawer.
 drawer_tip:

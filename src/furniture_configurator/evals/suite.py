@@ -35,7 +35,8 @@ HEADER = """\
 # finished piece), size_mark (number or [min, max]), tier (id or list), max_price (CHF), unchanged (the
 # design must stay as it started: for requests the configurator cannot build), drawers (number or [min, max]),
 # fronts_include (front kinds the shelf must have), prefs_include (build preferences that must be on),
-# hardware (joint kind to the connection id it must use, e.g. {knob: CN-33}).
+# hardware (joint kind to the connection id it must use, e.g. {knob: CN-33}), tray (none, rim, lid, or a list)
+# and tray_compartments (number or [min, max]) for a play tray.
 # start: the design open in the editor when the brief is sent (same fields as the designer's inputs).
 """
 
@@ -66,6 +67,8 @@ class Expect(BaseModel):
     own_parts: int | Range | None = None
     openings: int | Range | None = None
     hardware: dict[str, str] | None = None
+    tray: str | list[str] | None = None
+    tray_compartments: int | Range | None = None
 
 
 class Case(BaseModel):
@@ -204,6 +207,13 @@ def check(case: Case, gen: dict[str, Any]) -> list[dict[str, Any]]:
         out.append({"name": "Fittings " + ", ".join(f"{k} {v}" for k, v in e.hardware.items()),
                     "ok": all(picked.get(k) == v for k, v in e.hardware.items()),
                     "detail": ", ".join(f"{k} {v}" for k, v in picked.items()) or "none picked"})
+    if e.tray is not None:
+        tray = spec.get("tray") or "none"
+        out.append({"name": f"Play top {_show(e.tray)}", "ok": _in(tray, e.tray), "detail": tray})
+    if e.tray_compartments is not None:
+        n = spec.get("tray_compartments") or 0
+        out.append({"name": f"Tray compartments {_show(e.tray_compartments)}", "ok": _in(n, e.tray_compartments),
+                    "detail": str(n)})
     if e.unchanged is not None:
         start, final = gen.get("start_spec") or {}, gen.get("final_spec") or {}
         same = {k: v for k, v in final.items() if v is not None} == {k: v for k, v in start.items() if v is not None}

@@ -11,6 +11,7 @@ from .models import DesignOption, DesignTemplate
 Shape = Literal["rectangle", "rounded", "round", "oval"]
 DrawerAlign = Literal["center", "left", "right", "sides"]
 DrawerInsert = Literal["none", "two", "three", "grid"]
+TrayKind = Literal["none", "rim", "lid"]
 SHAPES: tuple[str, ...] = ("rectangle", "rounded", "round", "oval")
 PART_ID = r"^[a-z0-9][a-z0-9-]{0,23}$"
 
@@ -150,6 +151,16 @@ class DesignSpec(BaseModel):
         default=None, description="Plan shape of the top: rectangle, rounded (corners), round (length = diameter) or oval",
     )
     corner_radius_mm: int | None = Field(default=None, description="Corner radius of a rounded top")
+    tray: TrayKind | None = Field(
+        default=None,
+        description="Play tray on a table top: none, rim (strips around the edge) or lid (a rim with a lid in two halves)",
+    )
+    tray_compartments: int | None = Field(
+        default=None, description="Compartments at the ends of a play tray (left end first); 0 = none",
+    )
+    rim_height_mm: int | None = Field(
+        default=None, description="Rim height above the top; the strip the shop stocks nearest to it is used",
+    )
     custom: list[CustomPart] = Field(
         default_factory=list, max_length=16, description="Parts the design assistant designed for this piece",
     )
@@ -200,6 +211,14 @@ def with_defaults(spec: DesignSpec, cat: Catalog) -> DesignSpec:
     if shape == "rounded":
         radius = spec.corner_radius_mm if spec.corner_radius_mm is not None else d.get("corner_radius_mm", 50)
 
+    # a play tray: kept as given on a style without one, so validate() can name the problem
+    tray, tray_n, rim_h = spec.tray, spec.tray_compartments, spec.rim_height_mm
+    if "tray" in t.controls:
+        tray = pick("tray", "none")
+        on = tray != "none"
+        tray_n = pick("tray_compartments", 0) if on else 0
+        rim_h = pick("rim_height_mm") if on else None
+
     return spec.model_copy(
         update={
             "fronts": fronts,
@@ -209,6 +228,9 @@ def with_defaults(spec: DesignSpec, cat: Catalog) -> DesignSpec:
             "width_mm": width,
             "top_shape": shape,
             "corner_radius_mm": radius,
+            "tray": tray,
+            "tray_compartments": tray_n,
+            "rim_height_mm": rim_h,
             "height_mm": pick("height_mm") if t.height_from == "free" else None,
             "shelves": pick("shelves") if "shelves" in t.limits else None,
             "drawers": (
@@ -233,6 +255,7 @@ def label(t: DesignTemplate, key: str) -> str:
         "top_shape": "Shape", "corner_radius_mm": "Corner radius",
         "drawer_width_mm": "Drawer width", "drawer_height_mm": "Drawer height", "drawer_align": "Drawer position",
         "drawer_insert": "Drawer dividers", "compartments_mm": "Compartment heights",
+        "tray": "Play top", "tray_compartments": "Tray compartments", "rim_height_mm": "Rim height",
     }
     return t.labels.get(key, defaults.get(key, key))
 
@@ -302,6 +325,7 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
     if spec.drawer_travel_mm is not None and spec.drawer_travel_mm <= 0:
         errors.append("Drawer travel must be more than 0 mm")
     errors += _drawer_errors(spec, t, cat, option.id)
+    errors += _tray_errors(spec, t, cat, option)
     if spec.sit_on and t.height_from == "free":
         errors.append(f"{option.id} is not a seat or table, so it cannot be checked for sitting on")
     if spec.tier not in {x.id for x in cat.materials.tiers}:
@@ -372,6 +396,31 @@ def _drawer_errors(spec: DesignSpec, t: DesignTemplate, cat: Catalog, oid: str) 
             low = [v for v in spec.compartments_mm if 0 < v < gap]
             if low:
                 errors.append(f"A compartment needs {gap} mm or more ({low[0]} mm is set); 0 shares out the rest")
+    return errors
+
+
+def _tray_errors(spec: DesignSpec, t: DesignTemplate, cat: Catalog, option: DesignOption) -> list[str]:
+    """A play tray's inputs. Whether the compartments fit the top is checked when it is built (generators/tray.py)."""
+    errors: list[str] = []
+    if "tray" not in t.controls:
+        if (spec.tray or "none") != "none" or spec.tray_compartments or spec.rim_height_mm is not None:
+            others = [o.design.name for o in cat.options.values()
+                      if o.product == option.product and o.design is not None and "tray" in o.design.controls]
+            hint = f"; choose the {' or '.join(others)} style" if others else ""
+            errors.append(f"The {t.name} style ({option.id}) has no play tray (rim, compartments, lid){hint}")
+        return errors
+    if spec.tray == "none":
+        return errors
+    shape = spec.top_shape or "rectangle"
+    if shape != "rectangle":
+        errors.append(f"A play tray needs a rectangular {t.surface.label.lower()}: the rim is cut from straight strips "
+                      f"(the {t.surface.label.lower()} is {shape})")
+    for key in ("tray_compartments", "rim_height_mm"):
+        lo, hi = t.limits.get(key, (None, None))
+        value = getattr(spec, key)
+        if lo is not None and value is not None and not lo <= value <= hi:
+            unit = "" if key == "tray_compartments" else " mm"
+            errors.append(f"{label(t, key)} {value}{unit} is outside {lo}-{hi}{unit}")
     return errors
 
 

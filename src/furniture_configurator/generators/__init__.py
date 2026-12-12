@@ -29,6 +29,7 @@ class Context:
     seat_height_mm: int
     auto: dict = field(default_factory=dict)  # values the pipeline settles after a first check run
     choices: Choices | None = None  # joints after the build preferences (None: the template's own)
+    top_drop_mm: int = 0  # a table with a lidded play tray is built this much lower (generators/tray.py)
 
     def joint(self, name: str) -> JointSpec:
         """The joint as built: the template's, or the alternative a build preference chose."""
@@ -41,14 +42,15 @@ class Context:
 
     @property
     def height_mm(self) -> int:
-        """Height of the top surface: table height, seat height, or the chosen overall height."""
+        """Height of the top surface: table height (less the drop under a lidded play tray), seat height, or the
+        chosen overall height."""
         t = self.template
         if t.height_from == "seat":
             return self.seat_height_mm
         if t.height_from == "free":
             assert self.spec.height_mm is not None
             return self.spec.height_mm
-        return self.table_height_mm
+        return self.table_height_mm - self.top_drop_mm
 
     def connection_params(self, joint: str) -> dict:
         return self.connection(joint).params
@@ -84,12 +86,13 @@ def _registry() -> dict[str, Callable[[Context], Assembly]]:
 
 
 def generate(ctx: Context) -> Assembly:
-    from . import custom
+    from . import custom, tray
 
     gen = _registry().get(ctx.template.generator)
     if gen is None:
         raise DesignError(f"No generator for {ctx.template.generator} yet")
     asm = gen(ctx)
+    tray.apply(ctx, asm)
     for p in asm.parts:
         p.kind = ctx.template.roles[p.role].kind or ""
     outline = top_outline(ctx)

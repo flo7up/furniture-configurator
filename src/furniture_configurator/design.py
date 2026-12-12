@@ -13,7 +13,7 @@ from . import checks as checks_engine
 from .assembly import Assembly
 from .catalog import Catalog
 from .checks import CheckResult
-from .generators import Context, DesignError, generate
+from .generators import Context, DesignError, generate, tray
 from .instructions import Step, manual
 from .materials import MaterialError, available_leg_sections, species_order
 from .preferences import Choices, offered, resolve, used
@@ -71,7 +71,12 @@ def _context(spec: DesignSpec, cat: Catalog) -> Context:
 
 def _build_core(spec: DesignSpec, cat: Catalog) -> tuple[Context, Assembly, list[CheckResult]]:
     ctx = _context(spec, cat)
+    # A lid on a play tray: build the table lower so the play surface and the lid top straddle the size mark's
+    # table height, but only as far as the knee room allows (generators/tray.py).
+    ctx.top_drop_mm = tray.drop(ctx)
     asm = generate(ctx)
+    if tray.settle(ctx, asm):
+        asm = generate(ctx)
     results = checks_engine.run(asm, ctx)
     # Drawers with no travel chosen open as far as the runners allow while FR-07 passes: when a full
     # opening could tip the piece, fit a travel stop at the longest safe travel and build again.

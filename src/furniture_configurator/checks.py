@@ -209,6 +209,14 @@ def _body(ctx: Context):
     return ctx.cat.size_marks.get(mark) if mark is not None else None
 
 
+def knee_need(ctx: Context) -> float | None:
+    """Knee room a table or desk needs (FR-01): the size mark's seat height, knee rise and the clearance."""
+    body = _body(ctx)
+    if ctx.template.height_from != "table" or body is None or body.knee_rise_mm is None:
+        return None
+    return ctx.seat_height_mm + body.knee_rise_mm + ctx.cat.checks["knee_room"]["margin_mm"]
+
+
 def _noun(ctx: Context) -> str:
     return ctx.cat.products[ctx.option.product].noun if ctx.option.product in ctx.cat.products else "table"
 
@@ -779,6 +787,110 @@ def check_chest_lid(asm: Assembly, ctx: Context) -> CheckResult | None:
     )
 
 
+def tray_band(ctx: Context) -> tuple[float, float]:
+    """Heights nearer this size mark's table than a neighbouring mark's: half way to the next table height below
+    and above; beside the first or last mark with a table height, as wide on both sides (FR-09)."""
+    cat, mark, here = ctx.cat, ctx.spec.size_mark, ctx.table_height_mm
+    marks = sorted(m for m, sm in cat.size_marks.items() if sm.table_height_mm is not None)
+    heights = {m: cat.heights(m, ctx.template)[1] for m in marks}
+    i = marks.index(mark) if mark in marks else -1
+    below = heights[marks[i - 1]] if i > 0 else None
+    above = heights[marks[i + 1]] if 0 <= i < len(marks) - 1 else None
+    if below is None and above is None:
+        return here, here
+    lo = (below + here) / 2 if below is not None else here - (above - here) / 2  # type: ignore[operator]
+    hi = (above + here) / 2 if above is not None else here + (here - below) / 2  # type: ignore[operator]
+    return lo, hi
+
+
+def check_tray(asm: Assembly, ctx: Context) -> list[CheckResult]:
+    """A play tray with a lid (generators/tray.py). FR-09: the play surface and the lid top stay nearer the size
+    mark's table height than a neighbouring mark's, and a lid half is light enough for a child to lift off.
+    FR-03: the lid carries a lean (or a child sitting) at the middle of its free inner edge, between the supports
+    under it (the rim's end strips and the walls of the compartments)."""
+    tray = asm.analysis.get("tray") or {}
+    lid = tray.get("lid")
+    if not lid:
+        return []
+    cat, c = ctx.cat, ctx.cat.checks["play_tray"]
+    out: list[CheckResult] = []
+    mark, table = ctx.spec.size_mark, ctx.table_height_mm
+    surface, top = tray["surface_mm"], lid["top_mm"]
+    drop, wanted = tray["drop_mm"], tray["drop_wanted_mm"]
+    tol = c.get("band_tolerance_mm", 0)
+    lo, hi = tray_band(ctx)
+    lo, hi = lo - tol, hi + tol
+    inside = lo - 0.5 <= surface and top <= hi + 0.5
+    built = (f"Built {drop} mm below size mark {mark}'s {table} mm table" if drop
+             else f"Built at size mark {mark}'s {table} mm table height")
+    if wanted > drop:
+        built += f" ({wanted} mm would centre the two surfaces, but the knees need the room)"
+    where = (f"{built}, the play surface ({surface:.0f} mm) and the lid top ({top:.0f} mm) "
+             + (f"both stay within {lo:.0f}-{hi:.0f} mm, about half a size step either side of its table height."
+                if inside else f"do not both stay within {lo:.0f}-{hi:.0f} mm, about half a size step either side: "
+                + ("the play surface is nearer the next size down." if surface < lo - 0.5
+                   else "the lid top is nearer the next size up.")))
+    fix = ""
+    if not inside:
+        rims = _params_tray(ctx).get("rim_heights_mm", [])
+        if wanted > drop:
+            fix = ("Shallower aprons or drawers leave knee room to build the table lower; or play with the lid off "
+                   "when sitting at it.")
+        elif rims and tray["rim_height_mm"] > min(rims):
+            fix = f"Choose the {min(rims)} mm rim: with the lid on, both surfaces stay nearer size mark {mark}."
+        else:
+            fix = "Choose the rim without a lid, or a size mark that fits the children better."
+    out.append(CheckResult(
+        rule=c["rule"], title="Play surface and lid heights", status="pass" if inside else "warn", summary=where,
+        measured=f"{surface:.0f} / {top:.0f} mm", limit=f"{lo:.0f}-{hi:.0f} mm", fix=fix,
+        focus=[] if inside else list(lid["parts"]), **_meta(cat, "play_tray"),
+    ))
+
+    mass, most = lid["mass_kg"], c["lid_max_kg"]
+    light = mass <= most
+    out.append(CheckResult(
+        rule=c["rule"], title="Lid weight", status="pass" if light else "warn",
+        summary=(f"Each lid half weighs {mass:.1f} kg: "
+                 + ("light enough for a child to lift off and put back alone." if light
+                    else f"more than a child lifts off alone ({most:g} kg), so an adult takes the lid off.")),
+        measured=f"{mass:.1f} kg", limit=f"at most {most:g} kg",
+        fix="" if light else "A shorter or narrower table, or a lighter wood (the Essential tier), makes the halves lighter.",
+        focus=[] if light else list(lid["parts"]), **_meta(cat, "play_tray"),
+    ))
+
+    body = _body(ctx)
+    if body is None or body.body_mass_kg is None:
+        return out
+    s = cat.checks["top_sag"]
+    lean = cat.checks["lean"]["body_share"] * body.body_mass_kg * _g(cat)
+    sit = body.body_mass_kg * _g(cat) * cat.checks["sit_on"]["dynamic_factor"] if ctx.spec.sit_on else 0.0
+    load, case = (sit, "a child sitting") if sit > lean else (lean, "a lean")
+    part = asm.part(lid["parts"][0])
+    span, h = lid["span_mm"], part.thickness_mm
+    b = min(s["effective_width_mm"], lid["depth_mm"])
+    sag = load * span**3 / (48 * _e(cat, part) * b * h**3 / 12)
+    use = (load * span / 4) / (b * h**2 / 6) / (_fm(cat, part) / s["strength_factor"])
+    limit = span / s["max_ratio"]
+    passed = sag <= limit and use <= 1
+    walls = len(lid["supports_mm"]) > 2
+    out.append(CheckResult(
+        rule=s["rule"], title="Lid sag and strength", status="pass" if passed else "fail",
+        summary=(f"{case.capitalize()} ({load:.0f} N) at the middle of a lid half's inner edge, {span:.0f} mm between "
+                 f"the {'walls and ends' if walls else 'ends of the rim'} under it: the {h:g} mm "
+                 f"{part.material.species_name.lower()} lid sags {sag:.1f} mm and uses {use * 100:.0f} % of its "
+                 "allowed bending stress."),
+        measured=f"{sag:.1f} mm, {use * 100:.0f} % stress", limit=f"at most {limit:.1f} mm (span / {s['max_ratio']}), 100 %",
+        fix="" if passed else ("Add compartments (their walls carry the lid nearer the middle), choose a shorter "
+                               "table, or play without the lid."),
+        focus=[] if passed else list(lid["parts"]), **_meta(cat, "top_sag"),
+    ))
+    return out
+
+
+def _params_tray(ctx: Context) -> dict:
+    return ctx.template.params.get("tray", {})
+
+
 def check_edges(asm: Assembly, ctx: Context) -> CheckResult:
     c = ctx.cat.checks["edges"]
     r = ctx.template.edge_radius_mm
@@ -1062,6 +1174,7 @@ def run(asm: Assembly, ctx: Context) -> list[CheckResult]:
         check_flap_hold(asm, ctx),
         check_flap_load(asm, ctx),
         check_chest_lid(asm, ctx),
+        *check_tray(asm, ctx),
         check_edges(asm, ctx),
         check_holes(asm, ctx),
         check_screws(asm, ctx),

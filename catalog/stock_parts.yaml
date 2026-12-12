@@ -245,7 +245,8 @@ stock_parts:
   - CN-08
   - CN-11
   - CN-21
-  source: Hornbach CH listing 10434668
+  - CN-43
+  source: Hornbach CH listings 10434668 (4 x 16), 10434391 (4 x 45 partial thread)
 - id: CP-29
   category: Fitting
   item: Bodenträger 5 mm (shelf pins)
@@ -438,3 +439,20 @@ stock_parts:
   - CN-42
   notes: Length and load are not stated on the listing
   source: OBI CH listing 5623137 (Reer)
+- id: CP-51
+  category: Timber
+  solid_wood: true
+  item: Rechteckleiste roh 40-60 x 20 mm (rim strips)
+  standard_sizes: Buche 950 x 40 x 20, 1900 x 40 x 20, 950 x 55 x 20, 2100 x 55 x 20; Kiefer/Fichte 2000 x 40 x 20, 2000 x 60 x 20
+  material_grade: Beech or pine/spruce, unplaned smooth (roh)
+  used_in:
+  - CN-43
+  source: Hornbach CH listings 7845578, 6274884, 6274885, 6274887, 5485738, 5485740
+- id: CP-52
+  category: Fitting
+  item: Kotflügelscheibe 4,3 x 15 mm (fender washer)
+  standard_sizes: 4.3 mm hole, 15 mm across; 100 per pack
+  material_grade: Steel, zinc-plated
+  used_in:
+  - CN-43
+  source: Hornbach CH listing 10316942 (Reyher)

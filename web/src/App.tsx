@@ -182,6 +182,11 @@ export default function App() {
       drawer_align: spec.drawer_align ?? null,
       drawer_insert: spec.drawer_insert ?? null,
       compartments_mm: spec.compartments_mm ?? null,
+      tray: option.controls.includes("tray") ? (spec.tray ?? resolved?.tray ?? d.tray ?? "none") : null,
+      tray_compartments: option.controls.includes("tray")
+        ? (spec.tray_compartments ?? resolved?.tray_compartments ?? d.tray_compartments ?? 0) : null,
+      rim_height_mm: option.controls.includes("tray")
+        ? (spec.rim_height_mm ?? resolved?.rim_height_mm ?? d.rim_height_mm ?? null) : null,
       species: spec.species ?? {},
       prefs: spec.prefs ?? resolved?.prefs ?? [],
       top_shape: option.shapes?.length ? (spec.top_shape ?? resolved?.top_shape ?? d.top_shape ?? "rectangle") : null,
@@ -430,6 +435,10 @@ export default function App() {
         drawer_insert: o.controls.includes("drawer_insert") ? values.drawer_insert : null,
         compartments_mm: o.controls.includes("compartments_mm") && o.controls.includes("shelves") && within(o, "shelves", values.shelves)
           ? values.compartments_mm : null,
+        // the play tray, where the new style has one (Frame play table: yes; Slab: no)
+        tray: o.controls.includes("tray") ? values.tray : null,
+        tray_compartments: o.controls.includes("tray") ? values.tray_compartments : null,
+        rim_height_mm: o.controls.includes("tray") ? values.rim_height_mm : null,
         top_shape: values.top_shape && o.shapes?.includes(values.top_shape) ? values.top_shape : null,
         corner_radius_mm: values.top_shape && o.shapes?.includes(values.top_shape) ? values.corner_radius_mm : null,
         // own parts come along; any the new style cannot hold are left out and named, until switching back
@@ -667,8 +676,10 @@ export default function App() {
   // what the open toggle moves: drawers only, or doors and flaps too
   const movers = current?.movers ?? [];
   const canOpen = movers.length > 0;
-  const openWhat = movers.some((m) => m.id === "lid")
-    ? "lid"
+  // a storage bench's lid, or the two halves of a play tray's lid (lid-front, lid-back)
+  const isLid = (m: { id: string }) => m.id === "lid" || m.id.startsWith("lid-");
+  const openWhat = movers.some(isLid)
+    ? movers.every(isLid) ? "lid" : "lid and drawers"
     : movers.some((m) => m.kind === "hinge") ? "doors, flaps and drawers" : "drawers";
   const figureSpecsFor = capture ? [] : figureSpecs(figures, catalog.size_marks, values.size_mark);
   const pairTitle = option.product === "bench" ? "Matching table height" : "Matching seat height";

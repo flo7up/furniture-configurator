@@ -87,6 +87,18 @@ roles:
   runners:
     one: runner strip
     many: runner strips
+  rim:
+    one: tray strip
+    many: tray strips
+    why: The rim and the dividers are cut from the same strips, so they change together.
+  lid:
+    one: lid half
+    many: lid halves
+    why: Both lid halves are cut from the same board, so they change together.
+  lid_blocks:
+    one: lid block
+    many: lid blocks
+    why: The blocks are cut from one beech strip.
   custom:
     one: own part
     many: own parts

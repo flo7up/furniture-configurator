@@ -8,7 +8,7 @@
 # fronts_include (front kinds the shelf must have), prefs_include (build preferences that must be on),
 # hardware (joint kind to the connection id it must use, e.g. {knob: CN-33}), top_shape (rectangle, rounded,
 # round, oval, or a list), own_parts / openings (how many parts the assistant designed itself and openings it
-# sawed: number or [min, max]).
+# sawed: number or [min, max]), tray (none, rim, lid, or a list) and tray_compartments (number or [min, max]).
 # start: the design open in the editor when the brief is sent (same fields as the designer's inputs).
 cases:
 - id: play-table-four-year-old
@@ -195,3 +195,22 @@ cases:
     buildable: true
     fronts_include: [doors]
     hardware: {door_hinge: CN-39, loose_shelf: CN-38}
+- id: play-tray-rim-compartments-lid
+  brief: >-
+    Unser Spieltisch soll einen Rand bekommen, damit Puzzleteile nicht runterfallen, Fächer für die Stifte und einen
+    Deckel, damit er auch als normaler Tisch geht.
+  start: {option: PT-A, size_mark: 3}
+  expect:
+    option: PT-A
+    buildable: true
+    tray: lid
+    tray_compartments: [1, 6]
+  note: Flo asked for options in the direction of 3-in-1 play tables (rim, compartments, lid); set_play_top.
+- id: play-tray-from-slab
+  brief: Kann der Tisch einen Rand bekommen, damit die Murmeln nicht runterrollen?
+  start: {option: PT-B, size_mark: 2}
+  expect:
+    option: PT-A
+    buildable: true
+    tray: [rim, lid]
+  note: Only the Frame play table has a play tray; the designer switches style first and says why.

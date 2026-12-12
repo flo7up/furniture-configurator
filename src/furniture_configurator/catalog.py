@@ -245,8 +245,20 @@ class Catalog:
             if control not in {"size_mark", "length_mm", "width_mm", "height_mm", "shelves",
                                "leg_section_mm", "leg_inset_mm", "sit_on", "drawers", "fronts",
                                "top_shape", "corner_radius_mm", "drawer_width_mm", "drawer_height_mm",
-                               "drawer_align", "drawer_insert", "compartments_mm"}:
+                               "drawer_align", "drawer_insert", "compartments_mm", "tray", "tray_compartments",
+                               "rim_height_mm"}:
                 errors.append(f"{o.id}: unknown control {control}")
+        if "tray" in d.controls:
+            # a play tray (generators/tray.py) needs its kinds, its part roles and its two joints
+            kinds = d.params.get("tray", {}).get("kinds", {})
+            if set(kinds) != {"none", "rim", "lid"}:
+                errors.append(f"{o.id}: params.tray.kinds must be none, rim and lid")
+            for role in ("rim", "lid", "lid_blocks"):
+                if role not in d.roles:
+                    errors.append(f"{o.id}: a play tray needs the role {role}")
+            for joint in ("tray_fixing", "tray_lid"):
+                if joint not in d.joints:
+                    errors.append(f"{o.id}: a play tray needs the joint {joint}")
         if ("top_shape" in d.controls) != bool(d.shapes):
             errors.append(f"{o.id}: the top_shape control and the shapes list go together")
         if "fronts" in d.controls:

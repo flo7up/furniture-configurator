@@ -85,3 +85,5 @@ joint_labels:
   box_bottom: Box bottom
   lid: Lid
   hand_hole: Hand holes
+  tray_fixing: Rim and dividers
+  tray_lid: Lid blocks

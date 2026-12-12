@@ -209,6 +209,7 @@ class Session:
         edits += self._shape_edits()
         edits += self._front_edit()
         edits += self._drawer_edits()
+        edits += self._tray_edits()
         edits += self._hardware_edits()
         edits.append(self._species_edit())
         edits += self._own_edit()
@@ -426,7 +427,8 @@ class Session:
     def drawer(self) -> bool:
         """Whether the clicked part is part of a drawer (it slides out with one)."""
         a = self.base.result.assembly
-        return bool(a) and any(m.kind == "slide" and self.part.id in m.parts for m in a.movers)
+        return bool(a) and any(m.kind == "slide" and not m.params.get("lift_off") and self.part.id in m.parts
+                                for m in a.movers)
 
     def _drawer_edits(self) -> list[dict[str, Any]]:
         """Where a table's drawers sit and the dividers in every drawer, with their pros and cons."""
@@ -456,6 +458,42 @@ class Session:
                 "choices": [self._choice(k, v["label"], {"drawer_insert": k}) | _pros_cons(v)
                             for k, v in dopt.get("inserts", {}).items()],
                 "note": "Loose plywood dividers in every drawer; they lift out for cleaning.", "group": False,
+            })
+        return out
+
+    def _tray_edits(self) -> list[dict[str, Any]]:
+        """The play tray on a table top (generators/tray.py), offered on the top and on every part of the tray:
+        plain, a rim or a rim with a lid, with their pros and cons; the compartments at the ends; the rim height."""
+        if "tray" not in self.t.controls or self.role not in ("top", "rim", "lid", "lid_blocks"):
+            return []
+        tp = self.t.params.get("tray", {})
+        kinds = tp.get("kinds", {})
+        now = self.spec.tray or "none"
+        out = [{
+            "id": "tray", "label": label(self.t, "tray"), "kind": "choice", "control": "tray", "measure": None,
+            "value": now, "value_label": kinds.get(now, {}).get("label", now),
+            "choices": [self._choice(k, v.get("label", k), {"tray": k}) | _pros_cons(v) for k, v in kinds.items()],
+            "note": "", "group": False,
+        }]
+        if now == "none":
+            return out
+        lo, hi = self.t.limits.get("tray_compartments", (0, 6))
+        n = self.spec.tray_compartments or 0
+        out.append({
+            "id": "tray_compartments", "label": label(self.t, "tray_compartments"), "kind": "choice",
+            "control": "tray_compartments", "measure": None, "value": n, "value_label": "None" if n == 0 else str(n),
+            "choices": [self._choice(v, "None" if v == 0 else str(v), {"tray_compartments": v})
+                        for v in range(int(lo), int(hi) + 1)],
+            "note": "At the ends of the tray, the left end first.", "group": False,
+        })
+        heights = list(tp.get("rim_heights_mm", []))
+        if len(heights) > 1:
+            rh = self.spec.rim_height_mm or heights[0]
+            out.append({
+                "id": "rim_height_mm", "label": label(self.t, "rim_height_mm"), "kind": "choice",
+                "control": "rim_height_mm", "measure": None, "value": rh, "value_label": f"{rh} mm",
+                "choices": [self._choice(h, f"{h} mm", {"rim_height_mm": h}) for h in heights],
+                "note": "The shop's strips come in a few heights; the nearest is used.", "group": False,
             })
         return out
 

@@ -106,3 +106,7 @@ functional_rules:
 - id: FR-08
   rule: Flap load
   description: A flap that opens down carries its own weight plus things put on it within its stays' rating
+- id: FR-09
+  rule: Play tray
+  description: With a lid on the rim, the play surface and the lid top both stay nearer the size mark's table height
+    than a neighbouring size mark's, and a lid half is light enough for a child to lift off
