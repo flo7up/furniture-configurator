@@ -87,3 +87,38 @@ roles:
   runners:
     one: runner strip
     many: runner strips
+
+# Fittings a part can choose (a joint whose option lists alternatives): the edit's label, names for one and
+# many, and why the choice reaches every such fitting on the piece.
+hardware:
+  knob:
+    label: Handle
+    one: handle
+    many: handles
+    per_front: true  # count fronts, not handles: a wide drawer has two knobs but one bar handle
+    why: One handle style on every front keeps the piece calm, and one drilling template fits them all.
+  door_hinge:
+    label: Hinges
+    one: hinge
+    many: hinges
+    why: Doors of one piece hang on the same hinges, so they open and close alike.
+  loose_shelf:
+    label: Shelf supports
+    one: shelf pin
+    many: shelf pins
+    why: Every loose shelf rests on the same supports, drilled with one template.
+  drawer_runner:
+    label: Runners
+    one: pair of runners
+    many: pairs of runners
+    why: Drawers side by side run on the same runners, so they open alike.
+  leg_frame:
+    label: Corner joints
+    one: corner joint
+    many: corner joints
+    why: All four corners of the frame are joined the same way, so it is equally stiff all round.
+  bearer_end:
+    label: Bearer joints
+    one: bearer joint
+    many: bearer joints
+    why: The drawer bearers are fixed the same way at both ends.
