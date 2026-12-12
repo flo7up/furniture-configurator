@@ -404,10 +404,10 @@ export default function App() {
 
   /** Another style of the same product: keep what still fits, take the new style's defaults otherwise. */
   const setOption = useCallback(
-    (id: string) => {
+    async (id: string) => {
       if (!catalog || !values) return;
       const o = catalog.options.find((x) => x.id === id)!;
-      setSpec({
+      const kept: DesignSpec = {
         option: id,
         size_mark: values.size_mark !== null && o.size_marks.includes(values.size_mark) ? values.size_mark : null,
         length_mm: within(o, "length_mm", values.length_mm) ? values.length_mm : null,
@@ -428,11 +428,28 @@ export default function App() {
         hardware: Object.fromEntries(
           Object.entries(values.hardware).filter(([joint, id]) => o.hardware?.[joint]?.includes(id)),
         ),
-      });
+      };
+      // Sizes that fit the old style can still not build in the new one (an open shelf 300 mm deep is too
+      // shallow for the drawer of the shelf with fronts): then start from the new style's own sizes.
+      let next = kept;
+      try {
+        const r = await fetchDesign(kept);
+        if (!hasModel(r) && r.errors.length) {
+          const fresh: DesignSpec = { option: id, tier: kept.tier, species: {}, prefs: kept.prefs, hardware: kept.hardware };
+          const f = await fetchDesign(fresh);
+          if (hasModel(f)) {
+            next = fresh;
+            flash("Sizes went back to this style's own, so it can be built.");
+          }
+        }
+      } catch {
+        // offline or a server error: keep what fits the limits and let the normal design request report it
+      }
+      setSpec(next);
       resetView();
       reframe();
     },
-    [catalog, values, option, resetView, reframe],
+    [catalog, values, option, resetView, reframe, flash],
   );
 
   /** Another product: start from its first style with that style's defaults. */

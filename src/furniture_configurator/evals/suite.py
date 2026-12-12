@@ -328,6 +328,7 @@ def start(assistant: Any, store: Store, criteria: Criteria, cases: list[Case], *
     from .grader import grader_model
 
     runner = Assistant(assistant.cat, client=assistant.client, model=assistant.model, store=store, autograde=False)
+    runner.on_usage = getattr(assistant, "on_usage", None)  # counts toward the server's spend cap
     grader = Grader(assistant.client, grader_model()) if grade else None
     run_id = store.create_run(fingerprint=runner.prompt_version(), model=runner.model,
                               grader_model=grader.model if grader else None, criteria_version=criteria.version,

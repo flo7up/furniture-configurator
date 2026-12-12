@@ -190,8 +190,9 @@ class DesignSession:
 
     # -- changes ---------------------------------------------------------------------------------
 
-    def merged(self, changes: SpecChanges) -> tuple[DesignSpec, list[str]]:
-        """The spec with `changes` applied. Switching option keeps only values the new one allows."""
+    def merged(self, changes: SpecChanges, carry: bool = True) -> tuple[DesignSpec, list[str]]:
+        """The spec with `changes` applied. Switching option keeps only values the new one allows
+        (none of the sizes with carry=False)."""
         notes: list[str] = []
         base = self.current()["spec"]
         data = {k: v for k, v in base.items()}
@@ -208,14 +209,14 @@ class DesignSession:
             old = self.cat.options[data["option"]].design
             if "sit_on" in t.controls and old is not None and "sit_on" in old.controls:
                 keep["sit_on"] = data.get("sit_on", False)
-            for key in ("length_mm", "width_mm", "height_mm", "shelves", "leg_section_mm", "drawers"):
+            for key in ("length_mm", "width_mm", "height_mm", "shelves", "leg_section_mm", "drawers") if carry else ():
                 lo, hi = t.limits.get(key, (None, None))
                 value = data.get(key)
                 if value is not None and lo is not None and lo <= value <= hi:
                     keep[key] = value
-            if data.get("size_mark") in t.size_marks:
+            if carry and data.get("size_mark") in t.size_marks:
                 keep["size_mark"] = data["size_mark"]
-            if "fronts" in t.controls and data.get("fronts"):
+            if carry and "fronts" in t.controls and data.get("fronts"):
                 keep["fronts"] = data["fronts"]
             if data.get("top_shape") in t.shapes:
                 keep["top_shape"] = data["top_shape"]
@@ -254,6 +255,14 @@ class DesignSession:
     def apply(self, changes: SpecChanges, by: str, note: str = "") -> dict[str, Any]:
         spec, notes = self.merged(changes)
         result = to_json(build(spec, self.cat), self.cat)
+        if result["errors"] and not result.get("parts") and spec.option != self.current()["spec"]["option"]:
+            # sizes that fit the old style but do not build in the new one: start from the new style's own
+            fresh, _ = self.merged(changes, carry=False)
+            again = to_json(build(fresh, self.cat), self.cat)
+            if again.get("parts"):
+                notes.append("The old sizes do not build in this style (" + result["errors"][0] + "), so it "
+                             "starts from the style's own sizes.")
+                result = again
         if result["errors"] and not result.get("parts"):
             # Inputs the catalog does not allow: report, keep the current design.
             return {"applied": False, "errors": result["errors"], "design": summary(self.current())}

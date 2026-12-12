@@ -11,6 +11,7 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
+from ..provider import fallback_args
 from .tools import (
     DesignSession,
     SpecChanges,
@@ -22,7 +23,6 @@ from .tools import (
     summary,
 )
 
-FALLBACK_BETA = "server-side-fallback-2026-07-01"
 REVIEW_ROUNDS = 3
 TEAM_EFFORT = "low"
 
@@ -143,8 +143,7 @@ class Team:
                 system=system,
                 messages=[{"role": "user", "content": content}],
                 output_config={"effort": TEAM_EFFORT, "format": {"type": "json_schema", "schema": schema}},
-                betas=[FALLBACK_BETA],
-                fallbacks="default",
+                **fallback_args(),
             )
         except anthropic.APIError as e:
             raise TeamError("could not be reached") from e
