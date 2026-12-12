@@ -154,8 +154,10 @@ def test_tool_schemas_are_strict(cat: Any) -> None:
     assert [t["name"] for t in tools] == [
         "list_options", "update_design", "get_design_details", "show_in_3d", "add_part", "add_opening",
         "remove_own", "note_wish", "review_with_team"]
+    # Only the big inputs are strict: one grammar for all strict tools must stay small enough for the API.
+    assert [t["name"] for t in tools if t.get("strict")] == ["update_design", "add_part"]
     for t in tools:
-        assert t["strict"] is True and t["eager_input_streaming"] is True
+        assert t["eager_input_streaming"] is True
         schema = t["input_schema"]
         assert schema["additionalProperties"] is False
         assert set(schema["required"]) == set(schema["properties"])

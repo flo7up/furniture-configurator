@@ -158,6 +158,13 @@ class SpecChanges(BaseModel):
         return None if v == 0 else v
 
 
+# Strict tools are compiled into one grammar per request, and the API refuses a grammar that grows too
+# large ("The compiled grammar is too large", HTTP 400 on every turn). Only the tools whose inputs are
+# big enough to go wrong are strict; every input is still checked against its schema (schema_errors),
+# since inputs stream eagerly and the API does not validate them either way.
+STRICT_TOOLS = {"update_design", "add_part"}
+
+
 def strict_object(properties: dict[str, Any]) -> dict[str, Any]:
     """A strict-mode schema: every property required, nothing else allowed."""
     return {
@@ -746,7 +753,8 @@ def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
         },
     ]
     for t in tools:
-        t["strict"] = True
+        if t["name"] in STRICT_TOOLS:
+            t["strict"] = True
         t["eager_input_streaming"] = True
     return tools
 
