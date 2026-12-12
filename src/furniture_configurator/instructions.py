@@ -605,6 +605,48 @@ class _Manual:
             explode=0.0,
         )
 
+    def _anchor_lines(self, anchors: list[Joint], rail) -> list[str]:
+        """How the anti-tip fixings go on: steel angles under the top rail, or straps (CN-42 style)."""
+        at = " and ".join(mm(j.params["from_left_mm"]) for j in anchors) + " from the inside of the left side"
+        conn = self.cat.connections[anchors[0].connection]
+        if "strap" in conn.connection.lower():
+            return [
+                (f"Screw one end of each of the {len(anchors)} straps to the back edge of {rail.label}, {at}, with the "
+                 "screws from the strap pack."),
+                ("Mark the wall holes level with the rail, drill for the plugs with the bit the plug pack names, screw "
+                 "the straps' other ends to the wall and pull them tight, so the shelf cannot lean forward."),
+            ]
+        return [
+            f"Screw the {len(anchors)} steel angles to the underside of {rail.label} with {_screw(self.cat, anchors)} screws, {at}.",
+            "Mark the wall holes, drill for the plugs with the bit the plug pack names, and screw the angles to the wall.",
+        ]
+
+    def _divider_lines(self, drawers: list[dict]) -> list[str]:
+        """Loose dividers (drawers.yaml inserts): what to cut, and the slots where they cross."""
+        asm = self.asm
+        divs = [asm.part(pid) for d in drawers for pid in d.get("dividers", [])]
+        if not divs:
+            return []
+        first = [asm.part(pid) for pid in drawers[0].get("dividers", [])]
+        along = [p for p in first if p.grain == "y"]
+        across = [p for p in first if p.grain == "x"]
+        sizes = "; ".join(
+            f"{len(g)} x {mm(g[0].length_mm)} long, {mm(g[0].width_mm)} high" for g in (along, across) if g
+        )
+        out = [
+            (f"Dividers ({', '.join(p.label for p in divs)}): cut them from the {mm(divs[0].thickness_mm)} plywood, per "
+             f"drawer {sizes}. Sand the edges round and stand them on the drawer bottom, evenly spaced: they stay loose "
+             "and lift out for cleaning."),
+        ]
+        if along and across:
+            slot = self.cat.drawer_options.get("divider", {}).get("slot_mm", 1)
+            out.append(
+                f"Where two dividers cross, saw a slot {mm(divs[0].thickness_mm + slot)} wide halfway into each: from the "
+                "top edge in the ones that run front to back, from the bottom edge in the one that runs side to side, so "
+                "they slide together flush."
+            )
+        return out
+
     def drawer_steps(self) -> list[Step]:
         asm, cat = self.asm, self.cat
         drawers = asm.analysis["drawers"]
@@ -663,6 +705,7 @@ class _Manual:
                     handle_line(cat, knobs[0], "in the middle of the front",
                                 " (two on a wide drawer, each a quarter in from the ends)" if len(knobs) > n else ""),
                     *strip_line,
+                    *self._divider_lines(drawers),
                 ],
                 tools=["Drill/driver", "Dowel jig", "Clamps", "Tape measure", *handle_tools(cat, knobs)],
                 rules=["SF-12"],
@@ -673,7 +716,7 @@ class _Manual:
                 explode=0.5,
             ),
         ]
-        zr_side = (side.width_mm - rp.get("height_mm", 0)) / 2
+        zr_side = 0 if rp.get("mount") == "bottom" else (side.width_mm - rp.get("height_mm", 0)) / 2
         hang = [
             (
                 "Rub candle wax on the top edges of all runner strips. Slide the drawer in so its strips ride on the "
@@ -697,6 +740,10 @@ class _Manual:
             (
                 "Pull firmly: the runner's end stop and anti-roll-out catch must keep the drawer in, and the soft close "
                 "must close it gently from the last few centimetres."
+                if rp.get("travel") != "partial" else
+                "Pull firmly: the runner's double stop and roll-out catch must keep the drawer in. Over the last few "
+                "centimetres the rollers pull the drawer shut by themselves; there is no damper, so keep fingers off "
+                "the front edge."
             ),
             f"The {mm(d0['reveal_mm'])} gaps stay well under 8 mm, so small fingers cannot get trapped (SF-02).",
         ]
@@ -1052,12 +1099,7 @@ class _Manual:
                 summary="Fit the anchors before anything goes on the shelves or the fronts go on (SF-15).",
                 items=[
                     "Tap a felt glide under each end of both sides, then stand the shelf in place against the wall.",
-                    (
-                        f"Screw the {len(anchors)} steel angles to the underside of {rails[0].label} with "
-                        f"{_screw(cat, anchors)} screws, " + " and ".join(mm(j.params['from_left_mm']) for j in anchors)
-                        + " from the inside of the left side."
-                    ),
-                    "Mark the wall holes, drill for the plugs with the bit the plug pack names, and screw the angles to the wall.",
+                    *self._anchor_lines(anchors, rails[0]),
                     "These plugs suit solid walls. For plasterboard or hollow walls buy cavity anchors instead; ask in store.",
                 ],
                 tools=["Drill/driver", "Masonry drill (as the plug pack says)", "Spirit level", "Pencil"],

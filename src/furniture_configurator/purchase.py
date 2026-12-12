@@ -5,8 +5,10 @@ length the shop offers and keeping the cheapest.
 
 Board parts of the same species and thickness are packed together onto boards with a two-stage
 guillotine plan, the way a panel saw works: cross-cut the board into strips, then rip each strip into
-parts. The grain stays along the board's length, so parts are never turned. Two plans are tried (all
-boards of one size, or the best board for the largest part left, again and again) and the cheaper one wins.
+parts. The grain stays along a solid board's length, so its parts are never turned; plywood sheets
+(drawer bottoms, dividers) have no grain to follow, so a part may be turned where that fits better. Two
+plans are tried (all boards of one size, or the best board for the largest part left, again and again)
+and the cheaper one wins.
 
 Hardware the main shop does not stock is taken from the next shop that does (for example OBI CH for
 corner brackets), and the line says which shop. With a build preference that keeps everything in one
@@ -129,6 +131,7 @@ class _Strip:
 @dataclass
 class _Board:
     sku: Sku
+    turn: bool = False  # parts may be turned (plywood: no grain to follow)
     used_l: float = 0.0
     strips: list[_Strip] = field(default_factory=list)
 
@@ -138,6 +141,11 @@ class _Board:
         return self.sku.size_mm[0], self.sku.size_mm[1]
 
     def place(self, r: Rect, kerf: float, new_strips: bool = True) -> bool:
+        if self._place(r, kerf, new_strips):
+            return True
+        return self.turn and self._place((r[0], r[2], r[1]), kerf, new_strips)
+
+    def _place(self, r: Rect, kerf: float, new_strips: bool) -> bool:
         _, l, w = r
         bl, bw = self.size
         if l > bl or w > bw:
@@ -160,35 +168,38 @@ class _Board:
         return sum(item[1] * item[2] for s in self.strips for item in s.items)
 
 
-def _fits(sku: Sku, r: Rect) -> bool:
-    return bool(sku.size_mm) and r[1] <= sku.size_mm[0] and r[2] <= sku.size_mm[1]
+def _fits(sku: Sku, r: Rect, turn: bool = False) -> bool:
+    if not sku.size_mm:
+        return False
+    bl, bw = sku.size_mm[0], sku.size_mm[1]
+    return (r[1] <= bl and r[2] <= bw) or (turn and r[2] <= bl and r[1] <= bw)
 
 
-def _pack_one_size(rects: list[Rect], sku: Sku, kerf: float) -> list[_Board] | None:
+def _pack_one_size(rects: list[Rect], sku: Sku, kerf: float, turn: bool = False) -> list[_Board] | None:
     boards: list[_Board] = []
     for r in sorted(rects, key=lambda r: (-r[1], -r[2])):
-        if not _fits(sku, r):
+        if not _fits(sku, r, turn):
             return None
         if any(b.place(r, kerf, new_strips=False) for b in boards):
             continue
         if any(b.place(r, kerf) for b in boards):
             continue
-        b = _Board(sku)
+        b = _Board(sku, turn)
         b.place(r, kerf)
         boards.append(b)
     return boards
 
 
-def _pack_greedy(rects: list[Rect], skus: list[Sku], kerf: float) -> list[_Board] | None:
+def _pack_greedy(rects: list[Rect], skus: list[Sku], kerf: float, turn: bool = False) -> list[_Board] | None:
     left = sorted(rects, key=lambda r: -(r[1] * r[2]))
     boards: list[_Board] = []
     while left:
         first = left[0]
         best: tuple[float, _Board] | None = None
         for sku in skus:
-            if not _fits(sku, first):
+            if not _fits(sku, first, turn):
                 continue
-            b = _Board(sku)
+            b = _Board(sku, turn)
             b.place(first, kerf)
             for r in sorted(left[1:], key=lambda r: (-r[1], -r[2])):
                 b.place(r, kerf)
@@ -198,8 +209,8 @@ def _pack_greedy(rects: list[Rect], skus: list[Sku], kerf: float) -> list[_Board
         if best is None:
             return None
         board = best[1]
-        placed = {item for s in board.strips for item in s.items}
-        left = [r for r in left if r not in placed]
+        placed = {item[0] for s in board.strips for item in s.items}  # by id: a turned part swaps its sides
+        left = [r for r in left if r[0] not in placed]
         boards.append(board)
     return boards
 
@@ -236,14 +247,16 @@ def _board_piece(b: _Board, labels: dict[str, str], kerf: float) -> StockPiece:
     )
 
 
-def _plan_boards(parts: list[Part], kerf: float) -> list[StockPiece]:
+def _plan_boards(parts: list[Part], kerf: float, turn: bool = False) -> list[StockPiece]:
     skus: dict[str, Sku] = {}
     for p in parts:
         for s in p.material.skus:
             skus[s.sku] = s
     rects: list[Rect] = [(p.id, p.length_mm, p.width_mm) for p in parts]
-    plans = [b for b in (_pack_one_size(rects, s, kerf) for s in skus.values()) if b]
-    greedy = _pack_greedy(rects, list(skus.values()), kerf)
+    if turn:  # long side first: long strips take the big parts, and the narrow ones fill them up
+        rects = [(i, max(l, w), min(l, w)) for i, l, w in rects]
+    plans = [b for b in (_pack_one_size(rects, s, kerf, turn) for s in skus.values()) if b]
+    greedy = _pack_greedy(rects, list(skus.values()), kerf, turn)
     if greedy:
         plans.append(greedy)
     if not plans:
@@ -274,12 +287,14 @@ def plan(asm: Assembly, cat: Catalog, shop: Shop, prefs: list[str] | None = None
     pieces: list[StockPiece] = []
     by_material: dict[tuple, list[Part]] = defaultdict(list)
     for p in asm.parts:
-        board = cat.stock_parts[p.stock].category == "Board"
-        key = ("board", p.material.species, p.material.thickness_mm) if board else (
+        category = cat.stock_parts[p.stock].category
+        board = category in ("Board", "Sheet")  # both cut two-dimensionally
+        key = ("board", category, p.material.species, p.material.thickness_mm) if board else (
             "timber", p.role, p.material.stock, p.material.species, p.material.section)
         by_material[key].append(p)
     for key, group in by_material.items():
-        pieces.extend(_plan_boards(group, kerf) if key[0] == "board" else _plan_timber(group, kerf))
+        pieces.extend(_plan_boards(group, kerf, turn=key[1] == "Sheet") if key[0] == "board"
+                      else _plan_timber(group, kerf))
 
     lines: list[BuyLine] = []
     unpriced: list[str] = []
@@ -360,7 +375,7 @@ def plan(asm: Assembly, cat: Catalog, shop: Shop, prefs: list[str] | None = None
         lo_l, lo_w = cut.min_piece_mm
         small = []
         for p in asm.parts:
-            board = cat.stock_parts[p.stock].category == "Board"
+            board = cat.stock_parts[p.stock].category in ("Board", "Sheet")  # both cut two-dimensionally
             if p.length_mm < lo_l or (board and p.width_mm < lo_w):
                 small.append(p.label)
         if small:

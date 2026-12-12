@@ -144,7 +144,12 @@ def drawer(ctx: Context, bay: Bay, front_m: Material, box_m: Material, bottom_m:
         if travel_limit is not None:
             travel = min(travel, travel_limit)
     else:
-        travel = float(length) if rp.get("travel", "full") == "full" else float(length) * float(rp["travel"])
+        if rp.get("travel", "full") == "full":
+            travel = float(length)
+        elif rp["travel"] == "partial":  # opens by the length less the listing's extension loss
+            travel = float(length - rp["extension_loss_mm"][length])
+        else:
+            travel = float(length) * float(rp["travel"])
         stop = travel_limit is not None and travel_limit < travel
         if stop:
             travel = float(travel_limit)
@@ -192,6 +197,8 @@ def drawer(ctx: Context, bay: Bay, front_m: Material, box_m: Material, bottom_m:
     ]
     ids = [p.id for p in parts]
     front, side_l, side_r, back, bottom = ids
+    parts += _dividers(ctx, bay, name, pid, bottom_m, x_in=bay.x0 + sp + ts, iw=bw - 2 * ts, y_in=y_inner,
+                       depth=bd - ts, z_floor=zb + tb, height=min(hs - _dv(ctx).get("clearance_mm", 10), hb))
 
     fixed: list[Part] = []  # parts that stay in the piece (the bearers' strips)
     if wood:
@@ -224,17 +231,19 @@ def drawer(ctx: Context, bay: Bay, front_m: Material, box_m: Material, bottom_m:
     # Runners: one pair per drawer, drawn along both sides (wooden strips are parts and need no glyph).
     hw = [_format(h, length=length) for h in ctx.hardware("drawer_runner")]
     zr = zb + tb + hs / 2
+    # a bottom-mounted runner (rollers) runs along the bottom edge of the drawer side; others in the middle
+    zrun = zb + rp.get("height_mm", 0) / 2 if rp.get("mount") == "bottom" else zr
     strip_ids = [p.id for p in fixed] + [p.id for p in parts if p.role == "runners"]
     joints.append(
         Joint(
             id=f"{pid}-runners", kind="drawer_runner", connection=cn_runner,
             parts=[bay.sides[0], bay.sides[1], side_l, side_r, *strip_ids],
-            position=(xm, y_inner + bd / 2, zr if not wood else bay.z0 + sh), hardware=hw, direction=(0, -1, 0),
+            position=(xm, y_inner + bd / 2, zrun if not wood else bay.z0 + sh), hardware=hw, direction=(0, -1, 0),
             explode=(0, 0, -40),
             params=(
                 {"strips": strip_ids, "length_mm": length, "height_mm": sh, "width_mm": sp}
                 if wood else {
-                    "rails": [[bay.x0 + sp / 2, y_inner + bd / 2, zr], [bay.x1 - sp / 2, y_inner + bd / 2, zr]],
+                    "rails": [[bay.x0 + sp / 2, y_inner + bd / 2, zrun], [bay.x1 - sp / 2, y_inner + bd / 2, zrun]],
                     "length_mm": length, "height_mm": rp["height_mm"], "width_mm": sp,
                 }
             ),
@@ -294,9 +303,60 @@ def drawer(ctx: Context, bay: Bay, front_m: Material, box_m: Material, bottom_m:
     return Drawer(
         parts=parts + fixed, joints=joints, mover=mover, runner_mm=length, travel_mm=travel, inside_mm=inside,
         info={"front": front, "front_y": bay.y_face, "front_top_z": fz1, "x": xm, "stop": stop,
+              "front_w": fw, "front_h": fh, "dividers": [p.id for p in parts if "-div-" in p.id],
               "reveal_mm": bay.reveal, "volume_dm3": math.prod(inside) / 1e6,
-              "runner": "wood" if wood else "bought"},
+              "runner": "wood" if wood else "partial" if rp.get("travel") == "partial" else "bought"},
     )
+
+
+def _dv(ctx: Context) -> dict:
+    return ctx.cat.drawer_options.get("divider", {})
+
+
+def _dividers(
+    ctx: Context, bay: Bay, name: str, pid: str, m: Material, *, x_in: float, iw: float, y_in: float,
+    depth: float, z_floor: float, height: float,
+) -> list[Part]:
+    """Loose dividers standing on the drawer bottom, cut from the bottom plywood (drawers.yaml inserts): `along`
+    of them run front to back and split the width, `across` run side to side and split the depth. Where they
+    cross, each has a slot halfway through its height, so they lock together without glue."""
+    ins = ctx.cat.drawer_options.get("inserts", {}).get(ctx.spec.drawer_insert or "none", {})
+    along, across = ins.get("along", 0), ins.get("across", 0)
+    if not along and not across:
+        return []
+    least = _dv(ctx).get("min_compartment_mm", 50)
+    t = m.thickness_mm
+    for count, room, what in ((along, iw, "wide"), (across, depth, "deep")):
+        if count and (room - count * t) / (count + 1) < least:
+            raise DesignError(
+                f"{name} is {room:.0f} mm {what} inside: too small for {count + 1} compartments of {least} mm or more "
+                "across that way. Choose fewer dividers or a bigger drawer."
+            )
+    if height < 30:
+        raise DesignError(f"{name} is too shallow inside for dividers; choose no insert or a taller drawer.")
+    z = z_floor + height / 2
+    out: list[Part] = []
+    ex = bay.explode
+    k = 0
+    for j in range(1, along + 1):
+        k += 1
+        x = x_in + j * (iw - along * t) / (along + 1) + (j - 0.5) * t
+        out.append(Part(
+            id=f"{pid}-div-{k}", label=f"F{bay.index}D{k}", role="drawer_bottoms", name=f"{name} divider {k}",
+            material=m, length_mm=depth, width_mm=height, thickness_mm=t,
+            center=(x, y_in + depth / 2, z), size=(t, depth, height), grain="y",
+            explode=(ex[0] * 300, ex[1] * 300, ex[2] * 300 + 120),
+        ))
+    for j in range(1, across + 1):
+        k += 1
+        y = y_in + j * (depth - across * t) / (across + 1) + (j - 0.5) * t
+        out.append(Part(
+            id=f"{pid}-div-{k}", label=f"F{bay.index}D{k}", role="drawer_bottoms", name=f"{name} divider {k}",
+            material=m, length_mm=iw, width_mm=height, thickness_mm=t,
+            center=(x_in + iw / 2, y, z), size=(iw, t, height), grain="x",
+            explode=(ex[0] * 300, ex[1] * 300, ex[2] * 300 + 160),
+        ))
+    return out
 
 
 def _knob(
@@ -406,6 +466,27 @@ def doors(ctx: Context, bay: Bay, front_m: Material, tag: str) -> Front:
     )
 
 
+def swing(point: tuple[float, float, float], origin: tuple[float, float, float], axis_x: float,
+          deg: float) -> tuple[float, float, float]:
+    """Where a point on a front hinged along x (through `origin`) is once the front has turned `deg`
+    degrees about +x (axis_x 1) or -x (axis_x -1), right-hand rule."""
+    a = math.radians(deg) * axis_x
+    dy, dz = point[1] - origin[1], point[2] - origin[2]
+    return (point[0], origin[1] + dy * math.cos(a) - dz * math.sin(a), origin[2] + dy * math.sin(a) + dz * math.cos(a))
+
+
+def link(part: str, kind: str, moving: tuple[float, float, float], fixed: tuple[float, float, float],
+         knee: str = "up", length: float | None = None) -> dict:
+    """A stay or lid support for the 3D view: `fixed` is screwed to the cabinet, `moving` to the front
+    (where it is when shut) and follows it as it opens. fold: two arms of `length` together that
+    straighten when open, the knee bending `knee` (up or down); strut: a spring stay that slides out."""
+    out = {"part": part, "kind": kind, "moving": [round(v, 1) for v in moving], "fixed": [round(v, 1) for v in fixed],
+           "knee": knee}
+    if length is not None:
+        out["length_mm"] = round(length, 1)
+    return out
+
+
 def flap(ctx: Context, bay: Bay, front_m: Material, tag: str, down: bool) -> Front:
     """A flap inset in the bay: hinged at the bottom on a piano hinge with two stays (down), or at the
     top on cup hinges with spring stays (up)."""
@@ -434,6 +515,17 @@ def flap(ctx: Context, bay: Bay, front_m: Material, tag: str, down: bool) -> Fro
         if length is None:
             raise DesignError(f"The flap is {w:.0f} mm wide; the longest piano hinge is {max(cp['lengths_mm'])} mm.")
         stay = cp["stay_mm"]
+        deg = float(cp["opening_deg"])
+        hinge = (0.0, bay.y_face, fz0)
+        # a folding stay on each side: on the flap 0.3 of its length above the hinge, on the side panel
+        # where it is stretched straight, rising 30 degrees towards the back, when the flap is open
+        on_flap = 0.3 * stay
+        stays = []
+        for x in (bay.x0 + 4, bay.x1 - 4):
+            shut = (x, y_in, fz0 + on_flap)
+            _, oy, oz = swing(shut, hinge, 1, deg)
+            stays.append(link(pid, "fold", shut, (x, oy + stay * math.cos(math.radians(30)), oz + stay / 2),
+                              knee="up", length=stay))
         main = Joint(
             id=f"{pid}-hinge", kind=kind, connection=js.connection,
             parts=[bay.below, pid, *bay.sides, bay.above], position=(xm, bay.y_face, fz0),
@@ -441,9 +533,8 @@ def flap(ctx: Context, bay: Bay, front_m: Material, tag: str, down: bool) -> Fro
             explode=(0, -250, -40),
             params={
                 "hinge_mm": cut, "length_mm": length, "width_mm": cp.get("hinge_width_mm", 32),
-                # stays fold up against the sides when the flap is shut
-                "stays": [[x, y_in + 15, fz0 + 25, x, y_in + 15 + stay * 0.45, fz0 + 25 + stay * 0.89]
-                          for x in (bay.x0 + 4, bay.x1 - 4)],
+                # stays fold up against the sides when the flap is shut and stretch straight when it is open
+                "links": stays,
                 "catch": [xm, y_in + 9, bay.z1 - 8.5],
             },
         )
@@ -478,7 +569,9 @@ def flap(ctx: Context, bay: Bay, front_m: Material, tag: str, down: bool) -> Fro
             params={
                 "hinges": [[x, y_in, fz1 - cp["cup_from_edge_mm"]] for x in (fx0 + end, fx1 - end)],
                 "above_z": bay.z1, "cup_d_mm": cp["cup_d_mm"],
-                "stays": [[x, y_in + 20, fz1 - 40, x, y_in + 160, fz1 - 120]
+                # a spring stay: on the flap below the hinge, on the side panel lower down and further back
+                "links": [link(pid, "strut", (x, y_in, fz1 - min(100.0, 0.5 * h)),
+                               (x, min(y_in + 130, bay.y_back - 10), fz1 - min(170.0, 0.85 * h)))
                           for x in ([bay.x0 + 4, bay.x1 - 4] if rule["count"] > 1 else [bay.x0 + 4])],
             },
         )
@@ -496,26 +589,60 @@ def flap(ctx: Context, bay: Bay, front_m: Material, tag: str, down: bool) -> Fro
     )
 
 
-def drawer_layout(ctx: Context, span: float, n: int, min_middle: float) -> list[tuple[float, float]]:
-    """Openings (x0, x1) for n drawers centred in a front `span` mm long between the legs."""
+def drawer_widths(ctx: Context, span: float, n: int, min_middle: float) -> tuple[int, int]:
+    """Narrowest and widest drawer front (mm) that n drawers side by side can have in a front `span` mm long
+    between the legs: the catalog's opening widths, less the room the front apron needs at the ends and
+    between the openings. (0, 0) when they do not fit at all."""
     dp = ctx.template.params["drawers"]
     mid = max(dp["min_middle_mm"], min_middle)
     room = span - 2 * dp["min_end_mm"] - (n - 1) * mid
-    w = min(dp["max_width_mm"], room / n)
-    if w < dp["min_width_mm"]:
-        need = 2 * dp["min_end_mm"] + (n - 1) * mid + n * dp["min_width_mm"]
+    widest = min(dp["max_width_mm"], math.floor(room / n)) - 2 * dp["reveal_mm"]
+    narrowest = dp["min_width_mm"] - 2 * dp["reveal_mm"]
+    return (narrowest, widest) if widest >= narrowest else (0, 0)
+
+
+def drawer_layout(
+    ctx: Context, span: float, n: int, min_middle: float, width: float | None = None, align: str = "center",
+    keep_free: float = 0,
+) -> list[tuple[float, float]]:
+    """Openings (x0, x1) for n drawers in a front `span` mm long between the legs.
+
+    `width` is the width of each drawer front (unset: as wide as fits, up to the catalog's widest opening);
+    `align` puts the drawers in the middle, at the left or right leg, or half at each end ("sides"). At both
+    ends with no width set, the fronts are as wide as leaves `keep_free` mm in the middle (knee room), but
+    never narrower than the narrowest front.
+    """
+    dp = ctx.template.params["drawers"]
+    mid = max(dp["min_middle_mm"], min_middle)
+    end = dp["min_end_mm"]
+    reveal = dp["reveal_mm"]
+    lo, hi = drawer_widths(ctx, span, n, min_middle)
+    if hi == 0:
+        need = 2 * end + (n - 1) * mid + n * dp["min_width_mm"]
         raise DesignError(
             f"{n} drawers need {need:.0f} mm of front between the legs; there are {span:.0f} mm. "
             "Choose fewer drawers or a longer top."
         )
-    w = math.floor(w)
-    end = (span - n * w - (n - 1) * mid) / 2
-    out = []
-    x = -span / 2 + end
-    for _ in range(n):
-        out.append((x, x + w))
-        x += w + mid
-    return out
+    if width is not None and not lo <= width <= hi:
+        many = f"{n} drawers" if n > 1 else "One drawer"
+        raise DesignError(
+            f"{many} {width:.0f} mm wide do not fit: between the legs there is room for fronts of {lo}-{hi} mm "
+            f"each. Choose a width in that range{', fewer drawers' if n > 1 else ''} or a longer top."
+        )
+    left, right = -span / 2 + end, span / 2 - end
+    k = (n + 1) // 2  # at both ends, the extra one of an odd count goes left
+    if width is None and align == "sides" and keep_free > 0:
+        # the widest opening whose group at each end stops short of the free middle
+        fit = min((-keep_free / 2 - left - (g - 1) * mid) / g for g in (k, n - k) if g)
+        width = min(hi, max(lo, math.floor(fit - 2 * reveal)))
+    w = (width if width is not None else hi) + 2 * reveal  # opening: front plus a reveal each side
+    if align == "sides":
+        xs = [left + i * (w + mid) for i in range(k)] + [right - w - i * (w + mid) for i in range(n - k)][::-1]
+    else:
+        total = n * w + (n - 1) * mid
+        x = {"left": left, "right": right - total}.get(align, -total / 2)
+        xs = [x + i * (w + mid) for i in range(n)]
+    return [(x, x + w) for x in xs]
 
 
 def drawer_measurements(drawers: list[Drawer]) -> list[Measurement]:
@@ -523,11 +650,11 @@ def drawer_measurements(drawers: list[Drawer]) -> list[Measurement]:
         return []
     d = drawers[0]
     w, depth, h = d.inside_mm
-    wood = d.info.get("runner") == "wood"
+    runner = {"wood": "beech strips, glued and screwed", "partial": "rollers, partial extension, self-closing"}
     out = [
         Measurement("drawer_inside", "Inside each drawer", round(h), f"{w:.0f} x {depth:.0f} mm, {h:.0f} mm high"),
         Measurement("drawer_runner", "Drawer runners", d.runner_mm,
-                    "beech strips, glued and screwed" if wood else "full extension, soft close"),
+                    runner.get(d.info.get("runner", ""), "full extension, soft close")),
         Measurement(
             "drawer_travel", "Drawer opens", round(d.travel_mm),
             "travel stop fitted (FR-07)" if d.info["stop"] else "as far as the runners go",

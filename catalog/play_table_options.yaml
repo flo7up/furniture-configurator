@@ -24,6 +24,7 @@ options:
   - CN-35
   - CN-36
   - CN-37
+  - CN-41
   stock_parts_note: CP-02 top 800x600x28, CP-07 legs, CP-10 aprons
   stock_parts:
   - CP-02
@@ -44,7 +45,7 @@ options:
     tagline: Legs and aprons, rigid and knock-down
     generator: ST-01
     size_marks: [1, 2, 3, 4]
-    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm, sit_on, drawers, top_shape, corner_radius_mm]
+    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm, sit_on, drawers, top_shape, corner_radius_mm, drawer_width_mm, drawer_height_mm, drawer_align, drawer_insert]
     presets:
     - {label: Compact, length_mm: 600, width_mm: 450}
     - {label: Standard, length_mm: 800, width_mm: 600}
@@ -64,6 +65,8 @@ options:
       corner_radius_mm: [20, 300]
       leg_inset_mm: [0, 60]
       drawers: [0, 3]
+      drawer_width_mm: [194, 494]   # drawer front: the openings below less a 3 mm reveal each side
+      drawer_height_mm: [60, 140]   # from the aprons' height down to this; deeper fronts hang below the aprons
     leg_inset_mm: 15
     apron_setback_mm: 6
     edge_radius_mm: 3
@@ -77,6 +80,8 @@ options:
         min_middle_mm: 60         # front apron between two openings (two bearers behind it)
         min_width_mm: 200         # narrowest useful opening
         max_width_mm: 500         # widest opening before a drawer gets heavy and floppy
+        knee_zone_mm: 300         # middle of the front where knees go when sitting; drawers deeper than
+                                  # the aprons there lower the knee room
     roles:
       top:
         stock: [CP-02, CP-25]
@@ -157,6 +162,7 @@ options:
         qty: {dowel-8x35: 2}
       drawer_runner:
       - connection: CN-25
+      - connection: CN-41
 
 - id: PT-B
   concept: 'Fast: thick top on screw-in legs'

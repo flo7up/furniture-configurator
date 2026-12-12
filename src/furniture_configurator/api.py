@@ -78,13 +78,14 @@ def catalog_json(cat: Catalog) -> dict:
                 "presets": d.presets,
                 "labels": {k: label(d, k) for k in
                            ("length_mm", "width_mm", "height_mm", "shelves", "leg_inset_mm", "leg_section_mm",
-                            "top_shape", "corner_radius_mm")},
+                            "top_shape", "corner_radius_mm", "drawer_width_mm", "drawer_height_mm",
+                            "drawer_align", "drawer_insert", "compartments_mm")},
                 # plan shapes the top may take; a round top's diameter range
                 "shapes": list(d.shapes),
                 "round_limits": list(round_limits(d) or []) if "round" in d.shapes else [],
                 "roles": {k: {"kind": r.kind, "tier_role": r.tier_role or k} for k, r in d.roles.items()},
                 # what each compartment can have in front of it (SH-B), in the order to offer them
-                "fronts": [{"id": k, "label": v.get("label", k)}
+                "fronts": [{"id": k, "label": v.get("label", k), "pros": v.get("pros", ""), "cons": v.get("cons", "")}
                            for k, v in d.params.get("fronts", {}).get("kinds", {}).items()]
                 if "fronts" in d.controls else [],
                 # storage benches: lift_off or hinged, from the lid joint's connection
@@ -115,6 +116,12 @@ def catalog_json(cat: Catalog) -> dict:
         "connections": {
             c.id: {"name": c.connection, "params": {k: v for k, v in c.params.items() if k != "holes"}}
             for c in cat.connections.values()
+        },
+        # where a table's drawers may sit, and the dividers any drawer may take (drawers.yaml)
+        "drawers": {
+            "aligns": [{"id": k, **v} for k, v in cat.drawer_options.get("aligns", {}).items()],
+            "inserts": [{"id": k, "label": v["label"], "pros": v.get("pros", ""), "cons": v.get("cons", "")}
+                        for k, v in cat.drawer_options.get("inserts", {}).items()],
         },
         "rules": {
             **{r.id: r.rule + ": " + r.threshold for r in cat.safety_rules.values()},

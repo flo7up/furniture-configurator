@@ -30,6 +30,8 @@ from .spec import DesignSpec, label, label_joint, option_and_template, round_lim
 MEASURES = ("length", "width", "thickness")
 EPS = 0.5  # mm: smaller differences are rounding
 DISCRETE = {"size_mark", "leg_section_mm", "shelves", "drawers"}
+# drawer sizes at a table or desk, unset until changed: the value they came out as (st01_frame layout)
+DRAWER_SIZES = {"drawer_width_mm": "front_width_mm", "drawer_height_mm": "front_height_mm"}
 MAX_CHANGES = 6  # change lines in one summary; the rest are counted
 _NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
 
@@ -107,13 +109,24 @@ class Session:
             self._cache[key] = Variant(patch, r, parts)
         return self._cache[key]
 
+    @cached_property
+    def layout(self) -> dict[str, Any]:
+        """What the drawer controls may offer for this piece (the generator's analysis)."""
+        a = self.base.result.assembly
+        return a.analysis.get("layout", {}) if a else {}
+
     def current(self, control: str) -> Any:
         if control == "leg_section_mm" and self.spec.leg_section_mm is None:
             legs = self.base.result.assembly.materials.get("legs") if self.base.result.assembly else None
             return legs.width_mm if legs else None
+        if control in DRAWER_SIZES and getattr(self.spec, control) is None:
+            return self.layout.get(DRAWER_SIZES[control])  # as wide as fits; as high as the aprons
         return getattr(self.spec, control)
 
     def limits(self, control: str) -> tuple[int, int] | None:
+        if control in DRAWER_SIZES:  # what fits this piece, not the style's widest
+            r = self.layout.get(control)
+            return (int(r[0]), int(r[1])) if r and r[1] else None
         lim = self.t.limits.get(control)
         return (int(lim[0]), int(lim[1])) if lim else None
 
@@ -195,6 +208,7 @@ class Session:
         edits += self._setting_edits(used)
         edits += self._shape_edits()
         edits += self._front_edit()
+        edits += self._drawer_edits()
         edits += self._hardware_edits()
         edits.append(self._species_edit())
         edits += self._own_edit()
@@ -344,7 +358,8 @@ class Session:
         ends = sorted((size + (lo - now) * slope, size + (hi - now) * slope))
         own = abs(slope - 1) < 1e-6 and abs(size - now) <= EPS
         return {
-            "id": m, "label": self.measure_label(m), "kind": "number", "control": c, "measure": m,
+            "id": m, "label": label(self.t, c) if c in DRAWER_SIZES else self.measure_label(m), "kind": "number",
+            "control": c, "measure": m,
             "value": _mm(size), "unit": "mm", "min": _mm(ends[0]), "max": _mm(ends[1]), "step": 1,
             "slope": slope,
             "note": "" if own else f"Changes the {self.noun}'s {label(self.t, c).lower()}.",
@@ -402,9 +417,47 @@ class Session:
         return [{
             "id": "front", "label": f"Compartment {i + 1}", "kind": "choice", "control": "fronts", "measure": None,
             "value": (self.spec.fronts or [])[i], "index": i,
-            "choices": [self._choice(k, v.get("label", k), self.front_patch([i], k)) for k, v in kinds.items()],
+            "choices": [self._choice(k, v.get("label", k), self.front_patch([i], k)) | _pros_cons(v)
+                        for k, v in kinds.items()],
             "note": "", "group": False,
         }]
+
+    @cached_property
+    def drawer(self) -> bool:
+        """Whether the clicked part is part of a drawer (it slides out with one)."""
+        a = self.base.result.assembly
+        return bool(a) and any(m.kind == "slide" and self.part.id in m.parts for m in a.movers)
+
+    def _drawer_edits(self) -> list[dict[str, Any]]:
+        """Where a table's drawers sit and the dividers in every drawer, with their pros and cons."""
+        if not self.drawer:
+            return []
+        out = []
+        dopt = self.cat.drawer_options
+        n = self.spec.drawers or 0
+        if "drawer_align" in self.t.controls and n:
+            now = self.spec.drawer_align or "center"
+            out.append({
+                "id": "drawer_align", "label": label(self.t, "drawer_align"), "kind": "choice",
+                "control": "drawer_align", "measure": None, "value": now,
+                "value_label": dopt["aligns"][now]["label"],
+                "choices": [
+                    self._choice(k, v["label"], {"drawer_align": k}) | _pros_cons(v)
+                    for k, v in dopt.get("aligns", {}).items() if n >= v.get("min_drawers", 1)
+                ],
+                "note": "", "group": n > 1,
+            })
+        if "drawer_insert" in self.t.controls:
+            now = self.spec.drawer_insert or "none"
+            out.append({
+                "id": "drawer_insert", "label": label(self.t, "drawer_insert"), "kind": "choice",
+                "control": "drawer_insert", "measure": None, "value": now,
+                "value_label": dopt["inserts"][now]["label"],
+                "choices": [self._choice(k, v["label"], {"drawer_insert": k}) | _pros_cons(v)
+                            for k, v in dopt.get("inserts", {}).items()],
+                "note": "Loose plywood dividers in every drawer; they lift out for cleaning.", "group": False,
+            })
+        return out
 
     # ---- fittings ------------------------------------------------------------------------------------
 
@@ -453,6 +506,7 @@ class Session:
                 c = self.cat.connections[js.connection]
                 ch = self._choice(c.id, c.short or c.connection, self.hardware_patch(kind, c.id))
                 ch["blurb"] = c.blurb
+                ch["pros"], ch["cons"] = c.pros, c.cons
                 if c.params.get("shape"):
                     ch["shape"], ch["finish"] = c.params["shape"], c.params.get("finish", "wood")
                 choices.append(ch)
@@ -820,6 +874,10 @@ def _change(before: str, after: str) -> float:
         return 0.0
     x, y = float(a.group()), float(b.group())
     return abs(y - x) / max(abs(x), 1e-6)
+
+
+def _pros_cons(entry: dict[str, Any]) -> dict[str, str]:
+    return {"pros": entry.get("pros", ""), "cons": entry.get("cons", "")}
 
 
 def verdict(v: Variant) -> str:

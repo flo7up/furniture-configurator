@@ -162,3 +162,17 @@ def test_foundry_requests_go_without_server_side_fallbacks(monkeypatch: Any) -> 
     assert "".join(e.get("text", "") for e in out) == "Hi."
     assert seen[0].startswith("https://fc-demo-ai.services.ai.azure.com/anthropic/v1/messages")
     assert "fallbacks" not in api.requests[0]
+
+
+def test_refused_request_reports_the_reason():
+    import anthropic
+    import httpx
+
+    from furniture_configurator.assistant.agent import friendly
+
+    req = httpx.Request("POST", "https://example.test/v1/messages")
+    body = {"type": "error", "error": {"type": "invalid_request_error", "message": "tools.4: schema too complex"}}
+    e = anthropic.BadRequestError("bad", response=httpx.Response(400, request=req), body=body)
+    assert "(400)" in friendly(e) and "Reason: tools.4: schema too complex" in friendly(e)
+    busy = anthropic.APIStatusError("busy", response=httpx.Response(503, request=req), body=body)
+    assert "Reason" not in friendly(busy)

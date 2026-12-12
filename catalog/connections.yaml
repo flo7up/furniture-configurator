@@ -31,6 +31,8 @@ connections:
   connection: Dowel joint
   short: Dowels
   blurb: 'Glued beech dowels: no metal shows, stiff once the glue has set; needs a dowel jig.'
+  pros: No metal shows; very stiff once the glue has set
+  cons: Needs a dowel jig and careful drilling; cannot be taken apart again
   shop_term: Holzdübel geriffelt
   hardware_spec: Fluted beech dowels, e.g. 6/8/10 mm
   drilling: Dowel jig, depth just over half dowel length
@@ -124,6 +126,8 @@ connections:
   connection: Corner bracket + hanger bolt
   short: Corner brackets
   blurb: 'A steel bracket and hanger bolt in each corner: strong, and the legs come off for moving.'
+  pros: Strong, and the legs come off for moving
+  cons: Steel shows under the top; the hanger bolts need exact drilling
   shop_term: Tischbein-Eckbeschlag, Stockschraube M8
   hardware_spec: Steel corner plate in apron kerf; M8 hanger bolt in leg
   drilling: Kerf in aprons; pilot for hanger bolt
@@ -205,6 +209,8 @@ connections:
   connection: Angle bracket
   short: Angle brackets
   blurb: 'A small steel angle under each end: quick and forgiving to fit.'
+  pros: Quick and forgiving to fit; unscrews again
+  cons: Small steel angles show from below
   shop_term: Stuhlwinkel / Winkelverbinder
   hardware_spec: e.g. 50x50x15, 20x20x15 mm steel
   drilling: Pilot holes
@@ -388,6 +394,8 @@ connections:
   connection: Shelf pins
   short: Steel pins
   blurb: '5 mm steel pins: shelves move to any row of holes later.'
+  pros: Cheap; spare holes let you move a shelf any time
+  cons: The shelf only rests on them, so a child can lift or slide it off
   shop_term: Bodenträger / Steckbodenträger 5 mm
   hardware_spec: Steel pins in 5 mm holes carry loose shelves
   drilling: 5 mm holes, 12 mm deep, with a drilling template
@@ -413,6 +421,10 @@ connections:
     params_source: Pin size from the listing; hole depth and set-back typical practice
 - id: CN-21
   connection: Wall anchor (anti-tip)
+  short: Steel angle
+  blurb: 'A steel angle from the top rail into a wall plug: the shelf cannot tip forward.'
+  pros: A stiff steel angle, so the unit cannot lean forward at all
+  cons: The unit must stand tight to the wall; a skirting board needs a spacer
   shop_term: Kippsicherung, Winkel + Dübel
   hardware_spec: Steel angle screwed to the unit's top rail and to the wall with a plug
   drilling: Pilot holes in the rail; wall hole for the plug
@@ -450,6 +462,8 @@ connections:
   connection: Drawer runner, ball-bearing, full extension, soft close
   short: Ball-bearing runners
   blurb: 'Steel runners that open fully and close softly; they carry 35 kg.'
+  pros: Open fully, close softly and carry 35 kg
+  cons: The dearest runners; steel shows at the sides when open
   shop_term: Schubladenschiene Vollauszug mit Dämpfung
   hardware_spec: One runner per side, screwed to the bearer (or cabinet side) and to the drawer side
   drilling: Pilot holes only; screw positions from the runner's leaflet
@@ -490,6 +504,8 @@ connections:
   connection: Wooden knob
   short: Wooden knob
   blurb: 'A round pine knob, Ø 40 mm: no corners, oiled with the rest of the piece.'
+  pros: Round, no corners; oiled with the rest of the piece
+  cons: Sticks out 28 mm
   shop_term: Möbelknopf Holz
   hardware_spec: Wooden knob screwed from the inside of the front
   drilling: One through hole for the knob screw
@@ -545,6 +561,8 @@ connections:
   connection: Wooden drawer runners
   short: Wooden runners
   blurb: 'Beech strips the drawer slides on: no metal, quiet, best for light things.'
+  pros: No metal and quiet; only beech strips to buy
+  cons: Open two thirds at most; for light things; want wax now and then
   shop_term: Laufleisten aus Buche (Rechteckleiste)
   hardware_spec: >-
     A beech strip glued and screwed along the bottom of each bearer, and a second strip on the outside of each
@@ -586,6 +604,8 @@ connections:
   connection: Cup hinge, inset door
   short: Cup hinges
   blurb: 'Hidden hinges in a 35 mm cup, inside the cabinet; doors open to 110°.'
+  pros: Hidden, adjustable three ways, and cheap
+  cons: A door can slam shut
   shop_term: Topfscharnier Ø 35 mm für innenliegende Türen
   hardware_spec: >-
     The hinge's cup sits in a 35 mm hole in the back of the door; its arm clips onto a cross mounting plate
@@ -807,6 +827,8 @@ connections:
   connection: Wooden bar handle
   short: Wooden handle
   blurb: 'A pine bridge handle with 128 mm between its screws; oiled with the rest, it matches the wood.'
+  pros: Easy for small hands to grip; matches the wood
+  cons: Two screw holes at exactly 128 mm
   shop_term: Möbelgriff Gehrungsgriff Holz, Lochabstand 128 mm
   hardware_spec: Pine handle screwed from the inside of the front through two holes 128 mm apart
   drilling: Two through holes 128 mm apart, square to the face (a drilling template or a strip with two holes)
@@ -837,6 +859,8 @@ connections:
   connection: Leather pull
   short: Leather pull
   blurb: 'A beige leather loop on two screws 128 mm apart; soft, so nothing hard to bump into.'
+  pros: Soft, so nothing hard to bump a head on
+  cons: Leather wears, and small children chew it
   shop_term: Möbelgriff Leder, Lochabstand 128 mm
   hardware_spec: Leather strap folded into a loop, both ends screwed to the front 128 mm apart
   drilling: Two through holes 128 mm apart for the screws from the inside, or pilot holes if the screws go in from the front
@@ -869,6 +893,8 @@ connections:
   connection: Black bar handle
   short: Black handle
   blurb: 'A matt black metal handle, 128 mm between its screws; calm and modern on light wood.'
+  pros: Calm, modern contrast on light wood
+  cons: Metal edges; costs more than wood
   shop_term: Möbelgriff Metall schwarz matt, Lochabstand 128 mm
   hardware_spec: Metal bar handle screwed from the inside of the front through two holes 128 mm apart
   drilling: Two through holes 128 mm apart, square to the face (a drilling template or a strip with two holes)
@@ -900,6 +926,8 @@ connections:
   connection: Steel bar handle
   short: Steel bar
   blurb: 'A brushed stainless steel bar, 96 mm between its screws; fits narrow fronts too.'
+  pros: Hard-wearing; 96 mm fits narrow fronts
+  cons: Cold metal look; sticks out
   shop_term: Stangengriff Edelstahl gebürstet, Lochabstand 96 mm
   hardware_spec: Stainless steel bar on two feet, screwed from the inside of the front through two holes 96 mm apart
   drilling: Two through holes 96 mm apart, square to the face (a drilling template or a strip with two holes)
@@ -931,6 +959,8 @@ connections:
   connection: Black knob
   short: Black knob
   blurb: 'A small matt black aluminium knob, Ø 30 mm; a quiet dot on each front.'
+  pros: A small, quiet dot on each front
+  cons: Small for very small hands to grip
   shop_term: Möbelknopf Aluminium schwarz matt Ø 30 mm
   hardware_spec: Knob screwed from the inside of the front through one hole
   drilling: One through hole for the knob screw
@@ -960,6 +990,8 @@ connections:
   connection: Finger hole
   short: Finger hole
   blurb: 'A 30 mm hole through the front to pull it by; nothing to buy and nothing sticks out.'
+  pros: Nothing to buy and nothing sticks out
+  cons: Needs a 30 mm bit; dust and small toys fall through
   shop_term: Griffloch
   hardware_spec: None. A round hole through the front, its edges rounded with sandpaper
   drilling: Forstner bit 30 mm, from the face until the centre spur shows at the back, then from the back
@@ -985,6 +1017,8 @@ connections:
   connection: Wooden shelf pins
   short: Wooden pins
   blurb: 'Beech dowels as shelf pins: no metal at all; drill only the holes the pins fill.'
+  pros: No metal at all; matches the wood
+  cons: No spare holes (an empty 8 mm hole traps fingers), so moving a shelf means plugging holes
   shop_term: Holzdübel als Bodenträger
   hardware_spec: Fluted beech dowels 8 x 35 mm pushed into 8 mm holes, half their length standing out under the shelf
   drilling: 8 mm holes, 17 mm deep, with a depth stop; only where a pin goes
@@ -1015,6 +1049,8 @@ connections:
   connection: Cup hinge with soft close, inset door
   short: Soft-close hinges
   blurb: 'Hettich Sensys cup hinges with a built-in damper; the door closes slowly and quietly.'
+  pros: The door closes slowly, so no slammed fingers and no bang
+  cons: About twice the price per hinge
   shop_term: Topfscharnier Sensys mit integrierter Dämpfung, innenliegende Tür
   hardware_spec: >-
     The hinge's cup sits in a 35 mm hole in the back of the door; its arm fits a cross mounting plate screwed to
@@ -1055,3 +1091,115 @@ connections:
       Cup, depth, door thickness and angle from the Hornbach CH listing; boring distance, plate line and hinge count
       as for CN-26. The hinge listing does not say whether a plate comes with it, so the list adds Hettich cross
       plates: check in store that they fit Sensys hinges
+- id: CN-40
+  connection: Shelf pins with a lock
+  short: Shelf locks
+  blurb: 'Hettich shelf locks: a steel pin in a clear plastic catch that keeps the shelf from sliding.'
+  pros: Hold each shelf so it cannot slide off when a child pulls on it
+  cons: Cost more than plain pins; the clear plastic shows a little
+  shop_term: Fachbodensicherung Ø 5 mm
+  hardware_spec: A 5 mm steel pin in a clear plastic catch, pushed into the side; the shelf sits in the catch
+  drilling: 5 mm holes, 12 mm deep, with a drilling template
+  strength: Medium
+  knock_down: 'Yes'
+  tool_tier: T0
+  metal: true
+  min_thickness: 15 mm
+  kid_notes: >-
+    The catch holds the shelf in place, so it does not slide off when pulled; 5 mm holes are below the
+    finger-entrapment band (SF-01)
+  source: Hornbach CH listing 10711986 (Hettich Fachbodensicherung Ø 5 x 9.5 x 26 x 7 mm, "verhindert ein Verrutschen")
+  hardware:
+  - component: shelf-lock-5
+    label: Shelf lock 5 mm
+    stock: CP-48
+    qty: 1
+  params:
+    hole_d_mm: 5
+    hole_depth_mm: 12
+    pin_len_mm: 26
+    from_front_mm: 40
+    holes:
+    - {d_mm: 5, depth_mm: 12, open: true}
+    params_source: >-
+      Pin diameter and size (26 mm high, 10 x 10 mm) from the listing; hole depth and set-back as for CN-20.
+      The listing says the catch stops the shelf slipping; check in store how far it reaches under the shelf
+- id: CN-41
+  connection: Drawer runner, roller, partial extension
+  short: Roller runners
+  blurb: 'White steel runners on nylon rollers: the cheapest bought runners; they pull the drawer shut.'
+  pros: The cheapest bought runners; they pull the drawer shut over the last bit
+  cons: Open 7 to 9 cm short of the full drawer; carry 20 kg; no damper
+  shop_term: Schubladenschiene Teilauszug Rollschubführung
+  hardware_spec: One runner per side, screwed to the bearer (or cabinet side) and along the bottom edge of the drawer side
+  drilling: Pilot holes only; screw positions from the runner's leaflet
+  strength: 20 kg per pair (Hettich listing)
+  knock_down: 'Yes'
+  tool_tier: T0
+  metal: true
+  min_thickness: Drawer sides 12 mm+
+  kid_notes: >-
+    Roll-out catch and double stop keep the drawer in; it pulls itself shut the last few centimetres, without a
+    damper. A travel stop (CN-24) can make it open less far when the piece could tip
+  source: >-
+    Hornbach CH listings 2460915, 2460926, 2460937, 2460948 (Hettich Teilauszug Rollschubführung, 350-500 mm,
+    20 kg, extension loss 70-87 mm, Selbsteinzug, Ausrollsicherung)
+  hardware:
+  - component: roller-runner-{length}
+    label: Roller runner pair {length} mm
+    stock: CP-49
+    qty: 1
+  - component: wood-screw-4x16
+    label: Wood screw 4 x 16 mm
+    stock: CP-28
+    qty: 10
+    length_mm: 16
+    through_mm: 1.5
+    into: rail
+  params:
+    lengths_mm: [350, 400, 450, 500]
+    depth_extra_mm: 3             # minimum carcass depth from the listings: length + 3 mm
+    side_space_mm: 12.5           # per side, between the drawer side and the bearer
+    height_mm: 35
+    min_side_mm: 40               # drawer side at least this high for the runner and its screws
+    bottom_space_mm: 3
+    travel: partial
+    mount: bottom                 # the drawer half runs along the bottom edge of the drawer side
+    extension_loss_mm: {350: 70, 400: 70, 450: 80, 500: 87}
+    load_kg: 20
+    params_source: >-
+      Lengths, minimum depth, extension loss and load from the Hornbach CH listings; 12.5 mm side space and 35 mm
+      height are typical for roller runners, check the leaflet in store
+- id: CN-42
+  connection: Anti-tip strap
+  short: Anti-tip straps
+  blurb: 'Two webbing straps from the top rail to the wall: the shelf can stand a little off the wall.'
+  pros: Bridges a gap to the wall, such as over a skirting board; unscrews to move the shelf
+  cons: A strap holds only in pull and gives a little first; bought at OBI, a second shop
+  shop_term: Möbel-Kippsicherung (Gurt)
+  hardware_spec: A webbing strap screwed to the unit's top rail and to the wall with a plug; one strap per side
+  drilling: Pilot holes in the rail; wall hole for the plug
+  strength: Holds the unit upright; not a load-bearing hanger
+  knock_down: 'Yes'
+  tool_tier: T0
+  metal: true
+  power_tools: true
+  min_thickness: '-'
+  kid_notes: Fit before loading the shelves and pull the strap tight; choose plugs for your wall type (SF-15)
+  source: OBI CH listing 5623137 (Reer Möbel-Kipp-Sicherung, two straps with fixings)
+  hardware:
+  - component: anti-tip-strap
+    label: Anti-tip strap
+    stock: CP-50
+    qty: 1
+  - component: wall-plug-6
+    label: Wall plug 6 mm with screw
+    stock: CP-30
+    qty: 1
+  params:
+    per_unit: 2
+    holes:
+    - {d_mm: 3, depth_mm: 12, open: false}
+    params_source: >-
+      Two straps per pack from the listing; the listing does not say whether wall plugs come with it, so one plug
+      per strap is bought: check in store

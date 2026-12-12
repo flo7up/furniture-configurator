@@ -109,7 +109,7 @@ def test_design_json_lists_the_fittings_to_choose(cat):
     assert all(o["blurb"] for o in by["knob"]["options"])
     assert not by["door_hinge"]["picked"] and by["door_hinge"]["count"] == 4
     opts = {o["id"]: o for o in catalog_json(cat)["options"]}
-    assert opts["SH-A"]["hardware"] == {"loose_shelf": ["CN-20", "CN-38"]}
+    assert opts["SH-A"]["hardware"] == {"loose_shelf": ["CN-20", "CN-38", "CN-40"], "wall": ["CN-21", "CN-42"]}
     assert opts["PT-B"]["hardware"] == {}
 
 

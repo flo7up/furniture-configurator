@@ -292,15 +292,28 @@ def check_knee_room(asm: Assembly, ctx: Context) -> CheckResult | None:
         return None
     need = ctx.seat_height_mm + body.knee_rise_mm + c["margin_mm"]
     passed = knee >= need
+    # drawers deeper than the aprons in the middle of the front set the knee room (generators/st01_frame.py)
+    label = next(m.label for m in asm.measurements if m.id == "knee_room")
+    drawers = label.endswith("drawers")
+    under = "drawers" if drawers else "aprons" if asm.structure == "ST-01" else "top"
+    fix = ""
+    if not passed and drawers:
+        lay = asm.analysis.get("layout", {})
+        lo = (lay.get("drawer_height_mm") or [0])[0]
+        fix = (f"Make the drawer fronts shallower (from {lo} mm, the aprons' height), or put narrower drawers at "
+               "both ends so the middle stays free for knees.")
+    elif not passed:
+        fix = _knee_fix(ctx)
     return CheckResult(
         rule=c["rule"], title="Knee room", status="pass" if passed else "fail",
         summary=(
             f"Seat {ctx.seat_height_mm} mm + knee {body.knee_rise_mm} mm + {c['margin_mm']} mm clearance "
-            f"needs {need} mm under the {'aprons' if asm.structure == 'ST-01' else 'top'}; there are {knee:.0f} mm."
+            f"needs {need} mm under the {under}; there are {knee:.0f} mm."
         ),
         measured=f"{knee:.0f} mm", limit=f"at least {need} mm",
-        fix="" if passed else _knee_fix(ctx),
-        focus=[p.id for p in asm.parts if p.kind == "rail"] if not passed else [],
+        fix=fix,
+        focus=([p.id for p in asm.parts if p.id.endswith("-front")] if drawers
+               else [p.id for p in asm.parts if p.kind == "rail"]) if not passed else [],
         **_meta(cat, "knee_room"),
     )
 

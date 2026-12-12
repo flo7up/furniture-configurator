@@ -1,5 +1,7 @@
+import { useRef } from "react";
 import type {
-  CatalogInfo, Control, CutoutSpec, DesignResult, DesignSpec, HardwareChoice, OptionInfo, Preset, TopShape,
+  CatalogInfo, Control, CutoutSpec, DesignResult, DesignSpec, DrawerAlign, DrawerInsert, HardwareChoice, Layout,
+  OptionInfo, Preset, ProsCons, TopShape,
 } from "../types";
 import { HandleGlyph, ProductPictogram, StructurePictogram } from "./icons";
 
@@ -23,6 +25,11 @@ export interface Values {
   leg_inset_mm: number;
   drawers: number | null;
   fronts: string[] | null;
+  drawer_width_mm: number | null;
+  drawer_height_mm: number | null;
+  drawer_align: DrawerAlign | null;
+  drawer_insert: DrawerInsert | null;
+  compartments_mm: number[] | null;
   species: Record<string, string>;
   prefs: string[];
   top_shape: TopShape | null;
@@ -113,6 +120,275 @@ function OwnParts({
   );
 }
 
+/** What speaks for and against one choice, on one quiet line. */
+export function ProsConsLine({ item }: { item?: ProsCons | null }) {
+  if (!item || (!item.pros && !item.cons)) return null;
+  return (
+    <p className="pc-line">
+      {item.pros && (
+        <span className="pc-pro">
+          <b aria-label="For">+</b> {item.pros}
+        </span>
+      )}
+      {item.cons && (
+        <span className="pc-con">
+          <b aria-label="Against">−</b> {item.cons}
+        </span>
+      )}
+    </p>
+  );
+}
+
+/** Every choice side by side, folded away until asked for. */
+function Compare({ items, active, title = "Compare" }: {
+  items: ({ id: string; name: string } & ProsCons)[];
+  active: string;
+  title?: string;
+}) {
+  if (!items.some((i) => i.pros || i.cons)) return null;
+  return (
+    <details className="disclose compare">
+      <summary>{title}</summary>
+      <ul>
+        {items.map((i) => (
+          <li key={i.id} className={i.id === active ? "current" : ""}>
+            <b>{i.name}</b>
+            <ProsConsLine item={i} />
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** The last layout the server reported for this style: the controls keep their ranges while a change fails. */
+function useLayout(result: DesignResult | null, option: string): Layout {
+  const last = useRef<{ option: string; layout: Layout } | null>(null);
+  if (result?.layout && result.spec.option === option) last.current = { option, layout: result.layout };
+  return last.current && last.current.option === option ? last.current.layout : {};
+}
+
+/** Drawers under a table's or desk's top: how many, then (folded away) their size, position and dividers. */
+function Drawers({
+  catalog, option, values, result, update,
+}: {
+  catalog: CatalogInfo;
+  option: OptionInfo;
+  values: Values;
+  result: DesignResult | null;
+  update: (patch: Partial<DesignSpec>) => void;
+}) {
+  const lim = option.limits;
+  const layout = useLayout(result, option.id);
+  const n = values.drawers ?? 0;
+  const aligns = (catalog.drawers?.aligns ?? []).filter((a) => n >= (a.min_drawers ?? 1));
+  const inserts = catalog.drawers?.inserts ?? [];
+  const wRange = layout.drawer_width_mm && layout.drawer_width_mm[1] > 0 ? layout.drawer_width_mm : lim.drawer_width_mm;
+  const hRange = layout.drawer_height_mm ?? lim.drawer_height_mm;
+  const width = values.drawer_width_mm ?? layout.front_width_mm ?? wRange?.[1] ?? 0;
+  const height = values.drawer_height_mm ?? layout.front_height_mm ?? hRange?.[0] ?? 0;
+  const align = values.drawer_align ?? "center";
+  const insert = values.drawer_insert ?? "none";
+  const setCount = (k: number) =>
+    update({
+      drawers: k, drawer_travel_mm: null, drawer_width_mm: null,
+      drawer_align: k < 2 && values.drawer_align === "sides" ? null : values.drawer_align,
+    });
+  return (
+    <section>
+      <h3>Drawers</h3>
+      <div className="field">
+        <div className="seg">
+          {Array.from({ length: lim.drawers[1] - lim.drawers[0] + 1 }, (_, k) => lim.drawers[0] + k).map((k) => (
+            <button key={k} className={n === k ? "active" : ""} onClick={() => setCount(k)}>
+              {k === 0 ? "None" : k}
+            </button>
+          ))}
+        </div>
+        {n > 0 && <DrawerNote result={result} />}
+      </div>
+      {n > 0 && (
+        <details className="disclose">
+          <summary>
+            Size and position
+            <span className="disclose-value">
+              {Math.round(width)} × {Math.round(height)} mm, {(aligns.find((a) => a.id === align)?.label ?? align).toLowerCase()}
+            </span>
+          </summary>
+          {wRange && (
+            <Slider
+              label="Front width"
+              value={Math.round(width)}
+              min={wRange[0]}
+              max={Math.max(wRange[0], wRange[1])}
+              step={2}
+              onChange={(v) => update({ drawer_width_mm: v, drawer_travel_mm: null })}
+              hint={values.drawer_width_mm !== null ? undefined : align === "sides" ? "leaves the middle free for knees" : "as wide as fits"}
+            />
+          )}
+          {hRange && (
+            <Slider
+              label="Front height"
+              value={Math.round(height)}
+              min={hRange[0]}
+              max={Math.max(hRange[0], hRange[1])}
+              step={5}
+              onChange={(v) => update({ drawer_height_mm: v, drawer_travel_mm: null })}
+              hint={height > hRange[0] ? "hangs below the aprons" : "as high as the aprons"}
+            />
+          )}
+          {aligns.length > 1 && (
+            <div className="field">
+              <label>Position</label>
+              <div className="seg" role="radiogroup" aria-label="Drawer position">
+                {aligns.map((a) => (
+                  <button
+                    key={a.id}
+                    role="radio"
+                    aria-checked={align === a.id}
+                    className={align === a.id ? "active" : ""}
+                    onClick={() => update({ drawer_align: a.id === "center" ? null : a.id, drawer_travel_mm: null })}
+                  >
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+              <ProsConsLine item={aligns.find((a) => a.id === align)} />
+            </div>
+          )}
+          {(values.drawer_width_mm !== null || values.drawer_height_mm !== null || values.drawer_align !== null) && (
+            <button
+              className="link fit-reset"
+              onClick={() => update({ drawer_width_mm: null, drawer_height_mm: null, drawer_align: null, drawer_travel_mm: null })}
+            >
+              Back to as wide as fits, as high as the aprons, centred
+            </button>
+          )}
+        </details>
+      )}
+      {n > 0 && has(option, "drawer_insert") && (
+        <DividerChoice inserts={inserts} insert={insert} update={update} />
+      )}
+    </section>
+  );
+}
+
+function has(option: OptionInfo, c: Control) {
+  return option.controls.includes(c);
+}
+
+/** Loose dividers in every drawer, folded away. */
+function DividerChoice({ inserts, insert, update }: {
+  inserts: NonNullable<CatalogInfo["drawers"]>["inserts"];
+  insert: DrawerInsert;
+  update: (patch: Partial<DesignSpec>) => void;
+}) {
+  if (!inserts.length) return null;
+  const now = inserts.find((i) => i.id === insert);
+  return (
+    <details className="disclose">
+      <summary>
+        Dividers
+        <span className="disclose-value">{insert === "none" ? "none" : `${now?.label} compartments`}</span>
+      </summary>
+      <div className="field">
+        <div className="seg" role="radiogroup" aria-label="Drawer dividers">
+          {inserts.map((i) => (
+            <button
+              key={i.id}
+              role="radio"
+              aria-checked={insert === i.id}
+              className={insert === i.id ? "active" : ""}
+              onClick={() => update({ drawer_insert: i.id === "none" ? null : i.id })}
+            >
+              <InsertGlyph id={i.id} /> {i.label}
+            </button>
+          ))}
+        </div>
+        <ProsConsLine item={now} />
+        <p className="fine">Loose plywood dividers in every drawer; they lift out for cleaning.</p>
+      </div>
+    </details>
+  );
+}
+
+/** A drawer seen from above with its dividers. */
+function InsertGlyph({ id }: { id: DrawerInsert }) {
+  const along = { none: 0, two: 1, three: 2, grid: 2 }[id];
+  const across = id === "grid" ? 1 : 0;
+  const s = { fill: "none", stroke: "currentColor", strokeWidth: 1.4 };
+  return (
+    <svg viewBox="0 0 20 14" width="18" height="13" aria-hidden>
+      <rect x="1" y="1" width="18" height="12" rx="1.5" {...s} />
+      {Array.from({ length: along }, (_, k) => {
+        const x = 1 + (18 * (k + 1)) / (along + 1);
+        return <line key={"a" + k} x1={x} y1={1} x2={x} y2={13} {...s} />;
+      })}
+      {across > 0 && <line x1={1} y1={7} x2={19} y2={7} {...s} />}
+    </svg>
+  );
+}
+
+/** The clear height of each compartment, folded away: set one and the ones left on equal share the rest. */
+function Compartments({ option, values, result, update }: {
+  option: OptionInfo;
+  values: Values;
+  result: DesignResult | null;
+  update: (patch: Partial<DesignSpec>) => void;
+}) {
+  const layout = useLayout(result, option.id);
+  const n = (values.shelves ?? 2) - 1;
+  const actual = layout.compartments_mm ?? [];
+  const total = layout.compartments_total_mm ?? 0;
+  const least = layout.min_gap_mm ?? 150;
+  if (n < 2 || actual.length !== n || !total) return null;
+  const set = values.compartments_mm && values.compartments_mm.length === n ? values.compartments_mm : Array(n).fill(0);
+  const custom = set.some((v) => v > 0);
+  /** Heights with compartment i set to v; at least one other stays on equal share (the lowest one if none). */
+  const withValue = (i: number, v: number) => {
+    const next = set.map((x, j) => (j === i ? v : x));
+    if (!next.some((x, j) => j !== i && x === 0)) next[i === n - 1 ? n - 2 : n - 1] = 0;
+    return next;
+  };
+  const maxFor = (i: number) => {
+    const next = withValue(i, least);
+    const fixed = next.reduce((s, x, j) => s + (j !== i && x > 0 ? x : 0), 0);
+    const free = next.filter((x, j) => j !== i && x === 0).length;
+    return Math.max(least, Math.floor((total - fixed - free * least) / 10) * 10);
+  };
+  const fronts = values.fronts ?? [];
+  const kinds = new Map((option.fronts ?? []).map((k) => [k.id, k.label]));
+  return (
+    <details className="disclose">
+      <summary>
+        Compartment heights
+        <span className="disclose-value">{custom ? "your own" : "all equal"}</span>
+      </summary>
+      {actual.map((h, i) => {
+        const kind = fronts[i] && fronts[i] !== "open" ? kinds.get(fronts[i]) : null;
+        return (
+          <Slider
+            key={i}
+            label={`${i + 1}${i === 0 ? " (top)" : i === n - 1 ? " (bottom)" : ""}${kind ? ` · ${kind}` : ""}`}
+            value={Math.round(h)}
+            min={least}
+            max={maxFor(i)}
+            step={10}
+            onChange={(v) => update({ compartments_mm: withValue(i, v), drawer_travel_mm: null })}
+            hint={set[i] === 0 ? "shares what is left" : undefined}
+          />
+        );
+      })}
+      {custom && (
+        <button className="link fit-reset" onClick={() => update({ compartments_mm: null, drawer_travel_mm: null })}>
+          Make them all equal again
+        </button>
+      )}
+      <p className="fine">Clear height inside each compartment, top to bottom.</p>
+    </details>
+  );
+}
+
 /** What the drawers came out as: inside size and how far they open (a travel stop when the piece could tip). */
 function DrawerNote({ result }: { result: DesignResult | null }) {
   const m = (id: string) => result?.measurements?.find((x) => x.id === id);
@@ -179,6 +455,7 @@ function Fittings({
               })}
             </div>
             {current?.blurb && <p className="field-note">{current.blurb}</p>}
+            <Compare items={h.options} active={now} />
             {picked && (
               <button className="link fit-reset" onClick={() => pick(h.joint, null)}>
                 Let the cost level and your settings choose
@@ -311,7 +588,10 @@ const FRONT_HINT: Record<string, string> = {
 };
 
 /** A front per compartment, drawn as a small elevation of the shelf: top compartment first. */
-function Fronts({ option, values, update }: { option: OptionInfo; values: Values; update: (p: Partial<DesignSpec>) => void }) {
+function Fronts({ catalog, option, values, result, update }: {
+  catalog: CatalogInfo; option: OptionInfo; values: Values; result: DesignResult | null;
+  update: (p: Partial<DesignSpec>) => void;
+}) {
   const kinds = option.fronts ?? [];
   const n = (values.shelves ?? 2) - 1;
   const list = alignFronts(values.fronts ?? [], n);
@@ -341,6 +621,15 @@ function Fronts({ option, values, update }: { option: OptionInfo; values: Values
           </li>
         ))}
       </ol>
+      <Compare items={kinds.map((k) => ({ ...k, name: k.label }))} active="" title="Compare fronts" />
+      {option.controls.includes("compartments_mm") && <Compartments option={option} values={values} result={result} update={update} />}
+      {option.controls.includes("drawer_insert") && list.includes("drawer") && (
+        <DividerChoice
+          inserts={catalog.drawers?.inserts ?? []}
+          insert={values.drawer_insert ?? "none"}
+          update={update}
+        />
+      )}
     </section>
   );
 }
@@ -548,6 +837,9 @@ export function DesignPanel({
             onChange={(v) => update({ shelves: v })}
           />
         )}
+        {has("compartments_mm") && !has("fronts") && (
+          <Compartments option={option} values={values} result={result} update={update} />
+        )}
         {option.presets.length > 0 && (
           <div className="presets">
             {option.presets.map((p) => (
@@ -566,26 +858,10 @@ export function DesignPanel({
         )}
       </section>
 
-      {has("fronts") && <Fronts option={option} values={values} update={update} />}
+      {has("fronts") && <Fronts catalog={catalog} option={option} values={values} result={result} update={update} />}
 
       {has("drawers") && values.drawers !== null && lim.drawers && (
-        <section>
-          <h3>Drawers</h3>
-          <div className="field">
-            <div className="seg">
-              {Array.from({ length: lim.drawers[1] - lim.drawers[0] + 1 }, (_, k) => lim.drawers[0] + k).map((n) => (
-                <button
-                  key={n}
-                  className={values.drawers === n ? "active" : ""}
-                  onClick={() => update({ drawers: n, drawer_travel_mm: null })}
-                >
-                  {n === 0 ? "None" : n}
-                </button>
-              ))}
-            </div>
-            {values.drawers > 0 && <DrawerNote result={result} />}
-          </div>
-        </section>
+        <Drawers catalog={catalog} option={option} values={values} result={result} update={update} />
       )}
 
       {(has("leg_section_mm") || has("leg_inset_mm")) && (

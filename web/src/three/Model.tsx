@@ -28,6 +28,7 @@ export interface ViewState {
   joints: Set<string> | null; // hardware drawn; null = all
   labels: boolean;
   open?: number; // drawers, doors and flaps: target 0 closed .. 1 open (only when assembled)
+  play?: boolean; // open and close them again and again, one after another, to show how they move
   group?: Set<string>; // parts a change to the selected part would also touch (the other legs)
 }
 
@@ -380,7 +381,28 @@ function PartMesh({
 
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const DURATION = 1.05; // seconds for one explode or assemble move
-const OPEN_DURATION = 0.9; // seconds to open or close the drawers, doors and flaps
+const OPEN_DURATION = 0.9; // seconds to open or close one drawer, door or flap
+const OPEN_STAGGER = 0.16; // seconds between one front starting to move and the next
+/** The motion loop: open, stay open, close, stay closed (seconds). */
+const LOOP = { open: 1.2, hold: 1.1, close: 1.0, rest: 0.8 };
+const LOOP_LEN = LOOP.open + LOOP.hold + LOOP.close + LOOP.rest;
+
+/** How far open a front is at time `t` of the motion loop (it starts opening at 0). */
+function loopAt(t: number): number {
+  const u = ((t % LOOP_LEN) + LOOP_LEN) % LOOP_LEN;
+  if (u < LOOP.open) return easeInOutCubic(u / LOOP.open);
+  if (u < LOOP.open + LOOP.hold) return 1;
+  if (u < LOOP.open + LOOP.hold + LOOP.close) return 1 - easeInOutCubic((u - LOOP.open - LOOP.hold) / LOOP.close);
+  return 0;
+}
+
+interface Opening {
+  from: number;
+  to: number;
+  t: number;
+  now: number;
+  wait: number; // seconds before this front starts its move
+}
 const STAGGER = 0.38; // share of the move spent starting parts one after another
 
 /**
@@ -391,21 +413,63 @@ const STAGGER = 0.38; // share of the move spent starting parts one after anothe
 function useExplode(result: ModelResult, view: ViewState, live: MutableRefObject<LiveState>) {
   const invalidate = useThree((s) => s.invalidate);
   const state = useRef({ from: new Map<string, number>(), to: 0, t: 1 });
-  const opening = useRef({ from: 0, to: 0, t: 1, now: 0 });
   const openTarget = view.explode > 0.05 ? 0 : (view.open ?? 0);
-  const movers = useMemo(() => result.movers ?? [], [result.movers]);
+  const play = !!view.play && view.explode <= 0.05 && !view.instant;
+  // fronts move one after another: top to bottom, then left to right, like a hand going along them
+  const movers = useMemo(() => {
+    const at = new Map(result.parts.map((p) => [p.id, p.center]));
+    const key = (m: MoverData) => {
+      const cs = m.parts.map((id) => at.get(id)).filter((c): c is Vec3 => !!c);
+      const mean = (k: number) => (cs.length ? cs.reduce((a, c) => a + c[k], 0) / cs.length : 0);
+      return { z: Math.round(mean(2) / 60), x: mean(0) };
+    };
+    return [...(result.movers ?? [])]
+      .map((m) => ({ m, k: key(m) }))
+      .sort((a, b) => b.k.z - a.k.z || a.k.x - b.k.x)
+      .map(({ m }) => m);
+  }, [result.movers, result.parts]);
+  const opening = useRef(new Map<string, Opening>());
+  const loop = useRef({ t: 0, on: false });
+  const stagger = movers.length > 1 ? Math.min(OPEN_STAGGER, (LOOP.hold * 0.8) / (movers.length - 1)) : 0;
   const byMover = useMemo(() => {
     const parts = new Map<string, MoverData>();
     for (const m of movers) for (const id of [...m.parts, ...m.joints]) parts.set(id, m);
     return parts;
   }, [movers]);
   useEffect(() => {
-    const o = opening.current;
-    o.from = o.now;
-    o.to = openTarget;
-    o.t = view.instant ? 1 : 0;
+    const all = opening.current;
+    const n = movers.length;
+    movers.forEach((m, i) => {
+      const o = all.get(m.id) ?? { from: 0, to: 0, t: 1, now: 0, wait: 0 };
+      all.set(m.id, o);
+      o.from = o.now;
+      o.to = openTarget;
+      o.t = view.instant ? 1 : 0;
+      // opening starts at the first front, closing at the last, so the motion runs along and back
+      o.wait = view.instant || o.from === o.to ? 0 : (openTarget > o.from ? i : n - 1 - i) * stagger;
+      if (view.instant) o.now = o.to;
+    });
     invalidate();
-  }, [openTarget, view.instant, invalidate]);
+  }, [openTarget, view.instant, movers, stagger, invalidate]);
+  useEffect(() => {
+    const l = loop.current;
+    if (play) {
+      // start where the fronts are: closing first if they stand open, else opening
+      const open = movers.some((m) => (opening.current.get(m.id)?.now ?? 0) > 0.5);
+      l.t = open ? LOOP.open + LOOP.hold : 0;
+      l.on = true;
+    } else if (l.on) {
+      // stop: every front goes from where it is to the view's target
+      l.on = false;
+      for (const o of opening.current.values()) {
+        o.from = o.now;
+        o.to = openTarget;
+        o.t = 0;
+        o.wait = 0;
+      }
+    }
+    invalidate();
+  }, [play]); // eslint-disable-line react-hooks/exhaustive-deps
   const order = useMemo(() => {
     const mags = result.parts.map((p) => [p.id, Math.hypot(...p.explode)] as const);
     const out = [...mags].sort((a, b) => b[1] - a[1]).map(([id]) => id);
@@ -430,15 +494,33 @@ function useExplode(result: ModelResult, view: ViewState, live: MutableRefObject
   useFrame((_, dt) => {
     const s = state.current;
     if (s.t < 1) s.t = Math.min(1, s.t + Math.min(dt, 0.1) / DURATION);
-    const o = opening.current;
-    if (o.t < 1) o.t = Math.min(1, o.t + Math.min(dt, 0.1) / OPEN_DURATION);
-    o.now = o.from + (o.to - o.from) * easeInOutCubic(o.t);
+    const step = Math.min(dt, 0.1);
+    const l = loop.current;
+    if (l.on) l.t += step;
+    let moving = l.on;
     if (!live.current.moved) live.current.moved = new Map();
     const moved = live.current.moved;
     moved.clear();
-    if (o.now > 1e-4) {
-      const poses = new Map(movers.map((m) => [m.id, moverPose(m, o.now)]));
-      for (const [id, m] of byMover) moved.set(id, poses.get(m.id)!);
+    const poses = new Map<string, Moved>();
+    movers.forEach((m, i) => {
+      const o = opening.current.get(m.id);
+      if (!o) return;
+      if (l.on) o.now = loopAt(l.t - i * stagger);
+      else if (o.wait > 0) {
+        o.wait -= step;
+        moving = true;
+      } else {
+        if (o.t < 1) {
+          o.t = Math.min(1, o.t + step / OPEN_DURATION);
+          moving = true;
+        }
+        o.now = o.from + (o.to - o.from) * easeInOutCubic(o.t);
+      }
+      if (o.now > 1e-4) poses.set(m.id, moverPose(m, o.now));
+    });
+    for (const [id, m] of byMover) {
+      const pose = poses.get(m.id);
+      if (pose) moved.set(id, pose);
     }
     let mean = 0;
     let any = false;
@@ -470,7 +552,7 @@ function useExplode(result: ModelResult, view: ViewState, live: MutableRefObject
     }
     const sink = Math.max(0, -bottom);
     live.current.lift = sink + Math.min(0.012, sink);
-    if (s.t < 1 || o.t < 1) invalidate();
+    if (s.t < 1 || moving) invalidate();
   }, -1);
 }
 

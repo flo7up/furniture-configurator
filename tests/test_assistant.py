@@ -23,6 +23,10 @@ from furniture_configurator.assistant.tools import (
     tool_definitions,
 )
 
+# keep values of the plain-typed drawer and compartment inputs (strict schema: every field present)
+KEEP_DRAWERS = {"drawer_width_mm": 0, "drawer_height_mm": 0, "drawer_align": "keep", "drawer_insert": "keep",
+                "compartments_mm": []}
+
 
 def _transport_module() -> Any:
     """The httpx flavour the installed SDK is built on (httpx2 for anthropic 2.x)."""
@@ -89,7 +93,7 @@ def tool(name: str, input: dict[str, Any], id: str = "toolu_1") -> dict[str, Any
 def design_input(cat: Any, **values: Any) -> dict[str, Any]:
     """A full update_design input: every field present (strict schema), null (or its keep value) unless given."""
     props = tool_definitions(cat)[1]["input_schema"]["properties"]
-    return {k: None for k in props} | {"note": "", "top_shape": "keep", "corner_radius_mm": 0} | values
+    return {k: None for k in props} | {"note": "", "top_shape": "keep", "corner_radius_mm": 0, **KEEP_DRAWERS} | values
 
 
 ADVICE = {
@@ -154,8 +158,10 @@ def test_tool_schemas_are_strict(cat: Any) -> None:
     assert [t["name"] for t in tools] == [
         "list_options", "update_design", "get_design_details", "show_in_3d", "add_part", "add_opening",
         "remove_own", "note_wish", "review_with_team"]
+    # Only the big inputs are strict: one grammar for all strict tools must stay small enough for the API.
+    assert [t["name"] for t in tools if t.get("strict")] == ["update_design", "add_part"]
     for t in tools:
-        assert t["strict"] is True and t["eager_input_streaming"] is True
+        assert t["eager_input_streaming"] is True
         schema = t["input_schema"]
         assert schema["additionalProperties"] is False
         assert set(schema["required"]) == set(schema["properties"])
@@ -205,7 +211,8 @@ def test_show_in_3d_only_points_at_real_parts(cat: Any) -> None:
     session = DesignSession(cat=cat, on_event=events.append)
     out = run_tool(session, "show_in_3d", {"view": "front", "exploded": True, "highlight": ["top", "x"], "step": 99})
     assert out == {"shown": True, "highlight": ["top"], "step": None}
-    assert events[-1] == {"type": "view", "view": "front", "exploded": True, "highlight": ["top"], "step": None}
+    assert events[-1] == {"type": "view", "view": "front", "exploded": True, "opened": False, "highlight": ["top"],
+                          "step": None}
 
 
 def test_details_and_overview(cat: Any) -> None:
