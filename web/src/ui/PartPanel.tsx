@@ -212,7 +212,7 @@ export function PartPanel({
           <div className="part-title">{p?.name ?? "Part"}</div>
           {p && g && (
             <div className="part-sub">
-              {g.count > 1 ? `${g.index} of ${g.count} ${g.many} · ` : ""}
+              {p.own ? "Designed for this piece · " : g.count > 1 ? `${g.index} of ${g.count} ${g.many} · ` : ""}
               {p.species_name} · {p.length_mm} × {p.width_mm} × {p.thickness_mm} mm
             </div>
           )}

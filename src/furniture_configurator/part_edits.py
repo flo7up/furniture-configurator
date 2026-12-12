@@ -24,13 +24,15 @@ from pydantic import ValidationError
 from .assembly import Part
 from .catalog import Catalog
 from .design import DesignResult, build
-from .spec import DesignSpec, label, option_and_template, with_defaults
+from .spec import DesignSpec, label, option_and_template, round_limits, with_defaults
 
 MEASURES = ("length", "width", "thickness")
 EPS = 0.5  # mm: smaller differences are rounding
 DISCRETE = {"size_mark", "leg_section_mm", "shelves", "drawers"}
 MAX_CHANGES = 6  # change lines in one summary; the rest are counted
 _NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
+
+SHAPE_NAMES = {"rectangle": "Rectangle", "rounded": "Rounded corners", "round": "Round", "oval": "Oval"}
 
 
 class PartError(ValueError):
@@ -84,7 +86,9 @@ class Session:
             raise PartError(f"There is no part {part} in this design")
         self.part = self.base.parts[part]
         self.role = self.part.role
-        self.siblings = [p.id for p in self.base.parts.values() if p.role == self.role]
+        # an own part (designed for this piece) changes on its own; generated parts change with their role
+        self.own = next((c for c in self.spec.custom if f"x-{c.id}" == part), None) if self.part.custom else None
+        self.siblings = [part] if self.part.custom else [p.id for p in self.base.parts.values() if p.role == self.role]
         product = cat.products.get(self.option.product)
         self.noun = product.noun if product else "piece"
 
@@ -188,9 +192,67 @@ class Session:
         edits = self._measure_edits()
         used = {e["control"] for e in edits}
         edits += self._setting_edits(used)
+        edits += self._shape_edits()
         edits += self._front_edit()
         edits.append(self._species_edit())
+        edits += self._own_edit()
         return edits
+
+    def shape_patch(self, shape: str) -> dict[str, Any]:
+        """The top in another plan shape; a round one keeps its length as the diameter where the style allows."""
+        patch: dict[str, Any] = {"top_shape": shape}
+        if shape == "round":
+            lim = round_limits(self.t)
+            d = self.spec.length_mm or 0
+            if lim:
+                d = min(max(d, lim[0]), lim[1])
+            patch.update({"length_mm": d, "width_mm": d})
+        return patch
+
+    def _shape_edits(self) -> list[dict[str, Any]]:
+        """The top's plan shape, and the corner radius of a rounded one."""
+        if not self.t.shapes or self.part.id != "top":
+            return []
+        now = self.spec.top_shape or "rectangle"
+        out = [{
+            "id": "top_shape", "label": label(self.t, "top_shape"), "kind": "choice", "control": "top_shape",
+            "measure": None, "value": now, "value_label": SHAPE_NAMES.get(now, now),
+            "choices": [self._choice(sh, SHAPE_NAMES.get(sh, sh), self.shape_patch(sh)) for sh in self.t.shapes],
+            "note": "The shop cuts a rectangle; the build guide shows how to saw the shape.", "group": False,
+        }]
+        if now == "rounded":
+            lo, hi = self.limits("corner_radius_mm") or (10, 400)
+            hi = min(hi, int(min(self.spec.length_mm or hi, self.spec.width_mm or hi) // 2))
+            out.append({
+                "id": "corner_radius_mm", "label": label(self.t, "corner_radius_mm"), "kind": "number",
+                "control": "corner_radius_mm", "measure": None, "value": self.spec.corner_radius_mm, "unit": "mm",
+                "min": lo, "max": hi, "step": 10, "note": "", "group": False,
+            })
+        return out
+
+    def own_patch(self, **changes: Any) -> dict[str, Any]:
+        """The spec's own parts with this one changed, or left out (remove=True, with openings cut into it)."""
+        assert self.own is not None
+        remove = changes.pop("remove", False)
+        custom = [c.model_dump() for c in self.spec.custom if c.id != self.own.id or not remove]
+        for c in custom:
+            if c["id"] == self.own.id:
+                c.update(changes)
+        patch: dict[str, Any] = {"custom": custom}
+        if remove:
+            patch["cutouts"] = [c.model_dump() for c in self.spec.cutouts if c.part != self.part.id]
+        return patch
+
+    def _own_edit(self) -> list[dict[str, Any]]:
+        """An own part can be taken out again (with whatever only it held)."""
+        if self.own is None:
+            return []
+        return [{
+            "id": "own", "label": "Designed for this " + self.noun, "kind": "choice", "control": "custom",
+            "measure": None, "value": "keep", "value_label": "Keep",
+            "choices": [self._choice("keep", "Keep", {}), self._choice("remove", "Take it out", self.own_patch(remove=True))],
+            "note": "Ask the design team to change its shape or how it is fixed.", "group": False,
+        }]
 
     def _choice(self, value: Any, label_: str, patch: dict[str, Any], note: str = "") -> dict[str, Any]:
         v = self.variant(patch)
@@ -346,6 +408,8 @@ class Session:
         return {"species": {**self.spec.species, **dict.fromkeys(roles, species)}}
 
     def _species_edit(self) -> dict[str, Any]:
+        if self.own is not None:
+            return self._own_species_edit()
         choices = [
             self._choice(s.id, s.name, self.species_patch([self.role], s.id), "hardwood" if s.hardwood else "softwood")
             for s in self.cat.materials.species
@@ -360,6 +424,23 @@ class Session:
             "id": "species", "label": "Wood", "kind": "choice", "control": "species", "measure": None,
             "value": self.part.material.species, "value_label": self.part.material.species_name,
             "choices": choices, "reset": reset, "note": "", "group": len(self.siblings) > 1,
+        }
+
+    def _own_species_edit(self) -> dict[str, Any]:
+        """An own part's wood: set on the part itself, so it changes alone."""
+        assert self.own is not None
+        choices = [self._choice(s.id, s.name, self.own_patch(species=s.id), "hardwood" if s.hardwood else "softwood")
+                   for s in self.cat.materials.species]
+        reset = None
+        if self.own.species:
+            patch = self.own_patch(species=None)
+            p = self.variant(patch).parts.get(self.part.id)
+            reset = {"label": f"Like the rest ({p.material.species_name.lower()})" if p else "Like the rest",
+                     "patch": patch}
+        return {
+            "id": "species", "label": "Wood", "kind": "choice", "control": "species", "measure": None,
+            "value": self.part.material.species, "value_label": self.part.material.species_name,
+            "choices": choices, "reset": reset, "note": "", "group": False,
         }
 
     def edit(self, edit_id: str) -> dict[str, Any]:
@@ -385,6 +466,8 @@ class Session:
             raise PartError(f"{e['label']} needs a number") from err
         c = e["control"]
         lo, hi = self.limits(c) or (self.current(c), self.current(c))
+        if not e["measure"]:  # a setting may be narrower than the style's limits (a corner radius)
+            lo, hi = e.get("min", lo), e.get("max", hi)
         step = int(self.cfg.get("step_mm", 10)) if e["measure"] else int(e.get("step", 5))
 
         def snap(x: float) -> int:
@@ -590,7 +673,7 @@ class Session:
                     if ch["ok"] and ch["value"] != e["value"]:
                         word = "Thicker" if (ch["value"] or 0) > (e["value"] or 0) else "Thinner"
                         cands.append(("section", f"{word} {noun}, {ch['label']}", "section", ch["value"], ch["patch"]))
-            elif e["kind"] == "choice" and e["id"] != "front":
+            elif e["kind"] == "choice" and e["id"] not in ("front", "own"):
                 for ch in e["choices"]:
                     if ch["ok"] and ch["value"] != e["value"]:
                         title = f"{e['label']}: {ch['label']}" + (f" ({ch['note']})" if ch["note"] else "")
@@ -668,6 +751,7 @@ def _part_info(s: Session) -> dict[str, Any]:
         "length_mm": _mm(p.length_mm), "width_mm": _mm(p.width_mm), "thickness_mm": _mm(p.thickness_mm),
         "group": {"one": one, "many": many, "count": len(s.siblings), "ids": s.siblings,
                   "index": s.siblings.index(p.id) + 1},
+        "own": p.custom,
     }
 
 

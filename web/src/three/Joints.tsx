@@ -83,11 +83,81 @@ function Angle({ a, b, w, slot, flangeOut }: { a: number; b: number; w: number; 
   );
 }
 
+/** Points (API frame, mm) a joint lists in params.points, relative to the joint's position, in metres. */
+function pointsOf(j: JointData): THREE.Vector3[] {
+  const pts = (j.params.points as number[][] | undefined) ?? [];
+  const P = j.position;
+  return pts.filter((q) => q.length === 3).map((q) => off(q[0] - P[0], q[1] - P[1], q[2] - P[2]));
+}
+
+/** An API-frame box size (mm along x, y, z) as three.js box args (metres along X, Y, Z). */
+const boxArgs = (s: [number, number, number]): [number, number, number] => [s[0] * M, s[2] * M, s[1] * M];
+
+/**
+ * Fittings of a part the assistant designed: dowels at each point across the joint, steel angles in the
+ * inside corner (flange a on one face, flange b up the other), shelf pins under the board.
+ */
+function ownBody(j: JointData, params: Record<string, unknown>): ReactNode {
+  const pts = pointsOf(j);
+  const d3 = toThree(j.direction).normalize();
+  if (j.connection === "CN-02") {
+    const dd = num(params.dowel_d_mm, 8) * M;
+    const len = num(params.dowel_len_mm, 35);
+    const depth = (j.params.depth_mm as Record<string, number> | undefined) ?? {};
+    const own = num(depth[j.parts[0]], len / 2);
+    const other = num(depth[j.parts[1]], len - own);
+    return pts.map((c, i) => (
+      <Rod key={i} a={c.clone().addScaledVector(d3, -other * M)} b={c.clone().addScaledVector(d3, own * M)} r={dd / 2} mat={dowelWood} />
+    ));
+  }
+  if (j.connection === "CN-20") {
+    const r = (num(params.hole_d_mm, 5) / 2) * M;
+    const depth = num(params.hole_depth_mm, 12) * M;
+    const len = num(params.pin_len_mm, 24) * M;
+    return pts.map((c, i) => (
+      <Rod key={i} a={c.clone().addScaledVector(d3, -depth)} b={c.clone().addScaledVector(d3, len - depth)} r={r} mat={steel} seg={10} />
+    ));
+  }
+  if (j.connection === "CN-09" || j.connection === "CN-11") {
+    const [a, b, w] = nums(params.angle_size_mm).length === 3 ? nums(params.angle_size_mm) : [32, 32, 40];
+    const fa = nums(j.params.flange_a);
+    const fb = nums(j.params.flange_b);
+    if (fa.length !== 3 || fb.length !== 3) return null;
+    const t = 1.6;
+    const lineAxis = [0, 1, 2].find((k) => !fa[k] && !fb[k]) ?? 0;
+    const size = (la: number, lb: number): [number, number, number] => {
+      const s: [number, number, number] = [t, t, t];
+      for (let k = 0; k < 3; k++) {
+        if (k === lineAxis) s[k] = w;
+        else if (fa[k]) s[k] = la;
+        else if (fb[k]) s[k] = lb;
+      }
+      return s;
+    };
+    const flangeA = size(a, t); // a along flange a, the sheet's thickness along flange b
+    const flangeB = size(t, b); // the sheet's thickness along flange a, b along flange b
+    const offA = off(fa[0] * a / 2 + fb[0] * t / 2, fa[1] * a / 2 + fb[1] * t / 2, fa[2] * a / 2 + fb[2] * t / 2);
+    const offB = off(fb[0] * b / 2 + fa[0] * t / 2, fb[1] * b / 2 + fa[1] * t / 2, fb[2] * b / 2 + fa[2] * t / 2);
+    return pts.map((c, i) => (
+      <group key={i} position={c}>
+        <mesh material={steel} position={offA} castShadow>
+          <boxGeometry args={boxArgs(flangeA)} />
+        </mesh>
+        <mesh material={steel} position={offB} castShadow>
+          <boxGeometry args={boxArgs(flangeB)} />
+        </mesh>
+      </group>
+    ));
+  }
+  return null;
+}
+
 function body(j: JointData, parts: Map<string, PartData>, params: Record<string, unknown>): ReactNode {
   const d3 = toThree(j.direction).normalize();
   const P = j.position;
   const [pa, pb] = j.parts.map((id) => parts.get(id));
   const hw = (prefix: string) => j.hardware.find((h) => h.component.startsWith(prefix));
+  if (j.params.custom) return ownBody(j, params);
 
   switch (j.connection) {
     case "CN-02": {

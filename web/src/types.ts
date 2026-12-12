@@ -20,12 +20,33 @@ export interface DesignSpec {
   /** One per compartment, top to bottom (shelf with fronts). */
   fronts?: string[] | null;
   prefs?: string[];
+  /** Plan shape of the top; a round top's length is its diameter. */
+  top_shape?: TopShape | null;
+  corner_radius_mm?: number | null;
+  /** Parts the design assistant designed for this piece (anchored boxes; see generators/custom.py). */
+  custom?: Record<string, unknown>[];
+  /** Openings sawn through boards. */
+  cutouts?: CutoutSpec[];
   shop?: string;
+}
+
+export type TopShape = "rectangle" | "rounded" | "round" | "oval";
+
+export interface CutoutSpec {
+  id: string;
+  part: string;
+  shape: "round" | "rect";
+  u: number;
+  v: number;
+  length_mm: number;
+  width_mm?: number | null;
+  corner_radius_mm?: number | null;
+  label?: string;
 }
 
 export type Control =
   | "size_mark" | "length_mm" | "width_mm" | "height_mm" | "shelves" | "leg_section_mm" | "leg_inset_mm" | "sit_on"
-  | "drawers" | "fronts";
+  | "drawers" | "fronts" | "top_shape" | "corner_radius_mm";
 
 export interface Preset {
   label: string;
@@ -49,7 +70,8 @@ export interface OptionInfo {
   structure: { id: string; pattern: string };
   defaults: {
     size_mark?: number; length_mm: number; width_mm: number; height_mm?: number; shelves?: number;
-    tier: string; leg_inset_mm: number; drawers?: number; fronts?: string[];
+    tier: string; leg_inset_mm: number; drawers?: number; fronts?: string[]; top_shape?: TopShape;
+    corner_radius_mm?: number;
   };
   limits: Record<string, [number, number]>;
   size_marks: number[];
@@ -64,6 +86,10 @@ export interface OptionInfo {
   fronts?: { id: string; label: string }[];
   /** Storage benches: how the seat lid opens. */
   lid?: "lift_off" | "hinged" | null;
+  /** Plan shapes the top may take (empty: rectangle only). */
+  shapes?: TopShape[];
+  /** Diameter range of a round top. */
+  round_limits?: [number, number] | [];
 }
 
 export interface ProductInfo {
@@ -141,6 +167,20 @@ export interface PartData {
   size: Vec3;
   grain: Axis;
   explode: Vec3;
+  /** World axes of the part's length (grain), width and thickness. */
+  axes?: [Axis, Axis, Axis];
+  /** A board that is not a plain rectangle, or has openings. */
+  outline?: Outline;
+  /** Designed for this piece by the assistant. */
+  custom?: boolean;
+}
+
+export interface Outline {
+  shape: TopShape;
+  corner_radius_mm: number;
+  /** Openings: u along the length, v across the width, from the board's centre (mm). */
+  cutouts: { id: string; shape: "round" | "rect"; u: number; v: number; length_mm: number; width_mm: number;
+             corner_radius_mm: number; label: string }[];
 }
 
 export interface JointData {
@@ -291,6 +331,9 @@ export interface DesignResult {
   parts?: PartData[];
   joints?: JointData[];
   movers?: MoverData[];
+  /** Own parts and openings: notes on how they were placed, and those left out with the reason. */
+  own?: { parts: { id: string; part: string; notes: string[]; carries: string }[];
+          left_out: { id: string; kind: "part" | "opening"; name: string; reason: string }[] };
   measurements?: Measurement[];
   notes?: string[];
   purchase?: Purchase;
@@ -392,6 +435,8 @@ export interface PartInfo {
     width_mm: number;
     thickness_mm: number;
     group: { one: string; many: string; count: number; ids: string[]; index: number };
+    /** Designed for this piece by the assistant. */
+    own?: boolean;
   };
   edits: PartEdit[];
   suggestions: PartSuggestion[];

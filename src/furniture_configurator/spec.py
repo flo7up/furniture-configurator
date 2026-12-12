@@ -1,10 +1,97 @@
 """DesignSpec: the few inputs a user chooses, validated against the catalog."""
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .catalog import Catalog
 from .models import DesignOption, DesignTemplate
+
+Shape = Literal["rectangle", "rounded", "round", "oval"]
+SHAPES: tuple[str, ...] = ("rectangle", "rounded", "round", "oval")
+PART_ID = r"^[a-z0-9][a-z0-9-]{0,23}$"
+
+
+class Anchor(BaseModel):
+    """One side (or the middle) of a custom part along one axis.
+
+    On a face of another part (`ref` a part id, `face` min, max or center, plus `offset` mm), on the
+    piece's own frame (`ref` "*": the box around the generated parts) or at a fixed coordinate (`ref`
+    None, `offset` is the coordinate). `at` keeps the coordinate it had when it was set, for when the part
+    it follows is gone after a change.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    ref: str | None = None
+    face: Literal["min", "max", "center"] = "min"
+    offset: float = 0.0
+    at: float | None = None
+
+
+class AxisSpan(BaseModel):
+    """Where a custom part lies along one axis: two of min, max, mid (anchors) and size (mm)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    min: Anchor | None = None
+    max: Anchor | None = None
+    mid: Anchor | None = None
+    size: float | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def _two(self) -> AxisSpan:
+        given = tuple(k for k in ("min", "max", "mid", "size") if getattr(self, k) is not None)
+        if given not in (("min", "max"), ("min", "size"), ("max", "size"), ("mid", "size")):
+            raise ValueError("give min and max, or a size with one of min, max and mid")
+        return self
+
+
+class CustomJoint(BaseModel):
+    """How a custom part is fixed to another part: a connection from the catalog's custom-part list."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    to: str = Field(max_length=64)
+    connection: str = Field(pattern=r"^CN-\d{2}$")
+
+
+class CustomPart(BaseModel):
+    """A part the design assistant designs for this piece: a board or a length of timber from stock,
+    placed by anchors so it follows the piece when its size changes, fixed with catalog connections."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=PART_ID)
+    name: str = Field(min_length=1, max_length=48)
+    material: Literal["board", "timber"] = "board"
+    like: str | None = Field(default=None, description="Role whose wood it takes (top, legs, aprons, ...)")
+    species: str | None = None
+    grain: Literal["x", "y", "z"] | None = None
+    x: AxisSpan
+    y: AxisSpan
+    z: AxisSpan
+    shape: Shape = "rectangle"
+    corner_radius_mm: float | None = Field(default=None, ge=0)
+    joints: list[CustomJoint] = Field(default_factory=list, max_length=8)
+    carries: Literal["nothing", "storage", "lean", "sitting"] = "nothing"
+
+
+class CutoutSpec(BaseModel):
+    """An opening sawn through a board part: round, or a rectangle with rounded corners."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=PART_ID)
+    part: str = Field(max_length=64)
+    shape: Literal["round", "rect"] = "round"
+    u: float = 0.0
+    v: float = 0.0
+    length_mm: float = Field(gt=0)
+    width_mm: float | None = Field(default=None, gt=0)
+    corner_radius_mm: float | None = Field(default=None, ge=0)
+    label: str = Field(default="", max_length=48)
 
 
 class DesignSpec(BaseModel):
@@ -35,6 +122,16 @@ class DesignSpec(BaseModel):
     prefs: list[str] = Field(
         default_factory=list, description="Build preferences from preferences.yaml (wood, one_shop, hand_tools, beginner)",
     )
+    top_shape: Shape | None = Field(
+        default=None, description="Plan shape of the top: rectangle, rounded (corners), round (length = diameter) or oval",
+    )
+    corner_radius_mm: int | None = Field(default=None, description="Corner radius of a rounded top")
+    custom: list[CustomPart] = Field(
+        default_factory=list, max_length=16, description="Parts the design assistant designed for this piece",
+    )
+    cutouts: list[CutoutSpec] = Field(
+        default_factory=list, max_length=8, description="Openings sawn through board parts (the top, own parts)",
+    )
     shop: str = "hornbach-ch"
 
 
@@ -63,12 +160,22 @@ def with_defaults(spec: DesignSpec, cat: Catalog) -> DesignSpec:
         n = (pick("shelves") or 2) - 1
         fronts = (["open"] * max(0, n - len(fronts)) + fronts)[-n:] if n > 0 else []
 
+    shape = (spec.top_shape or d.get("top_shape", "rectangle")) if t.shapes else spec.top_shape
+    length, width = pick("length_mm"), pick("width_mm")
+    if shape == "round" and length is not None and shape in t.shapes:
+        width = length  # one size: the diameter (a style without round tops only gets the error saying so)
+    radius = None
+    if shape == "rounded":
+        radius = spec.corner_radius_mm if spec.corner_radius_mm is not None else d.get("corner_radius_mm", 50)
+
     return spec.model_copy(
         update={
             "fronts": fronts,
             "size_mark": pick("size_mark") if t.size_marks else None,
-            "length_mm": pick("length_mm"),
-            "width_mm": pick("width_mm"),
+            "length_mm": length,
+            "width_mm": width,
+            "top_shape": shape,
+            "corner_radius_mm": radius,
             "height_mm": pick("height_mm") if t.height_from == "free" else None,
             "shelves": pick("shelves") if "shelves" in t.limits else None,
             "drawers": (
@@ -90,8 +197,18 @@ def label(t: DesignTemplate, key: str) -> str:
         "length_mm": "Length", "width_mm": "Depth", "height_mm": "Height", "shelves": "Shelves",
         "leg_inset_mm": "Leg inset", "leg_section_mm": "Leg section", "size_mark": "Size mark",
         "drawers": "Drawers", "drawer_travel_mm": "Drawer travel", "fronts": "Fronts",
+        "top_shape": "Shape", "corner_radius_mm": "Corner radius",
     }
     return t.labels.get(key, defaults.get(key, key))
+
+
+def round_limits(t: DesignTemplate) -> tuple[int, int] | None:
+    """Diameter range of a round top: a size both a length and a depth may have (the depth's lower end,
+    since a small round table is not a short table)."""
+    lw, ww = t.limits.get("length_mm"), t.limits.get("width_mm")
+    if not lw or not ww:
+        return None
+    return ww[0], min(lw[1], ww[1])
 
 
 def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
@@ -103,7 +220,26 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
         return [str(e)]
     if t.size_marks and spec.size_mark not in t.size_marks:
         errors.append(f"Size mark {spec.size_mark} is not offered for {option.id} (choose {t.size_marks})")
-    for key in ("length_mm", "width_mm", "height_mm", "leg_inset_mm", "shelves", "drawers"):
+    shape = spec.top_shape or "rectangle"
+    keys = ["length_mm", "width_mm", "height_mm", "leg_inset_mm", "shelves", "drawers"]
+    if shape != "rectangle" and shape not in t.shapes:
+        offered = ", ".join(t.shapes) if t.shapes else "rectangle"
+        errors.append(f"The {t.name} style ({option.id}) does not offer a {shape} {t.surface.label.lower()} "
+                      f"(it offers: {offered})")
+    elif shape == "round":
+        keys = [k for k in keys if k not in ("length_mm", "width_mm")]
+        lim = round_limits(t)
+        if lim and spec.length_mm is not None and not lim[0] <= spec.length_mm <= lim[1]:
+            errors.append(f"Diameter {spec.length_mm} mm is outside {lim[0]}-{lim[1]} mm")
+    if shape == "rounded" and spec.corner_radius_mm is not None:
+        lo, hi = t.limits.get("corner_radius_mm", (10, 400))
+        half = min(spec.length_mm or 0, spec.width_mm or 0) / 2
+        if not lo <= spec.corner_radius_mm <= hi:
+            errors.append(f"Corner radius {spec.corner_radius_mm} mm is outside {lo}-{hi} mm")
+        elif spec.corner_radius_mm > half:
+            errors.append(f"Corner radius {spec.corner_radius_mm} mm is more than half the "
+                          f"{label(t, 'width_mm').lower()} ({half:g} mm)")
+    for key in keys:
         lo, hi = t.limits.get(key, (None, None))
         value = getattr(spec, key)
         if lo is None or value is None:
@@ -141,9 +277,42 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
     for p in spec.prefs:
         if p not in cat.preferences:
             errors.append(f"Unknown build preference {p} (choose from {', '.join(cat.preferences)})")
+    errors += _custom_errors(spec, t, cat, known)
     shop = cat.shops.get(spec.shop)
     if shop is None:
         errors.append(f"Unknown shop {spec.shop}")
     elif shop.hardware_only:
         errors.append(f"{shop.shop} sells no wood; choose a main shop")
+    return errors
+
+
+def _custom_errors(spec: DesignSpec, t: DesignTemplate, cat: Catalog, species: set[str]) -> list[str]:
+    """Inputs of the custom parts and openings the catalog does not allow. Where they go and whether they
+    fit is checked when the piece is built (generators/custom.py)."""
+    errors: list[str] = []
+    cfg = cat.custom_parts
+    allowed = cfg.get("connections", {})
+    roles = set(t.roles) | {r for tier in cat.materials.tiers for r in tier.species}
+    ids = [c.id for c in spec.custom]
+    for dup in sorted({i for i in ids if ids.count(i) > 1}):
+        errors.append(f"Two own parts are called {dup}")
+    limit = cfg.get("limits", {}).get("max_parts", 16)
+    if len(spec.custom) > limit:
+        errors.append(f"At most {limit} own parts per piece")
+    for c in spec.custom:
+        if not c.joints:
+            errors.append(f"{c.name} ({c.id}) is not fixed to anything: give it at least one joint")
+        for j in c.joints:
+            if j.connection not in allowed:
+                errors.append(f"{c.name} ({c.id}): {j.connection} is not a connection for own parts "
+                              f"(use {', '.join(allowed)})")
+        if c.species and c.species not in species:
+            errors.append(f"{c.name} ({c.id}): unknown species {c.species}")
+        if c.like and c.like not in roles:
+            errors.append(f"{c.name} ({c.id}): no part role {c.like} to take the wood from")
+        if c.material == "timber" and c.shape != "rectangle":
+            errors.append(f"{c.name} ({c.id}): only boards can be {c.shape}")
+    cuts = [c.id for c in spec.cutouts]
+    for dup in sorted({i for i in cuts if cuts.count(i) > 1}):
+        errors.append(f"Two openings are called {dup}")
     return errors

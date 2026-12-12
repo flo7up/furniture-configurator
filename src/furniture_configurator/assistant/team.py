@@ -102,7 +102,7 @@ REVIEWER_TASK = (
     "You are the reviewer. The design below fails one or more checks. Propose the smallest change to the "
     "design's inputs that makes every check pass while keeping the person's brief. Each failed check names a "
     "fix; stay inside the allowed ranges given. In `changes`, set only the fields you change and leave the "
-    "others null. If no change inside the ranges can fix it, leave every field null and explain the trade-off."
+    "others null (top_shape keep, corner_radius_mm 0). If no change inside the ranges can fix it, leave every field null and explain the trade-off."
 )
 
 

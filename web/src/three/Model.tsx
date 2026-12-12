@@ -2,7 +2,8 @@ import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, type MutableRefObject } from "react";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import type { CatalogInfo, ModelResult, MoverData, PartData, Vec3 } from "../types";
+import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import type { Axis, CatalogInfo, ModelResult, MoverData, Outline, PartData, Vec3 } from "../types";
 import { JointGlyph } from "./Joints";
 import { END_V_M, TEX_LENGTH_M, pieceCentres, texWidth, woodForm, woodMaterials } from "./wood";
 
@@ -86,6 +87,7 @@ function hashId(id: string) {
  *   rings meet the face's rings at that arris.
  */
 function partGeometry(p: PartData, radiusMm: number): { geom: THREE.BufferGeometry; rot: THREE.Euler } {
+  if (p.outline) return shapedGeometry(p, p.outline, radiusMm);
   const e = extents(p);
   let dims: [number, number, number];
   let rot = new THREE.Euler();
@@ -145,6 +147,147 @@ function partGeometry(p: PartData, radiusMm: number): { geom: THREE.BufferGeomet
   return { geom, rot };
 }
 
+/** A world axis (API frame) as a three.js unit vector. */
+const AXIS_THREE: Record<Axis, THREE.Vector3> = {
+  x: new THREE.Vector3(1, 0, 0),
+  y: new THREE.Vector3(0, 0, -1),
+  z: new THREE.Vector3(0, 1, 0),
+};
+
+/** A rectangle with rounded corners as a path (mm); a radius near 0 gives sharp corners. */
+function roundedRect(path: THREE.Path, x: number, y: number, w: number, h: number, r: number) {
+  r = Math.min(r, w / 2, h / 2);
+  if (r < 0.05) {
+    path.moveTo(x, y);
+    path.lineTo(x + w, y);
+    path.lineTo(x + w, y + h);
+    path.lineTo(x, y + h);
+    path.lineTo(x, y);
+    return;
+  }
+  path.moveTo(x + r, y);
+  path.lineTo(x + w - r, y);
+  path.absarc(x + w - r, y + r, r, -Math.PI / 2, 0, false);
+  path.lineTo(x + w, y + h - r);
+  path.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2, false);
+  path.lineTo(x + r, y + h);
+  path.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI, false);
+  path.lineTo(x, y + r);
+  path.absarc(x + r, y + r, r, Math.PI, 1.5 * Math.PI, false);
+}
+
+/**
+ * A board that is not a plain rectangle (round, oval, rounded corners) or has openings: its outline
+ * extruded through the thickness, with the arrises rounded like every other part.
+ *
+ * Built in a local frame with X along the grain, Y through the thickness and Z = X × Y across the width,
+ * in millimetres (so creased normals can tell the 3 mm round-over from the face), then scaled to metres.
+ * Caps and edges where the grain runs along the edge take the face texture; edges the grain runs into
+ * (the ends of a round top) take the end grain.
+ */
+function shapedGeometry(p: PartData, o: Outline, radiusMm: number): { geom: THREE.BufferGeometry; rot: THREE.Euler } {
+  const [ga, wa, ta] = p.axes ?? [p.grain, p.grain === "x" ? "y" : "x", "z"];
+  const X = AXIS_THREE[ga].clone();
+  const Y = AXIS_THREE[ta].clone();
+  const Z = new THREE.Vector3().crossVectors(X, Y);
+  const sgnV = Z.dot(AXIS_THREE[wa]) >= 0 ? 1 : -1; // local Z runs along +width (1) or against it (-1)
+  const L = p.length_mm;
+  const Wd = p.width_mm;
+  const T = p.thickness_mm;
+  const a = L / 2;
+  const b = Wd / 2;
+
+  // Shape coordinates: sx along the length, sy across the width; local Z = -sy after the turn below.
+  const shape = new THREE.Shape();
+  if (o.shape === "round" || o.shape === "oval") shape.absellipse(0, 0, a, b, 0, Math.PI * 2, false, 0);
+  else roundedRect(shape, -a, -b, L, Wd, Math.max(o.shape === "rounded" ? o.corner_radius_mm : 0, radiusMm));
+  for (const c of o.cutouts) {
+    const hole = new THREE.Path();
+    const cu = c.u;
+    const cv = -sgnV * c.v;
+    if (c.shape === "round") hole.absarc(cu, cv, c.length_mm / 2, 0, Math.PI * 2, true);
+    else roundedRect(hole, cu - c.length_mm / 2, cv - c.width_mm / 2, c.length_mm, c.width_mm, c.corner_radius_mm);
+    shape.holes.push(hole);
+  }
+  const bev = Math.max(0, Math.min(radiusMm, T / 2 - 0.5));
+  let geom: THREE.BufferGeometry = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.1, T - 2 * bev),
+    bevelEnabled: bev > 0.05,
+    bevelThickness: bev,
+    bevelSize: bev,
+    bevelOffset: -bev,
+    bevelSegments: 2,
+    curveSegments: 32,
+  });
+  geom.translate(0, 0, -(T - 2 * bev) / 2);
+  geom.rotateX(-Math.PI / 2); // (sx, sy, through) -> (sx, through, -sy)
+  if (geom.index) geom = geom.toNonIndexed();
+
+  // UVs, and the sides sorted into face grain (0) and end grain (1) by which way each triangle faces.
+  const form = woodForm(p.stock_category);
+  const W = texWidth(form);
+  const pieces = pieceCentres(p.species, form);
+  const h = hashId(p.id);
+  const across = form === "panel" ? ((h >>> 8) % 1000) / 1000 : pieces[h % pieces.length];
+  const edgeV = pieces[(h + 7) % pieces.length];
+  const ou = -a / 1000 / TEX_LENGTH_M;
+  const pos = geom.attributes.position;
+  const sides = geom.groups.find((g) => g.materialIndex === 1);
+  const tris = pos.count / 3;
+  const end: boolean[] = new Array(tris).fill(false);
+  const A = new THREE.Vector3();
+  const B = new THREE.Vector3();
+  const C = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  for (let t = 0; t < tris; t++) {
+    const inSides = !!sides && t * 3 >= sides.start && t * 3 < sides.start + sides.count;
+    if (!inSides) continue;
+    A.fromBufferAttribute(pos, 3 * t);
+    B.fromBufferAttribute(pos, 3 * t + 1);
+    C.fromBufferAttribute(pos, 3 * t + 2);
+    n.subVectors(C, B).cross(A.clone().sub(B)).normalize();
+    end[t] = Math.abs(n.x) > 0.72 && Math.abs(n.y) < 0.6;
+  }
+  const order = [...Array(tris).keys()].sort((i, j) => Number(end[i]) - Number(end[j]));
+  const firstEnd = order.findIndex((t) => end[t]);
+  const posOut = new Float32Array(tris * 9);
+  const uvOut = new Float32Array(tris * 6);
+  order.forEach((t, k) => {
+    for (let c = 0; c < 3; c++) {
+      const i = 3 * t + c;
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      posOut.set([x, y, z], (3 * k + c) * 3);
+      const isCap = !sides || t * 3 < sides.start || t * 3 >= sides.start + sides.count;
+      let u: number;
+      let v: number;
+      if (end[t]) {
+        u = across + z / 1000 / W;
+        v = 0.5 + y / 1000 / END_V_M;
+      } else if (isCap) {
+        u = ou + x / 1000 / TEX_LENGTH_M;
+        v = across + z / 1000 / W;
+      } else {
+        u = ou + x / 1000 / TEX_LENGTH_M;
+        v = edgeV + y / 1000 / W;
+      }
+      uvOut.set([u, v], (3 * k + c) * 2);
+    }
+  });
+  const out = new THREE.BufferGeometry();
+  out.setAttribute("position", new THREE.BufferAttribute(posOut, 3));
+  out.setAttribute("uv", new THREE.BufferAttribute(uvOut, 2));
+  const nFace = firstEnd < 0 ? tris : firstEnd;
+  out.addGroup(0, nFace * 3, 0);
+  if (nFace < tris) out.addGroup(nFace * 3, (tris - nFace) * 3, 1);
+  geom.dispose();
+  const creased = toCreasedNormals(out, (50 * Math.PI) / 180);
+  creased.scale(M, M, M);
+  const rot = new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
+  return { geom: creased, rot };
+}
+
 function PartMesh({
   part, radiusMm, live, view, hovered, selected, onHover, onSelect,
 }: {
@@ -159,10 +302,11 @@ function PartMesh({
 }) {
   const ref = useRef<THREE.Mesh>(null);
   const sizeKey = part.size.join(",");
+  const outlineKey = part.outline ? JSON.stringify(part.outline) : "";
   const { geom, rot } = useMemo(
     () => partGeometry(part, radiusMm),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sizeKey, part.grain, part.id, part.species, part.stock_category, radiusMm],
+    [sizeKey, outlineKey, part.grain, part.id, part.species, part.stock_category, radiusMm],
   );
   useEffect(() => () => geom.dispose(), [geom]);
   const baseQ = useMemo(() => new THREE.Quaternion().setFromEuler(rot), [rot]);

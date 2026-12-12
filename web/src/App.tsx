@@ -178,6 +178,10 @@ export default function App() {
       fronts: option.controls.includes("fronts") ? (spec.fronts ?? resolved?.fronts ?? d.fronts ?? []) : null,
       species: spec.species ?? {},
       prefs: spec.prefs ?? resolved?.prefs ?? [],
+      top_shape: option.shapes?.length ? (spec.top_shape ?? resolved?.top_shape ?? d.top_shape ?? "rectangle") : null,
+      corner_radius_mm: spec.corner_radius_mm ?? resolved?.corner_radius_mm ?? d.corner_radius_mm ?? null,
+      custom: spec.custom ?? [],
+      cutouts: spec.cutouts ?? [],
     };
   }, [option, spec, result]);
 
@@ -403,6 +407,11 @@ export default function App() {
         sit_on: o.controls.includes("sit_on") && option?.controls.includes("sit_on") ? values.sit_on : undefined,
         drawers: o.controls.includes("drawers") && within(o, "drawers", values.drawers) ? values.drawers : null,
         fronts: o.controls.includes("fronts") && values.fronts?.length ? values.fronts : null,
+        top_shape: values.top_shape && o.shapes?.includes(values.top_shape) ? values.top_shape : null,
+        corner_radius_mm: values.top_shape && o.shapes?.includes(values.top_shape) ? values.corner_radius_mm : null,
+        // own parts come along; any the new style cannot hold are left out and named, until switching back
+        custom: values.custom,
+        cutouts: values.cutouts,
         tier: values.tier,
         species: {},
         prefs: values.prefs,

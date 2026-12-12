@@ -87,3 +87,7 @@ roles:
   runners:
     one: runner strip
     many: runner strips
+  custom:
+    one: own part
+    many: own parts
+    why: Each part designed for this piece changes on its own.

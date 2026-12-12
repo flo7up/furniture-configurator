@@ -5,7 +5,9 @@
 # expect: product, option (id or list), buildable, length_mm / width_mm / height_mm ([min, max] of the
 # finished piece), size_mark (number or [min, max]), tier (id or list), max_price (CHF), unchanged (the
 # design must stay as it started: for requests the configurator cannot build), drawers (number or [min, max]),
-# fronts_include (front kinds the shelf must have), prefs_include (build preferences that must be on).
+# fronts_include (front kinds the shelf must have), prefs_include (build preferences that must be on),
+# top_shape (rectangle, rounded, round, oval, or a list), own_parts / openings (how many parts the assistant
+# designed itself and openings it sawed: number or [min, max]).
 # start: the design open in the editor when the brief is sent (same fields as the designer's inputs).
 cases:
 - id: play-table-four-year-old
@@ -141,3 +143,37 @@ cases:
     drawers: [1, 3]
     prefs_include: [wood]
   note: With the wood preference the drawer runs on beech strips with a travel stop; the reply names what stays metal.
+- id: round-play-table
+  brief: can you make it round
+  start: {option: PT-A, size_mark: 2, length_mm: 800, width_mm: 800, tier: premium}
+  expect:
+    product: play-table
+    buildable: true
+    top_shape: round
+    length_mm: [700, 850]
+  note: >-
+    The Azure demo answered "I can't make a round top here" and built an 80 x 80 square. Tables, desks and benches
+    now take a round, oval or rounded top.
+- id: lower-shelf-for-toys
+  brief: Kannst du unten zwischen den Beinen eine Ablage für Spielzeugkisten einbauen?
+  start: {option: PT-A, size_mark: 2, length_mm: 1000, width_mm: 600, tier: select}
+  expect:
+    option: PT-A
+    buildable: true
+    own_parts: [1, 4]
+    length_mm: [990, 1010]
+  note: No input gives a lower shelf; the designer builds it from own parts (stretchers and a board).
+- id: desk-cable-outlet
+  brief: I need a cable hole at the back right of my desk for the monitor and charger cables.
+  start: {option: DK-A, size_mark: 7, length_mm: 1400, width_mm: 700, tier: select}
+  expect:
+    option: DK-A
+    buildable: true
+    openings: 1
+- id: desk-soft-corners
+  brief: A desk 140 x 70 with soft, rounded corners so nobody bumps into a sharp edge.
+  expect:
+    product: desk
+    buildable: true
+    top_shape: [rounded, oval]
+    length_mm: [1350, 1450]

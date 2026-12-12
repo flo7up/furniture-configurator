@@ -20,13 +20,15 @@ options:
         table_height_mm: 740
         seat_height_mm: 460
         source: Fixed sit desk 740-760 mm (NEN 527 / NPR 1813, Coolblue summary); seat 280 mm below the top, project value
-    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm, drawers]
+    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm, drawers, top_shape, corner_radius_mm]
     presets:
     - {label: Compact, length_mm: 1000, width_mm: 600}
     - {label: Standard, length_mm: 1200, width_mm: 650}
     - {label: Wide, length_mm: 1400, width_mm: 700}
     - {label: Large, length_mm: 1600, width_mm: 800}
     defaults:
+      top_shape: rectangle
+      corner_radius_mm: 60
       size_mark: 7
       length_mm: 1200
       width_mm: 650
@@ -35,11 +37,14 @@ options:
     limits:
       length_mm: [800, 1800]
       width_mm: [500, 800]
+      corner_radius_mm: [20, 300]
       leg_inset_mm: [0, 60]
       drawers: [0, 3]
     leg_inset_mm: 15
     apron_setback_mm: 6
     edge_radius_mm: 3
+    # plan shapes of the top; round and oval desks tip when an adult leans on them (checked across all sizes)
+    shapes: [rectangle, rounded]
     params:
       drawers:
         reveal_mm: 3              # gap around an inset drawer front (SF-02: well under 8 mm)
@@ -143,7 +148,7 @@ options:
         table_height_mm: 740
         seat_height_mm: 460
         source: Fixed sit desk 740-760 mm (NEN 527 / NPR 1813, Coolblue summary); seat 280 mm below the top, project value
-    controls: [size_mark, length_mm, width_mm, leg_inset_mm]
+    controls: [size_mark, length_mm, width_mm, leg_inset_mm, top_shape, corner_radius_mm]
     presets:
     - {label: Compact, length_mm: 1000, width_mm: 600}
     - {label: Standard, length_mm: 1200, width_mm: 650}
@@ -152,6 +157,8 @@ options:
     labels:
       leg_inset_mm: End panel inset
     defaults:
+      top_shape: rectangle
+      corner_radius_mm: 60
       size_mark: 7
       length_mm: 1200
       width_mm: 650
@@ -159,9 +166,12 @@ options:
     limits:
       length_mm: [800, 1600]
       width_mm: [500, 800]
+      corner_radius_mm: [20, 300]
       leg_inset_mm: [40, 200]
     leg_inset_mm: 80
     edge_radius_mm: 3
+    # plan shapes of the top; round and oval desks tip when an adult leans on them (checked across all sizes)
+    shapes: [rectangle, rounded]
     params:
       end_side_inset_mm: 15
       rail_height_mm: 200

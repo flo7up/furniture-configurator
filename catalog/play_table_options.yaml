@@ -38,13 +38,15 @@ options:
     tagline: Legs and aprons, rigid and knock-down
     generator: ST-01
     size_marks: [1, 2, 3, 4]
-    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm, sit_on, drawers]
+    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm, sit_on, drawers, top_shape, corner_radius_mm]
     presets:
     - {label: Compact, length_mm: 600, width_mm: 450}
     - {label: Standard, length_mm: 800, width_mm: 600}
     - {label: Long, length_mm: 1000, width_mm: 600}
     - {label: Large, length_mm: 1200, width_mm: 700}
     defaults:
+      top_shape: rectangle
+      corner_radius_mm: 60
       size_mark: 2
       length_mm: 800
       width_mm: 600
@@ -53,11 +55,13 @@ options:
     limits:
       length_mm: [600, 1400]
       width_mm: [450, 800]
+      corner_radius_mm: [20, 300]
       leg_inset_mm: [0, 60]
       drawers: [0, 3]
     leg_inset_mm: 15
     apron_setback_mm: 6
     edge_radius_mm: 3
+    shapes: [rectangle, rounded, round, oval]  # plan shapes of the top; legs follow the curve
     params:
       drawers:
         reveal_mm: 3              # gap around an inset drawer front (SF-02: well under 8 mm)
@@ -164,13 +168,15 @@ options:
     tagline: Thick top on screw-in legs, built in an afternoon
     generator: ST-02
     size_marks: [1, 2, 3, 4]
-    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm, sit_on]
+    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm, sit_on, top_shape, corner_radius_mm]
     presets:
     - {label: Small, length_mm: 700, width_mm: 500}
     - {label: Standard, length_mm: 800, width_mm: 600}
     - {label: Long, length_mm: 1000, width_mm: 600}
     - {label: Large, length_mm: 1200, width_mm: 700}
     defaults:
+      top_shape: rectangle
+      corner_radius_mm: 60
       size_mark: 2
       length_mm: 800
       width_mm: 600
@@ -178,9 +184,12 @@ options:
     limits:
       length_mm: [600, 1200]
       width_mm: [450, 700]
+      corner_radius_mm: [20, 300]
       leg_inset_mm: [48, 90]  # 140 mm plates on the default 44 mm legs need 48 mm
     leg_inset_mm: 50
     edge_radius_mm: 3
+    # plan shapes of the top; a round top tips when leaning (legs at 45 degrees), checked across all sizes
+    shapes: [rectangle, rounded, oval]
     roles:
       top:
         stock: [CP-02]

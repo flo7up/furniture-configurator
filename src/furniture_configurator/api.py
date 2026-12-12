@@ -31,7 +31,7 @@ from .design import build, to_json
 from .evals.store import Store
 from .part_edits import PartError, inspect, preview
 from .quality_api import quality_router
-from .spec import DesignSpec, label
+from .spec import DesignSpec, label, round_limits
 
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 
@@ -71,7 +71,11 @@ def catalog_json(cat: Catalog) -> dict:
                 "controls": d.controls,
                 "presets": d.presets,
                 "labels": {k: label(d, k) for k in
-                           ("length_mm", "width_mm", "height_mm", "shelves", "leg_inset_mm", "leg_section_mm")},
+                           ("length_mm", "width_mm", "height_mm", "shelves", "leg_inset_mm", "leg_section_mm",
+                            "top_shape", "corner_radius_mm")},
+                # plan shapes the top may take; a round top's diameter range
+                "shapes": list(d.shapes),
+                "round_limits": list(round_limits(d) or []) if "round" in d.shapes else [],
                 "roles": {k: {"kind": r.kind, "tier_role": r.tier_role or k} for k, r in d.roles.items()},
                 # what each compartment can have in front of it (SH-B), in the order to offer them
                 "fronts": [{"id": k, "label": v.get("label", k)}

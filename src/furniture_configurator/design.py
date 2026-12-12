@@ -177,16 +177,35 @@ def title(r: DesignResult, cat: Catalog) -> str:
 # ---- JSON for the API and `fc design --json` -------------------------------------------------
 
 
+def _outline_json(p) -> dict[str, Any] | None:
+    """A shaped board's outline for the viewer: shape, corner radius and openings (mm, from its centre)."""
+    o = p.outline
+    if o is None:
+        return None
+    return {
+        "shape": o.shape, "corner_radius_mm": o.radius(p.length_mm, p.width_mm),
+        "cutouts": [{"id": c.id, "shape": c.shape, "u": c.u, "v": c.v, "length_mm": c.length_mm,
+                     "width_mm": c.width_mm, "corner_radius_mm": c.radius, "label": c.label} for c in o.cutouts],
+    }
+
+
 def _part_json(p, cat: Catalog) -> dict[str, Any]:
     m = p.material
     stock = cat.stock_parts.get(m.stock)
-    return {
+    out = {
         "id": p.id, "label": p.label, "role": p.role, "kind": p.kind, "name": p.name,
         "stock": m.stock, "stock_item": m.stock_item, "stock_category": stock.category if stock else "",
         "species": m.species, "species_name": m.species_name,
         "length_mm": p.length_mm, "width_mm": p.width_mm, "thickness_mm": p.thickness_mm,
         "center": list(p.center), "size": list(p.size), "grain": p.grain, "explode": list(p.explode),
+        "axes": list(p.axes),
     }
+    outline = _outline_json(p)
+    if outline is not None:
+        out["outline"] = outline
+    if p.custom:
+        out["custom"] = True
+    return out
 
 
 def _joint_json(j) -> dict[str, Any]:
@@ -238,6 +257,10 @@ def to_json(r: DesignResult, cat: Catalog) -> dict[str, Any]:
                 for role, m in a.materials.items()
             },
             "parts": [_part_json(p, cat) for p in a.parts],
+            "own": {  # parts the assistant designed and openings: where they are, and what was left out and why
+                "parts": a.analysis.get("custom_parts", []),
+                "left_out": a.analysis.get("custom_dropped", []),
+            },
             "joints": [_joint_json(j) for j in a.joints],
             "movers": [asdict(m) for m in a.movers],
             "measurements": [asdict(m) for m in a.measurements],

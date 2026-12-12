@@ -107,3 +107,11 @@ safety_rules:
   source: >-
     ASTM F834 (lid support and scope, from the published sample); Minnesota Rules 2630.3200 (vents, no positive
     latch); US CPSC toy-chest advice
+- id: SF-17
+  rule: Head entrapment in openings
+  threshold: >-
+    No completely bounded opening a child can reach that is between 89 and 230 mm across (a head can go in but not
+    come back out), unless something fills it in use (a tub in a play-table opening)
+  applies_to: Openings sawn into boards (own parts and cutouts), ST-04
+  type: Standard-derived
+  source: US CPSC Public Playground Safety Handbook (Pub. 325), head entrapment band 3.5-9 in

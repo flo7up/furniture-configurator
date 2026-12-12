@@ -87,9 +87,9 @@ def tool(name: str, input: dict[str, Any], id: str = "toolu_1") -> dict[str, Any
 
 
 def design_input(cat: Any, **values: Any) -> dict[str, Any]:
-    """A full update_design input: every field present (strict schema), null unless given."""
+    """A full update_design input: every field present (strict schema), null (or its keep value) unless given."""
     props = tool_definitions(cat)[1]["input_schema"]["properties"]
-    return {k: None for k in props} | {"note": ""} | values
+    return {k: None for k in props} | {"note": "", "top_shape": "keep", "corner_radius_mm": 0} | values
 
 
 ADVICE = {
@@ -152,7 +152,8 @@ def cat() -> Any:
 def test_tool_schemas_are_strict(cat: Any) -> None:
     tools = tool_definitions(cat)
     assert [t["name"] for t in tools] == [
-        "list_options", "update_design", "get_design_details", "show_in_3d", "review_with_team"]
+        "list_options", "update_design", "get_design_details", "show_in_3d", "add_part", "add_opening",
+        "remove_own", "note_wish", "review_with_team"]
     for t in tools:
         assert t["strict"] is True and t["eager_input_streaming"] is True
         schema = t["input_schema"]

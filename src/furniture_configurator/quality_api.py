@@ -149,6 +149,12 @@ def quality_router(get_store: Callable[[], Store | None], get_assistant: Callabl
         require_owner(request)
         return store().summary(load_criteria(), days=max(1, min(days, 365)))
 
+    @router.get("/wishes")
+    def wishes(request: Request, limit: int = 100) -> dict[str, Any]:
+        """What people asked for that the designer could only come close to."""
+        require_owner(request)
+        return {"wishes": store().wishes(limit=max(1, min(limit, 500)))}
+
     @router.get("/generations")
     def generations(request: Request, view: str = "attention", limit: int = 50, offset: int = 0,
                     origin: str = "chat") -> dict[str, Any]:

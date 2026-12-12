@@ -1,4 +1,4 @@
-import type { CatalogInfo, Control, DesignResult, DesignSpec, OptionInfo, Preset } from "../types";
+import type { CatalogInfo, Control, CutoutSpec, DesignResult, DesignSpec, OptionInfo, Preset, TopShape } from "../types";
 import { ProductPictogram, StructurePictogram } from "./icons";
 
 export const MARK_COLOURS: Record<string, string> = {
@@ -23,6 +23,90 @@ export interface Values {
   fronts: string[] | null;
   species: Record<string, string>;
   prefs: string[];
+  top_shape: TopShape | null;
+  corner_radius_mm: number | null;
+  custom: Record<string, unknown>[];
+  cutouts: CutoutSpec[];
+}
+
+export const SHAPE_LABEL: Record<TopShape, string> = {
+  rectangle: "Rectangle", rounded: "Rounded", round: "Round", oval: "Oval",
+};
+
+/** A small plan view of a top shape. */
+function ShapeIcon({ shape }: { shape: TopShape }) {
+  const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.6 };
+  return (
+    <svg viewBox="0 0 24 16" width="22" height="15" aria-hidden>
+      {shape === "rectangle" && <rect x="2" y="2" width="20" height="12" rx="0.8" {...common} />}
+      {shape === "rounded" && <rect x="2" y="2" width="20" height="12" rx="4" {...common} />}
+      {shape === "round" && <circle cx="12" cy="8" r="6.4" {...common} />}
+      {shape === "oval" && <ellipse cx="12" cy="8" rx="10" ry="6" {...common} />}
+    </svg>
+  );
+}
+
+/** Parts the design assistant made for this piece and openings it sawed, with a way to take each out. */
+function OwnParts({
+  values, result, update,
+}: {
+  values: Values;
+  result: DesignResult | null;
+  update: (patch: Partial<DesignSpec>) => void;
+}) {
+  const parts = (result?.parts ?? []).filter((p) => p.custom);
+  const left = result?.own?.left_out ?? [];
+  if (!values.custom.length && !values.cutouts.length) return null;
+  const dropPart = (id: string) =>
+    update({
+      custom: values.custom.filter((c) => c.id !== id),
+      cutouts: values.cutouts.filter((c) => c.part !== `x-${id}`),
+    });
+  const dropCut = (id: string) => update({ cutouts: values.cutouts.filter((c) => c.id !== id) });
+  return (
+    <section>
+      <h3>Made for this design</h3>
+      <ul className="own-list">
+        {values.custom.map((c) => {
+          const id = String(c.id);
+          const p = parts.find((x) => x.id === `x-${id}`);
+          const out = left.find((d) => d.kind === "part" && d.id === id);
+          return (
+            <li key={id} className={out ? "left-out" : ""}>
+              <span className="own-name">
+                {p ? `${p.label} ` : ""}
+                {String(c.name)}
+              </span>
+              <span className="own-sub">
+                {p
+                  ? `${Math.round(p.length_mm)} × ${Math.round(p.width_mm)} × ${Math.round(p.thickness_mm)} mm, ${p.species_name.toLowerCase()}`
+                  : out
+                    ? `Left out: ${out.reason}`
+                    : ""}
+              </span>
+              <button className="link" onClick={() => dropPart(id)} aria-label={`Take out ${String(c.name)}`}>
+                Take out
+              </button>
+            </li>
+          );
+        })}
+        {values.cutouts.map((c) => {
+          const out = left.find((d) => d.kind === "opening" && d.id === c.id);
+          const size = c.shape === "round" ? `Ø ${Math.round(c.length_mm)} mm` : `${Math.round(c.length_mm)} × ${Math.round(c.width_mm ?? c.length_mm)} mm`;
+          return (
+            <li key={c.id} className={out ? "left-out" : ""}>
+              <span className="own-name">{c.label || "Opening"}</span>
+              <span className="own-sub">{out ? `Left out: ${out.reason}` : `${size} opening`}</span>
+              <button className="link" onClick={() => dropCut(c.id)} aria-label={`Take out ${c.label || c.id}`}>
+                Take out
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="fine">Designed in the chat. Ask there to change them; they follow the size of the piece.</p>
+    </section>
+  );
 }
 
 /** What the drawers came out as: inside size and how far they open (a travel stop when the piece could tip). */
@@ -219,6 +303,16 @@ export function DesignPanel({
   const measurements = result?.measurements ?? [];
   const label = (k: string) => option.labels[k] ?? k;
   const slab = option.structure.id === "ST-03";
+  const shapes = option.shapes ?? [];
+  const shape: TopShape = values.top_shape ?? "rectangle";
+  const round = shape === "round";
+  const roundLim = option.round_limits && option.round_limits.length === 2 ? option.round_limits : null;
+  const setShape = (sh: TopShape) => {
+    if (sh === "round" && roundLim) {
+      const d = Math.min(roundLim[1], Math.max(roundLim[0], values.length_mm));
+      update({ top_shape: sh, length_mm: d, width_mm: d });
+    } else update({ top_shape: sh });
+  };
   const ageTitle = option.product === "desk" ? "Who it is for" : option.product === "bench" ? "Child's age (seat height)" : "Child's age";
 
   return (
@@ -306,7 +400,35 @@ export function DesignPanel({
 
       <section>
         <h3>{option.product === "shelf" ? "Size" : `Size of the ${option.surface.label.toLowerCase()}`}</h3>
-        {has("length_mm") && (
+        {shapes.length > 1 && (
+          <div className="field">
+            <label>Shape</label>
+            <div className="seg shapes-seg">
+              {shapes.map((sh) => (
+                <button
+                  key={sh}
+                  className={shape === sh ? "active" : ""}
+                  aria-pressed={shape === sh}
+                  onClick={() => setShape(sh)}
+                >
+                  <ShapeIcon shape={sh} />
+                  {SHAPE_LABEL[sh]}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {round && roundLim && (
+          <Slider
+            label="Diameter"
+            value={values.length_mm}
+            min={roundLim[0]}
+            max={roundLim[1]}
+            onChange={(v) => update({ length_mm: v, width_mm: v })}
+            hint="the shop cuts a square; you saw the circle"
+          />
+        )}
+        {has("length_mm") && !round && (
           <Slider
             label={label("length_mm")}
             value={values.length_mm}
@@ -316,13 +438,24 @@ export function DesignPanel({
             hint={option.product === "shelf" ? "shelves span this way" : "grain runs this way"}
           />
         )}
-        {has("width_mm") && (
+        {has("width_mm") && !round && (
           <Slider
             label={label("width_mm")}
             value={values.width_mm}
             min={lim.width_mm[0]}
             max={lim.width_mm[1]}
             onChange={(v) => update({ width_mm: v })}
+          />
+        )}
+        {shape === "rounded" && (
+          <Slider
+            label={label("corner_radius_mm")}
+            value={values.corner_radius_mm ?? option.defaults.corner_radius_mm ?? 60}
+            min={lim.corner_radius_mm?.[0] ?? 20}
+            max={Math.max(lim.corner_radius_mm?.[0] ?? 20, Math.min(lim.corner_radius_mm?.[1] ?? 300,
+              Math.floor(Math.min(values.length_mm, values.width_mm) / 2)))}
+            step={5}
+            onChange={(v) => update({ corner_radius_mm: v })}
           />
         )}
         {has("height_mm") && values.height_mm !== null && lim.height_mm && (
@@ -430,6 +563,8 @@ export function DesignPanel({
           </label>
         </section>
       )}
+
+      <OwnParts values={values} result={result} update={update} />
 
       <HowYouBuild catalog={catalog} values={values} result={result} update={update} />
 

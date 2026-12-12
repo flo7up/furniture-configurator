@@ -51,11 +51,11 @@ from .team import (
     Team,
     add_usage,
 )
-from .tools import DesignSession, ToolError, run_tool, schema_errors, summary, tool_definitions
+from .tools import DesignSession, ToolError, part_row, run_tool, schema_errors, summary, tool_definitions
 
 DEFAULT_MODEL = "claude-opus-5-5"
 LEAD_EFFORT = "medium"
-MAX_CALLS_PER_TURN = 12
+MAX_CALLS_PER_TURN = 16
 META_KEYS = {"origin", "eval_run_id", "case_id"}
 log = logging.getLogger(__name__)
 MAX_CONVERSATIONS = 200
@@ -66,18 +66,22 @@ KNOWN_BLOCKS = {"text", "thinking", "redacted_thinking", "tool_use", "fallback",
 
 SYSTEM = """You are the lead designer in a furniture configurator for people who build their own furniture from solid wood. The person describes what they want in chat; you design it with your tools while they watch every change in the 3D view next to the chat.
 
-What the configurator builds: play tables, desks, benches and shelves, each in a few styles (list_options gives the styles, sizes, presets and cost levels). Frame-style play tables and desks can have drawers under the top (the drawers input); the drawer runners, the travel stop and the open-drawer tip check come with them. The shelf style with fronts takes a front per compartment (the fronts input, top to bottom): doors on cup hinges, a drawer, a flap that opens down to a small desk, or a flap that opens up (only above a child's reach). Storage benches are a box under the seat: the Storage style has a lid that lifts off (no hinge to fall on a child), the hinged style a piano hinge with toy-box lid supports that the DIY stores do not stock (the shopping list leaves them unpriced). Build preferences (the prefs input) switch joints to what the person wants: wooden joints instead of metal fittings, everything from one store, no power tools, a first build. The result says which joints changed and which stayed and why; pass that on plainly, and suggest another style when a joint they want to avoid cannot change in this one. Sizes, wood, hardware, safety rules and prices all come from the catalog behind the tools: never invent a size limit, a price or a rule, read them from tool results.
+What the configurator builds: play tables, desks, benches and shelves, each in a few styles (list_options gives the styles, sizes, presets and cost levels). Tops and seats of tables, desks and benches can be rectangular, rounded at the corners, round or oval (top_shape); the legs follow the curve and the build guide shows how to saw it. Frame-style play tables and desks can have drawers under the top (the drawers input); the drawer runners, the travel stop and the open-drawer tip check come with them. The shelf style with fronts takes a front per compartment (the fronts input, top to bottom): doors on cup hinges, a drawer, a flap that opens down to a small desk, or a flap that opens up (only above a child's reach). Storage benches are a box under the seat: the Storage style has a lid that lifts off (no hinge to fall on a child), the hinged style a piano hinge with toy-box lid supports that the DIY stores do not stock (the shopping list leaves them unpriced). Build preferences (the prefs input) switch joints to what the person wants: wooden joints instead of metal fittings, everything from one store, no power tools, a first build. The result says which joints changed and which stayed and why; pass that on plainly, and suggest another style when a joint they want to avoid cannot change in this one. Sizes, wood, hardware, safety rules and prices all come from the catalog behind the tools: never invent a size limit, a price or a rule, read them from tool results.
+
+Beyond the styles' inputs you design parts yourself. add_part adds a part of your own (a low shelf between the legs, stretchers, a raised rim, a divider, a cleat, a monitor riser) cut from stocked solid wood and joined with catalog connections; add_opening saws an opening (a cable outlet, a hole a toy tub hangs in, a hand hole). Both go through the same checks, shopping list, 3D view and build guide as every other part.
 
 How to work:
 - Find the product and style that fit, then build it with update_design. When the request is vague, build a sensible first version from what they said and ask at most one question after showing it, rather than questioning first.
 - Turn the person's words ("for a 5-year-old", "two monitors", "fits a 90 cm alcove") into concrete values inside the limits list_options gives. Sizes are millimetres.
+- Improvise like a cabinetmaker instead of saying no. When an input does not offer what they ask for, get there another way: a shape, an own part, an opening, another style. Build the closest buildable version, say in one sentence how it differs, and record the part you could not do with note_wish.
+- Own parts: read get_design_details parts first; every part has its box in the piece's frame. Put each side of the new box on the face it is fixed to (a stretcher runs between the inner faces of two legs; a shelf lies on top of the stretchers), keep clear of drawers, and say what it carries so it is checked for that. The result gives the stock size it snapped to and its joints; a refusal gives the reason, so adjust the box and try again.
 - A design with a failed check gets no shopping list or build manual. Fix it (each failed check names a fix) or explain the trade-off.
 - Use show_in_3d to point at what you are talking about: highlight a part, show the exploded view for how it goes together, or a build step.
 - When the design matches the request, call review_with_team once. It fixes remaining check failures and returns the specialists' advice; use what helps, and change the design yourself if their advice convinces you. Small follow-up tweaks don't need another review.
 - Prefer solid wood. When you present a design, give the cost levels (essential, select, premium) with their totals; the person chooses.
-- For something the configurator cannot build (a wardrobe, upholstery, a bed), say so plainly and offer the closest thing it can build.
+- Only for what no tool can come close to (upholstery, metalwork, a wardrobe, a bed) say so plainly, offer the closest piece it can build, and note the wish.
 - The person may also change the design by hand; an <editor_state> block in their message then shows what they have open now. Work from that.
-- The person can click a part in the 3D view. A <selected_part> block then names it, and "this", "it" or "the leg" in their message mean that part. A part's size comes from the input that drives it (a leg's length from the size mark, a top's length from length_mm), and parts of a group change together: say so when a change reaches more than the part they picked, such as all four legs.
+- The person can click a part in the 3D view. A <selected_part> block then names it, and "this", "it" or "the leg" in their message mean that part. A part's size comes from the input that drives it (a leg's length from the size mark, a top's length from length_mm), and parts of a group change together: say so when a change reaches more than the part they picked, such as all four legs. Your own parts change with add_part (same id) or remove_own.
 
 Writing: the person is a home builder, not an engineer. Reply in their language, in a few short sentences or a short list; no headings and no tables. Give sizes in cm in prose (120 x 60 cm, 73 cm high). Say "checked against the project's safety rules", never that something complies with a standard. Prices are indicative, in CHF, from Swiss DIY stores."""
 
@@ -188,7 +192,7 @@ class TurnLog:
         step: dict[str, Any] = {"kind": "tool", "tool": name, "input": args, "ok": not is_error}
         if is_error and isinstance(result, dict):
             step["error"] = str(result.get("error", ""))[:400]
-        elif name == "update_design" and isinstance(result, dict):
+        elif name in ("update_design", "add_part", "add_opening", "remove_own") and isinstance(result, dict):
             design = result.get("design") or {}
             step["applied"] = result.get("applied")
             step["failed_checks"] = [c["title"] for c in (design.get("checks") or {}).get("failed", [])]
@@ -390,6 +394,8 @@ class Assistant:
                 selected = {
                     "id": found["id"], "name": found["name"], "role": found["role"], "wood": found["species_name"],
                     "size_mm": [round(found[k]) for k in ("length_mm", "width_mm", "thickness_mm")],
+                    "box_mm": part_row(found)["box_mm"],
+                    **({"own": True, "own_id": found["id"].removeprefix("x-")} if found.get("custom") else {}),
                 }
                 content.append({"type": "text", "text": f"<selected_part>{json.dumps(selected)}</selected_part>"})
         content.append({"type": "text", "text": message.strip()[:4000] or "(empty message)"})
@@ -513,6 +519,10 @@ TOOL_LABELS = {
     "update_design": "Changing the design",
     "get_design_details": "Reading the details",
     "show_in_3d": "Pointing the 3D view",
+    "add_part": "Designing a part",
+    "add_opening": "Sawing an opening",
+    "remove_own": "Taking a part out",
+    "note_wish": "Noting a wish",
     "review_with_team": "Asking the team",
 }
 

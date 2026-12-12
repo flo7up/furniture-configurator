@@ -37,6 +37,7 @@ preferences:
     Drill/driver: [Hand drill (crank), Screwdriver]
     Hand saw or jigsaw: Hand saw
     Saw: Hand saw
+    Jigsaw: Compass saw (keyhole saw)
   tips:
   - >-
     A hand drill (Handbohrer, the crank kind) drills pilot and dowel holes well; clamp a wooden block with a

@@ -197,6 +197,21 @@ class Store:
                      (lessons,))
         return {"examples": ex, "lessons": [r["lesson"] for r in ls]}
 
+    def wishes(self, limit: int = 100) -> list[dict[str, Any]]:
+        """Wishes the designer could not fully meet (its note_wish calls in chat turns), newest first: what
+        people ask for that the configurator lacks."""
+        rows = self._q("SELECT id, created_at, brief, steps FROM generations WHERE origin = 'chat' "
+                       "AND steps LIKE '%note_wish%' ORDER BY created_at DESC LIMIT ?", (max(1, limit),))
+        out = []
+        for r in rows:
+            for step in r["steps"] or []:
+                if step.get("kind") != "tool" or step.get("tool") != "note_wish" or not step.get("ok"):
+                    continue
+                given = step.get("input") or {}
+                out.append({"generation_id": r["id"], "created_at": r["created_at"], "brief": r["brief"][:400],
+                            "wish": str(given.get("wish", ""))[:300], "closest": str(given.get("closest", ""))[:300]})
+        return out[:limit]
+
     # -- ratings ---------------------------------------------------------------------------------
 
     def rate(self, gid: str, *, source: str, rater: str, criteria_version: int, owner: bool = False,
