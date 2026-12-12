@@ -218,3 +218,13 @@ def test_a_front_larger_than_any_board_prices_the_other_levels_instead_of_crashi
     premium = next(t for t in r.tiers if t.id == "premium")
     assert not premium.ok and "No board is large enough" in premium.reason
     assert any(t.ok and t.total for t in r.tiers)
+
+
+def test_switching_an_open_shelf_to_fronts_starts_from_sizes_that_build(cat):
+    # the open shelf is 300 mm deep; the default drawer of the shelf with fronts needs 330 mm
+    s = DesignSession(cat)
+    s.apply(SpecChanges(option="SH-A", width_mm=300), by="test")
+    out = s.apply(SpecChanges(option="SH-B"), by="test")
+    assert out["applied"] and out["design"]["buildable"]
+    assert s.spec.width_mm == cat.options["SH-B"].design.defaults["width_mm"]
+    assert any("starts from the style's own sizes" in n for n in out["notes"])
