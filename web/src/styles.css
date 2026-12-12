@@ -404,6 +404,64 @@ a.btn {
   color: #3f6b57;
   border-color: #bfd6ca;
 }
+.dim.figure {
+  color: var(--muted);
+  font-weight: 550;
+}
+.fig-wrap {
+  position: relative;
+}
+.fig-menu {
+  position: absolute;
+  top: 46px;
+  left: 0;
+  width: 250px;
+  padding: 10px 12px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 5;
+}
+.fig-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+.fig-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  min-height: 30px;
+}
+.fig-row select {
+  margin-left: auto;
+  max-width: 132px;
+  font-size: 12.5px;
+  padding: 3px 4px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #fff;
+}
+.fig-note {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.fig-reset {
+  align-self: flex-start;
+  font-size: 12.5px;
+  color: var(--accent);
+  background: none;
+  border: none;
+  padding: 2px 0;
+  cursor: pointer;
+}
 .tip {
   display: flex;
   flex-direction: column;
@@ -2010,6 +2068,10 @@ input[type="range"]::-moz-range-thumb {
 .stage-alert,
 .stage-step {
   z-index: 3;
+}
+/* Its popovers (size figures) open over the camera row below it. */
+.stage-tools {
+  z-index: 4;
 }
 
 /* ---- details panel and summary actions -------------------------------------------------------- */

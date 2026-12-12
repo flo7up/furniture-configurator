@@ -6,6 +6,7 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { CatalogInfo, ModelResult } from "../types";
 import { easeInOutCubic, fitDistance, PRESET_DIRS, type CameraPreset } from "./camera";
 import { dimMid, Dimensions, dimSpecs } from "./Dimensions";
+import { figureTop, Figures, placeFigures, type FigureSpec } from "./Figures";
 import { extents, M, Model, toThree, type LiveState, type ViewState } from "./Model";
 
 /** `?debug` in the address exposes the scene to test scripts (camera moves, texture dumps). */
@@ -40,9 +41,12 @@ interface Props {
   insetTop?: number;
   /** Notes the design team pinned to parts, drawn in each agent's colour. */
   pins?: Pin[];
+  /** Size figures (child, adult, chair, cat) drawn beside the furniture. */
+  figures?: FigureSpec[];
 }
 
 const NO_PINS: Pin[] = [];
+const NO_FIGURES: FigureSpec[] = [];
 
 export interface Pin {
   key: string;
@@ -418,7 +422,7 @@ function KeyLight({ reach }: { reach: number }) {
 export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
   {
     result, product, connections, view, dims, pair, hovered, selected, onHover, onSelect, stale, camera, frameKey,
-    insetTop = 0, pins = NO_PINS,
+    insetTop = 0, pins = NO_PINS, figures = NO_FIGURES,
   },
   ref,
 ) {
@@ -432,6 +436,14 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
   const ghost = useMemo(() => ghostFor(result, product), [result, product]);
   const showGhost = pair && assembled && view.show === null && ghost !== null;
   const specs = useMemo(() => (showDims ? dimSpecs(result, product) : []), [result, product, showDims]);
+  const showFigures = assembled && view.show === null && figures.length > 0;
+  // The parent builds a new list each render: key on its content so the camera does not re-frame.
+  const figureKey = figures.map((f) => `${f.kind}:${f.height}:${f.label}`).join("|");
+  const placed = useMemo(
+    () => (showFigures ? placeFigures(figures, (result.dimensions.length_mm * M) / 2, (result.dimensions.width_mm * M) / 2) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [showFigures, figureKey, result.dimensions.length_mm, result.dimensions.width_mm],
+  );
 
   // What the camera frames: every part where it will be at the target explode, plus overlays.
   const bounds = useMemo(() => {
@@ -453,9 +465,15 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
         ),
       );
     }
+    for (const f of placed) {
+      const top = figureTop(f).y;
+      box.union(
+        new THREE.Box3(new THREE.Vector3(f.x - f.size[0] / 2, 0, f.z - f.size[1] / 2), new THREE.Vector3(f.x + f.size[0] / 2, top, f.z + f.size[1] / 2)),
+      );
+    }
     box.min.y = Math.min(box.min.y, 0);
     return box;
-  }, [result.parts, view.explode, showDims, showGhost, ghost]);
+  }, [result.parts, view.explode, showDims, showGhost, ghost, placed]);
 
   const reach = useMemo(() => {
     let r = 0;
@@ -475,6 +493,9 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
     if (showGhost && ghost) {
       const [x, , z] = ghost.origin;
       out.push({ key: "ghost", pos: new THREE.Vector3(x, ghost.height + 0.045, z), cls: "dim seat", content: ghost.label });
+    }
+    for (const f of placed) {
+      out.push({ key: `figure-${f.kind}`, pos: figureTop(f), cls: "dim figure", content: f.label });
     }
     if (view.labels) {
       for (const id of view.focus) {
@@ -520,7 +541,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
       });
     }
     return out;
-  }, [specs, showGhost, ghost, view.labels, view.focus, hovered, partsById, pins]);
+  }, [specs, showGhost, ghost, placed, view.labels, view.focus, hovered, partsById, pins]);
   const labelNodes = useRef(new Map<string, HTMLDivElement>());
   const wallZ = product === "shelf" ? -(result.dimensions.width_mm * M) / 2 : null;
   const span = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
@@ -568,6 +589,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
         />
         {showDims && <Dimensions specs={specs} />}
         {showGhost && ghost && <GhostFurniture g={ghost} />}
+        {placed.length > 0 && <Figures figures={placed} />}
         {wallZ !== null && (
           <Wall z={wallZ} width={Math.max(4, result.dimensions.length_mm * M * 5)} height={Math.max(2.6, result.dimensions.height_mm * M * 1.8)} />
         )}

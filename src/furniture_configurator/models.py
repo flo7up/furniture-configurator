@@ -90,6 +90,7 @@ class SizeMark(_Base):
     source: str
     knee_rise_mm: int | None = None  # 95th-percentile knee height minus popliteal height (FR-01)
     body_mass_kg: float | None = None  # 95th-percentile body mass at the top of the band (FR-02, SF-10)
+    stature_mm: tuple[int, int] | None = None  # body height band (size figures in the 3D view)
 
 
 class FunctionalRule(_Base):

@@ -16,6 +16,7 @@ import { AgentAvatar, ChatPanel, FALLBACK_AGENT } from "./ui/ChatPanel";
 import { checkVerdict, ChecksPanel, StatusIcon } from "./ui/ChecksPanel";
 import { DesignPanel, MARK_COLOURS, type Values } from "./ui/DesignPanel";
 import { DesignsDrawer } from "./ui/DesignsDrawer";
+import { figureSpecs, FiguresMenu, loadFigureChoice, type FigureChoice } from "./ui/FiguresMenu";
 import { GuidePanel } from "./ui/GuidePanel";
 import {
   IconChair, IconChart, IconCheck, IconClose, IconCube, IconExplode, IconFolder, IconReset, IconRuler, IconSave,
@@ -73,6 +74,7 @@ export default function App() {
   const [exploded, setExploded] = useState(false);
   const [dims, setDims] = useState(true);
   const [pair, setPair] = useState(true);
+  const [figures, setFigures] = useState<FigureChoice>(() => loadFigureChoice());
   const [hovered, setHovered] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [checkFocus, setCheckFocus] = useState<string | null>(null);
@@ -476,6 +478,7 @@ export default function App() {
   const total = good?.purchase.totals.total;
   const okTiers = result?.tiers.filter((t) => t.ok) ?? [];
   const pairable = option.product !== "shelf";
+  const figureSpecsFor = capture ? [] : figureSpecs(figures, catalog.size_marks, values.size_mark);
   const pairTitle = option.product === "bench" ? "Matching table height" : "Matching seat height";
   const tabs: [Tab, string][] = [
     ["design", "Adjust"],
@@ -556,6 +559,7 @@ export default function App() {
               frameKey={frameKey}
               insetTop={inset}
               pins={viewerPins}
+              figures={figureSpecsFor}
             />
           ) : (
             <div className="stage-empty">{blocked ? "" : `Building your ${product?.noun ?? "design"}…`}</div>
@@ -578,6 +582,7 @@ export default function App() {
                 <IconChair width={16} height={16} />
               </button>
             )}
+            <FiguresMenu value={figures} onChange={setFigures} sizeMarks={catalog.size_marks} designMark={values.size_mark} />
             {pins.length > 0 && (
               <button
                 className={"toggle notes-toggle" + (showPins ? " on" : "")}

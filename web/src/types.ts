@@ -69,6 +69,7 @@ export interface SizeMark {
   age_indication: string;
   seat_height_mm: number | null;
   table_height_mm: number | null;
+  stature_mm?: [number, number] | null;
 }
 
 export interface TierInfo {

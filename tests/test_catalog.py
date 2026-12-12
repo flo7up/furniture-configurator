@@ -26,6 +26,15 @@ def test_size_mark_0_has_no_verified_heights():
     raise AssertionError("size mark 0 should not have heights until verified")
 
 
+def test_size_marks_carry_a_rising_stature_band_for_the_size_figures():
+    cat = Catalog.load()
+    marks = sorted(cat.size_marks.values(), key=lambda m: m.size_mark)
+    bands = [m.stature_mm for m in marks]
+    assert all(b is not None and b[0] < b[1] for b in bands)
+    assert [b[0] for b in bands] == sorted(b[0] for b in bands)
+    assert [b[1] for b in bands] == sorted(b[1] for b in bands)
+
+
 def test_play_table_options_use_kid_suitable_structures():
     cat = Catalog.load()
     for option in cat.play_table_options.values():
