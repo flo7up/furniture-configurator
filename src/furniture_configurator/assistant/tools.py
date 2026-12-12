@@ -212,7 +212,7 @@ class SpecChanges(BaseModel):
 # large ("The compiled grammar is too large", HTTP 400 on every turn). Only the tools whose inputs are
 # big enough to go wrong are strict; every input is still checked against its schema (schema_errors),
 # since inputs stream eagerly and the API does not validate them either way.
-STRICT_TOOLS = {"update_design", "add_part"}
+STRICT_TOOLS = {"update_design"}
 
 
 def strict_object(properties: dict[str, Any]) -> dict[str, Any]:
