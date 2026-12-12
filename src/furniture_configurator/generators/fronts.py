@@ -267,17 +267,11 @@ def drawer(ctx: Context, bay: Bay, front_m: Material, box_m: Material, bottom_m:
     knob_p = ctx.connection_params("knob")
     two = fw > knob_p.get("max_drawer_width_for_one_mm", 1e9)
     knob_x = [fx0 + fw / 4, fx1 - fw / 4] if two else [(fx0 + fx1) / 2]
-    knob_ids = []
     for k, kx in enumerate(knob_x):
         kid = f"{pid}-knob" + (f"-{k + 1}" if two else "")
-        knob_ids.append(kid)
         joints.append(
-            Joint(
-                id=kid, kind="knob", connection=ctx.joint("knob").connection, parts=[front],
-                position=(kx, bay.y_face, (fz0 + fz1) / 2), hardware=ctx.hardware("knob"), direction=(0, -1, 0),
-                explode=out(380),
-                params={"diameter_mm": knob_p.get("diameter_mm", 40), "projection_mm": knob_p.get("projection_mm", 28)},
-            )
+            _knob(ctx, kid, front, (kx, bay.y_face, (fz0 + fz1) / 2), out(380), axis="x",
+                  room=(fw / 2 if two else fw, fh), front_name=f"{name} front", thickness=ft)
         )
     moving_joints = [j.id for j in joints if j.kind in ("drawer_box", "drawer_bottom", "knob")]
     if stop:
@@ -305,12 +299,35 @@ def drawer(ctx: Context, bay: Bay, front_m: Material, box_m: Material, bottom_m:
     )
 
 
-def _knob(ctx: Context, jid: str, part: str, at: tuple[float, float, float], explode: tuple[float, float, float]) -> Joint:
-    knob_p = ctx.connection_params("knob")
+def _knob(
+    ctx: Context, jid: str, part: str, at: tuple[float, float, float], explode: tuple[float, float, float], *,
+    axis: str, room: tuple[float, float], front_name: str, thickness: float,
+) -> Joint:
+    """The handle of a front, in the style the design uses: a knob, a bar on two screws, a leather pull or a
+    finger hole (the connection's params.shape). A bar runs along `axis` ("x" across, "z" up and down).
+    `room` is the front's free length along that axis and across it, centred on `at`: the handle and its
+    margin must fit, or the design says which handle would."""
+    conn = ctx.connection("knob")
+    kp = conn.params
+    shape = kp.get("shape", "knob")
+    long = shape in ("bar", "pull")
+    along = kp.get("length_mm", 0) if long else kp.get("diameter_mm", 40)
+    across = kp.get("bar_mm", 20) if long else kp.get("diameter_mm", 40)
+    margin = kp.get("margin_mm", 0)
+    if along + 2 * margin > room[0] + 0.5 or across + 2 * margin > room[1] + 0.5:
+        size = f"{along:g} mm long" if long else f"{along:g} mm across"
+        raise DesignError(
+            f"The {(conn.short or conn.connection).lower()} is {size} and needs {margin:g} mm of wood around it, "
+            f"but the {front_name.lower()} has room for {min(room[0], room[1]) if not long else room[0]:.0f} mm. "
+            "Pick a smaller handle, such as a knob or a finger hole."
+        )
+    params = {"shape": shape, "finish": kp.get("finish", "wood"), "axis": axis, "thickness_mm": thickness,
+              "diameter_mm": kp.get("diameter_mm", 40), "projection_mm": kp.get("projection_mm", 28)}
+    if long:
+        params |= {"length_mm": kp["length_mm"], "spacing_mm": kp["spacing_mm"], "bar_mm": kp.get("bar_mm", 12)}
     return Joint(
-        id=jid, kind="knob", connection=ctx.joint("knob").connection, parts=[part], position=at,
-        hardware=ctx.hardware("knob"), direction=(0, -1, 0), explode=explode,
-        params={"diameter_mm": knob_p.get("diameter_mm", 40), "projection_mm": knob_p.get("projection_mm", 28)},
+        id=jid, kind="knob", connection=conn.id, parts=[part], position=at,
+        hardware=ctx.hardware("knob"), direction=(0, -1, 0), explode=explode, params=params,
     )
 
 
@@ -371,7 +388,8 @@ def doors(ctx: Context, bay: Bay, front_m: Material, tag: str) -> Front:
                 )
             )
         knob = _knob(ctx, f"{pid}-knob", pid, (x_free - sgn * fp["knob_from_edge_mm"], bay.y_face, z0 + h / 2),
-                     (sgn * -40, -380, 0))
+                     (sgn * -40, -380, 0), axis="z", room=(h, 2 * fp["knob_from_edge_mm"]), front_name=name,
+                     thickness=ft)
         joints.append(knob)
         movers.append(
             Mover(
@@ -429,7 +447,8 @@ def flap(ctx: Context, bay: Bay, front_m: Material, tag: str, down: bool) -> Fro
                 "catch": [xm, y_in + 9, bay.z1 - 8.5],
             },
         )
-        knob = _knob(ctx, f"{pid}-knob", pid, (xm, bay.y_face, fz1 - fp["knob_from_edge_mm"]), (0, -380, 0))
+        knob = _knob(ctx, f"{pid}-knob", pid, (xm, bay.y_face, fz1 - fp["knob_from_edge_mm"]), (0, -380, 0),
+                     axis="x", room=(w, 2 * fp["knob_from_edge_mm"]), front_name=name, thickness=ft)
         mover = Mover(
             id=pid, kind="hinge", label=name, parts=[pid], joints=[knob.id], axis=(1.0, 0.0, 0.0),
             origin=(0.0, bay.y_face, fz0), angle_deg=float(cp["opening_deg"]), params={},
@@ -463,7 +482,8 @@ def flap(ctx: Context, bay: Bay, front_m: Material, tag: str, down: bool) -> Fro
                           for x in ([bay.x0 + 4, bay.x1 - 4] if rule["count"] > 1 else [bay.x0 + 4])],
             },
         )
-        knob = _knob(ctx, f"{pid}-knob", pid, (xm, bay.y_face, fz0 + fp["knob_from_edge_mm"]), (0, -380, 0))
+        knob = _knob(ctx, f"{pid}-knob", pid, (xm, bay.y_face, fz0 + fp["knob_from_edge_mm"]), (0, -380, 0),
+                     axis="x", room=(w, 2 * fp["knob_from_edge_mm"]), front_name=name, thickness=ft)
         mover = Mover(
             id=pid, kind="hinge", label=name, parts=[pid], joints=[knob.id], axis=(-1.0, 0.0, 0.0),
             origin=(0.0, bay.y_face, fz1), angle_deg=float(cp["opening_deg"]), params={},

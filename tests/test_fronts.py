@@ -209,3 +209,12 @@ def test_api_catalog_lists_the_front_kinds():
     assert [f["id"] for f in options["SH-B"]["fronts"]] == ["open", "doors", "drawer", "flap_down", "flap_up"]
     assert "fronts" in options["SH-B"]["controls"]
     assert not options["SH-A"].get("fronts")
+
+
+def test_a_front_larger_than_any_board_prices_the_other_levels_instead_of_crashing(cat):
+    # one 1.3 m tall drawer front: no oak board is that large, spruce and beech are
+    r = build(DesignSpec(option="SH-B", height_mm=1380, shelves=2, fronts=["drawer"]), cat)
+    assert r.ok
+    premium = next(t for t in r.tiers if t.id == "premium")
+    assert not premium.ok and "No board is large enough" in premium.reason
+    assert any(t.ok and t.total for t in r.tiers)

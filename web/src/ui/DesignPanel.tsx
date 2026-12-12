@@ -1,5 +1,7 @@
-import type { CatalogInfo, Control, CutoutSpec, DesignResult, DesignSpec, OptionInfo, Preset, TopShape } from "../types";
-import { ProductPictogram, StructurePictogram } from "./icons";
+import type {
+  CatalogInfo, Control, CutoutSpec, DesignResult, DesignSpec, HardwareChoice, OptionInfo, Preset, TopShape,
+} from "../types";
+import { HandleGlyph, ProductPictogram, StructurePictogram } from "./icons";
 
 export const MARK_COLOURS: Record<string, string> = {
   White: "#f4f4f2", Orange: "#f08a24", Violet: "#8c5cc4", Yellow: "#e9c43a",
@@ -27,6 +29,8 @@ export interface Values {
   corner_radius_mm: number | null;
   custom: Record<string, unknown>[];
   cutouts: CutoutSpec[];
+  /** Fittings the user picked: joint kind to connection id. */
+  hardware: Record<string, string>;
 }
 
 export const SHAPE_LABEL: Record<TopShape, string> = {
@@ -121,6 +125,69 @@ function DrawerNote({ result }: { result: DesignResult | null }) {
       Inside {inside.note}. Opens {travel.value_mm} mm
       {stop ? ": a travel stop keeps a child leaning on it from tipping the piece." : " on soft-close runners."}
     </p>
+  );
+}
+
+/** Handles, hinges, shelf pins, runners: one row of choices for every joint that offers more than one fitting. */
+function Fittings({
+  catalog, values, list, update,
+}: {
+  catalog: CatalogInfo;
+  values: Values;
+  list: HardwareChoice[];
+  update: (patch: Partial<DesignSpec>) => void;
+}) {
+  if (!list.length) return null;
+  const pick = (joint: string, id: string | null) => {
+    const next = { ...values.hardware };
+    if (id === null) delete next[joint];
+    else next[joint] = id;
+    update({ hardware: next });
+  };
+  return (
+    <section className="fittings">
+      <h3>Fittings</h3>
+      {list.map((h) => {
+        const picked = values.hardware[h.joint];
+        const now = picked ?? h.value;
+        const current = h.options.find((o) => o.id === now);
+        return (
+          <div className="field" key={h.joint}>
+            <label>
+              {h.label}
+              {h.count > 1 && <span className="fit-count">{h.count}</span>}
+            </label>
+            <div className="part-choices fit-choices" role="radiogroup" aria-label={h.label}>
+              {h.options.map((o) => {
+                const params = catalog.connections[o.id]?.params ?? {};
+                const shape = typeof params.shape === "string" ? params.shape : null;
+                return (
+                  <button
+                    key={o.id}
+                    role="radio"
+                    aria-checked={o.id === now}
+                    className={"part-choice" + (o.id === now ? " active" : "")}
+                    title={o.blurb}
+                    onClick={() => o.id !== now && pick(h.joint, o.id)}
+                  >
+                    <span className="choice-main">
+                      {shape && <HandleGlyph shape={shape} finish={String(params.finish ?? "wood")} />}
+                      {o.name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {current?.blurb && <p className="field-note">{current.blurb}</p>}
+            {picked && (
+              <button className="link fit-reset" onClick={() => pick(h.joint, null)}>
+                Let the cost level and your settings choose
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </section>
   );
 }
 
@@ -284,12 +351,14 @@ function presetText(p: Preset) {
 }
 
 export function DesignPanel({
-  catalog, option, values, result, update, setOption, setProduct,
+  catalog, option, values, result, hardware, update, setOption, setProduct,
 }: {
   catalog: CatalogInfo;
   option: OptionInfo;
   values: Values;
   result: DesignResult | null;
+  /** The fittings to pick from (the last design of this style that had them). */
+  hardware: HardwareChoice[];
   update: (patch: Partial<DesignSpec>) => void;
   setOption: (id: string) => void;
   setProduct: (id: string) => void;
@@ -563,6 +632,8 @@ export function DesignPanel({
           </label>
         </section>
       )}
+
+      <Fittings catalog={catalog} values={values} list={hardware} update={update} />
 
       <OwnParts values={values} result={result} update={update} />
 

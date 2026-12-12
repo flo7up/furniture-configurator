@@ -6,8 +6,9 @@
 # finished piece), size_mark (number or [min, max]), tier (id or list), max_price (CHF), unchanged (the
 # design must stay as it started: for requests the configurator cannot build), drawers (number or [min, max]),
 # fronts_include (front kinds the shelf must have), prefs_include (build preferences that must be on),
-# top_shape (rectangle, rounded, round, oval, or a list), own_parts / openings (how many parts the assistant
-# designed itself and openings it sawed: number or [min, max]).
+# hardware (joint kind to the connection id it must use, e.g. {knob: CN-33}), top_shape (rectangle, rounded,
+# round, oval, or a list), own_parts / openings (how many parts the assistant designed itself and openings it
+# sawed: number or [min, max]).
 # start: the design open in the editor when the brief is sent (same fields as the designer's inputs).
 cases:
 - id: play-table-four-year-old
@@ -152,8 +153,8 @@ cases:
     top_shape: round
     length_mm: [700, 850]
   note: >-
-    The Azure demo answered "I can't make a round top here" and built an 80 x 80 square. Tables, desks and benches
-    now take a round, oval or rounded top.
+    The Azure demo answered "I can't make a round top here" and built an 80 x 80 square. Play tables and benches
+    now take a round, oval or rounded top where the style can carry it.
 - id: lower-shelf-for-toys
   brief: Kannst du unten zwischen den Beinen eine Ablage für Spielzeugkisten einbauen?
   start: {option: PT-A, size_mark: 2, length_mm: 1000, width_mm: 600, tier: select}
@@ -175,5 +176,22 @@ cases:
   expect:
     product: desk
     buildable: true
-    top_shape: [rounded, oval]
+    top_shape: rounded
     length_mm: [1350, 1450]
+  note: Desks offer rounded corners but no round or oval top (those tip when an adult leans on the edge).
+- id: leather-handles
+  brief: Die Schubladen sollen Ledergriffe statt Holzknöpfe bekommen.
+  start: {option: DK-A, drawers: 2}
+  expect:
+    option: DK-A
+    buildable: true
+    drawers: 2
+    hardware: {knob: CN-33}
+- id: soft-close-doors
+  brief: Can the doors close softly? And no metal shelf pins please, wooden ones.
+  start: {option: SH-B, shelves: 5, fronts: [doors, drawer, open, open]}
+  expect:
+    option: SH-B
+    buildable: true
+    fronts_include: [doors]
+    hardware: {door_hinge: CN-39, loose_shelf: CN-38}

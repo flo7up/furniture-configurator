@@ -3860,3 +3860,28 @@ input[type="range"]::-moz-range-thumb {
 .q-wishes td:last-child {
   white-space: nowrap;
 }
+
+/* ---- fittings: handles, hinges, shelf pins, runners ------------------------------------------ */
+.fittings .field + .field {
+  margin-top: 14px;
+}
+.fit-count {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.fit-choices .part-choice {
+  flex: 0 1 auto;
+}
+.handle-glyph {
+  flex: none;
+  margin-left: -2px;
+}
+.fit-reset {
+  margin-top: 6px;
+  font-size: 12.5px;
+}

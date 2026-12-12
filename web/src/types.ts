@@ -19,6 +19,8 @@ export interface DesignSpec {
   drawer_travel_mm?: number | null;
   /** One per compartment, top to bottom (shelf with fronts). */
   fronts?: string[] | null;
+  /** Fittings the user picked: joint kind (knob, door_hinge, loose_shelf, ...) to connection id. */
+  hardware?: Record<string, string>;
   prefs?: string[];
   /** Plan shape of the top; a round top's length is its diameter. */
   top_shape?: TopShape | null;
@@ -90,6 +92,8 @@ export interface OptionInfo {
   shapes?: TopShape[];
   /** Diameter range of a round top. */
   round_limits?: [number, number] | [];
+  /** Fittings the user can pick, per joint kind: connection ids, the default first. */
+  hardware?: Record<string, string[]>;
 }
 
 export interface ProductInfo {
@@ -147,6 +151,18 @@ export interface CatalogInfo {
   shops: { id: string; shop: string; currency: string; retrieved: string; hardware_only: boolean }[];
   connections: Record<string, { name: string; params: Record<string, unknown> }>;
   rules: Record<string, string>;
+}
+
+/** A joint of the design that offers a choice of fitting (handles, hinges, shelf pins, ...). */
+export interface HardwareChoice {
+  joint: string;
+  label: string;
+  /** The connection id in use now. */
+  value: string;
+  /** True when the user picked it, false when the cost level or a build preference chose it. */
+  picked: boolean;
+  count: number;
+  options: { id: string; name: string; blurb: string; tool_tier: string; metal: boolean }[];
 }
 
 export interface PartData {
@@ -330,6 +346,7 @@ export interface DesignResult {
   materials?: Record<string, MaterialInfo>;
   parts?: PartData[];
   joints?: JointData[];
+  hardware?: HardwareChoice[];
   movers?: MoverData[];
   /** Own parts and openings: notes on how they were placed, and those left out with the reason. */
   own?: { parts: { id: string; part: string; notes: string[]; carries: string }[];
@@ -368,6 +385,11 @@ export interface PartChoice {
   /** Price change against the design as it is; null when either one has no price. */
   delta: number | null;
   verdict: Verdict;
+  /** Fittings: one line on what this one is like. */
+  blurb?: string;
+  /** Handles: knob, bar, pull or hole, and the finish, for a small drawing. */
+  shape?: string;
+  finish?: string;
 }
 
 export interface PartEdit {
@@ -389,6 +411,10 @@ export interface PartEdit {
   note: string;
   /** Whether a change reaches the part's whole group (all four legs). */
   group: boolean;
+  /** Fittings: the joint kind this edit picks hardware for. */
+  joint?: string;
+  /** What the change reaches when it is not the part's own group ("all 5 handles"). */
+  scope?: string;
 }
 
 export interface ChangeSummary {

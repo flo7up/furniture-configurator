@@ -3,7 +3,7 @@ options:
 - id: SH-A
   concept: 'Open shelf: two sides, fixed top and bottom, loose shelves on pins'
   structures: [ST-04]
-  connections: [CN-02, CN-20, CN-21, CN-19]
+  connections: [CN-02, CN-20, CN-21, CN-19, CN-38]
   stock_parts: [CP-01, CP-25]
   size_mark: 4
   tool_tier: T1
@@ -72,8 +72,8 @@ options:
       loose_shelf:
         connection: CN-20
         keep_note: >-
-          Loose shelves sit on 5 mm steel pins. Wooden pins need 8 mm holes, and empty 8 mm holes can trap small
-          fingers (SF-01).
+          Loose shelves sit on 5 mm steel pins, so spare rows of holes let you move them later. Wooden pins need
+          8 mm holes, and an empty 8 mm hole can trap a small finger (SF-01).
       wall:
         connection: CN-21
         keep_note: >-
@@ -81,13 +81,16 @@ options:
           hammer drill for the plug hole: borrow one or ask a helper for that one step.
       floor:
         connection: CN-19
+    alternatives:
+      loose_shelf:
+      - connection: CN-38
 
 # SH-B: the same carcass with a front chosen per compartment. The shelves above and below a front are fixed
 # (dowelled), so every front fits its opening; open compartments keep loose shelves on pins.
 - id: SH-B
   concept: 'Shelf with fronts: doors on cup hinges, drawers and flaps in any compartment'
   structures: [ST-04]
-  connections: [CN-01, CN-02, CN-19, CN-20, CN-21, CN-22, CN-23, CN-24, CN-25, CN-26, CN-27, CN-28]
+  connections: [CN-01, CN-02, CN-19, CN-20, CN-21, CN-22, CN-23, CN-24, CN-25, CN-26, CN-27, CN-28, CN-32, CN-33, CN-34, CN-35, CN-36, CN-37, CN-38, CN-39]
   stock_parts: [CP-01, CP-25, CP-31, CP-32, CP-33, CP-34, CP-35, CP-36, CP-37, CP-38, CP-39]
   size_mark: 4
   tool_tier: T1
@@ -190,8 +193,8 @@ options:
       loose_shelf:
         connection: CN-20
         keep_note: >-
-          Loose shelves sit on 5 mm steel pins. Wooden pins need 8 mm holes, and empty 8 mm holes can trap small
-          fingers (SF-01).
+          Loose shelves sit on 5 mm steel pins, so spare rows of holes let you move them later. Wooden pins need
+          8 mm holes, and an empty 8 mm hole can trap a small finger (SF-01).
       wall:
         connection: CN-21
         keep_note: >-
@@ -228,5 +231,16 @@ options:
           A flap that opens up hangs on cup hinges and a spring stay. The cup holes need a drill with a drill guide
           or drill stand; borrow one or ask a helper for those holes.
     alternatives:
+      door_hinge:
+      - connection: CN-39
+      loose_shelf:
+      - connection: CN-38
+      knob:
+      - connection: CN-32
+      - connection: CN-33
+      - connection: CN-34
+      - connection: CN-35
+      - connection: CN-36
+      - connection: CN-37
       drawer_runner:
       - connection: CN-25

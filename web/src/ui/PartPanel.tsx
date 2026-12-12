@@ -3,7 +3,7 @@ import { money } from "../exporters";
 import { SPECIES_SWATCH } from "../three/wood";
 import type { ChangeSummary, PartEdit, PartInfo, PartOption, PartPreview, Verdict } from "../types";
 import { StatusIcon } from "./ChecksPanel";
-import { IconClose } from "./icons";
+import { HandleGlyph, IconClose } from "./icons";
 
 /** A change to a part, as the pane asks the server to preview it. */
 export interface PartChange {
@@ -154,22 +154,28 @@ function NumberEdit({ edit, onCommit }: { edit: PartEdit; onCommit: (v: number) 
 
 function ChoiceEdit({ edit, currency, onPick }: { edit: PartEdit; currency: string; onPick: (v: string | number) => void }) {
   const wood = edit.id === "species";
+  const hw = edit.control === "hardware";
   return (
     <div className={"part-choices" + (wood ? " wood" : "")}>
       {(edit.choices ?? []).map((c) => {
         const active = String(c.value) === String(edit.value);
-        const sub = active ? "now" : !c.ok ? "not stocked" : c.note && !wood ? c.note : signed(c.delta, currency) || c.note;
+        const sub = active
+          ? "now"
+          : !c.ok
+            ? hw ? "doesn't fit" : "not stocked"
+            : c.note && !wood ? c.note : signed(c.delta, currency) || c.note || (hw ? "same price" : "");
         return (
           <button
             key={String(c.value)}
             className={"part-choice" + (active ? " active" : "") + (c.verdict === "fail" ? " fails" : "")}
             disabled={!c.ok}
-            title={c.ok ? (c.verdict === "fail" ? "Fails a check" : c.note) : c.reason}
+            title={c.ok ? (c.verdict === "fail" ? "Fails a check" : c.blurb || c.note) : c.reason}
             aria-pressed={active}
             onClick={() => !active && onPick(c.value)}
           >
             <span className="choice-main">
               {wood && <span className="swatch" style={{ background: SPECIES_SWATCH[String(c.value)] ?? "#ccc" }} />}
+              {c.shape && <HandleGlyph shape={c.shape} finish={c.finish ?? "wood"} />}
               {c.label}
             </span>
             <span className="choice-sub">{sub}</span>
@@ -269,7 +275,11 @@ export function PartPanel({
                 <div className="part-edit" key={e.id}>
                   <div className="part-edit-head">
                     <label>{e.label}</label>
-                    {e.group && g.count > 1 && <span className="part-edit-scope">all {g.count} {g.many}</span>}
+                    {e.scope ? (
+                      <span className="part-edit-scope">{e.scope}</span>
+                    ) : (
+                      e.group && g.count > 1 && <span className="part-edit-scope">all {g.count} {g.many}</span>
+                    )}
                   </div>
                   {e.kind === "number" ? (
                     <NumberEdit edit={e} onCommit={(v) => onPreview({ edit: e.id, value: v })} />

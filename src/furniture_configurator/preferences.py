@@ -1,10 +1,12 @@
-"""Build preferences: switch joints to the alternatives a design option lists, and say what stays.
+"""Build preferences and hardware picks: choose each joint's connection, and say what stays.
 
-A preference (preferences.yaml) avoids connections with one property: metal fittings, a fitting from a
-second shop, a power tool, or a tool tier above T0. For every joint the template defines, the default
-connection and the template's alternatives are scored by the active preferences they break, an earlier
-preference in preferences.yaml outweighing all later ones together; the lowest score wins and the
-default stays on a tie. Joints that still break a preference are reported with the template's keep_note.
+A joint uses the template's connection or one of its alternatives. The person can pick one outright
+(spec.hardware, e.g. a leather pull instead of the wooden knob); that pick always wins. Otherwise a build
+preference (preferences.yaml) avoids connections with one property: metal fittings, a fitting from a
+second shop, a power tool, or a tool tier above T0. The default connection and the alternatives are
+scored by the active preferences they break, an earlier preference in preferences.yaml outweighing all
+later ones together; the lowest score wins and the default stays on a tie. Joints that still break a
+preference are reported with the template's keep_note, or as the person's own pick.
 """
 from __future__ import annotations
 
@@ -60,12 +62,21 @@ class Choices:
     joints: dict[str, JointSpec]
     changes: list[Change] = field(default_factory=list)
     kept: list[Kept] = field(default_factory=list)
+    picked: dict[str, str] = field(default_factory=dict)  # joint -> connection the person picked
 
 
-def resolve(template: DesignTemplate, pref_ids: list[str], cat: Catalog, shop: Shop) -> Choices:
+def offered(template: DesignTemplate, joint: str) -> list[JointSpec]:
+    """The connections a joint can use: the template's own first, then its alternatives."""
+    return [template.joints[joint], *template.alternatives.get(joint, [])]
+
+
+def resolve(
+    template: DesignTemplate, pref_ids: list[str], cat: Catalog, shop: Shop, picks: dict[str, str] | None = None,
+) -> Choices:
     joints = dict(template.joints)
     out = Choices(active=list(pref_ids), joints=joints)
-    if not pref_ids:
+    picks = {k: v for k, v in (picks or {}).items() if k in template.joints}
+    if not pref_ids and not picks:
         return out
     order = list(cat.preferences)
     weight = {p: 2 ** (len(order) - order.index(p)) for p in pref_ids}
@@ -74,9 +85,20 @@ def resolve(template: DesignTemplate, pref_ids: list[str], cat: Catalog, shop: S
         return sum(weight[p] for p in breaks(cat.connections[j.connection], pref_ids, cat, shop))
 
     for name, default in template.joints.items():
-        options = [default, *template.alternatives.get(name, [])]
-        _, _, best = min(((score(j), k, j) for k, j in enumerate(options)), key=lambda x: (x[0], x[1]))
+        options = offered(template, name)
         label = cat.joint_labels.get(name, name.replace("_", " ").capitalize())
+        pick = next((j for j in options if j.connection == picks.get(name)), None)
+        if pick is not None:
+            joints[name] = pick.model_copy(update={"keep_note": pick.keep_note or default.keep_note})
+            out.picked[name] = pick.connection
+            left = breaks(cat.connections[pick.connection], pref_ids, cat, shop)
+            if left:
+                conn = cat.connections[pick.connection]
+                out.kept.append(Kept(name, label, conn.id, conn.connection, left, "You picked it yourself."))
+            continue
+        if not pref_ids:
+            continue
+        _, _, best = min(((score(j), k, j) for k, j in enumerate(options)), key=lambda x: (x[0], x[1]))
         if best is not default:
             # keep the default's note: it explains the joint, whichever connection makes it
             joints[name] = best.model_copy(update={"keep_note": best.keep_note or default.keep_note})
@@ -111,4 +133,5 @@ def used(choices: Choices, joint_kinds: set[str]) -> Choices:
         active=choices.active, joints=choices.joints,
         changes=[c for c in choices.changes if c.joint in joint_kinds],
         kept=[k for k in choices.kept if k.joint in joint_kinds],
+        picked={j: c for j, c in choices.picked.items() if j in joint_kinds},
     )

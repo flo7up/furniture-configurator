@@ -18,6 +18,11 @@ const dowelWood = new THREE.MeshStandardMaterial({ color: "#d9bd8c", roughness: 
 const felt = new THREE.MeshStandardMaterial({ color: "#6a625a", roughness: 1 });
 const knobWood = new THREE.MeshStandardMaterial({ color: "#e2c393", roughness: 0.62 });
 const runnerSteel = new THREE.MeshStandardMaterial({ color: "#aab0b6", metalness: 0.7, roughness: 0.38 });
+const blackMetal = new THREE.MeshStandardMaterial({ color: "#2b2c2e", metalness: 0.5, roughness: 0.48 });
+const leather = new THREE.MeshStandardMaterial({ color: "#c49a6c", roughness: 0.82 });
+const brushed = new THREE.MeshStandardMaterial({ color: "#c4c8cc", metalness: 0.8, roughness: 0.38, envMapIntensity: 1.1 });
+
+const FINISH: Record<string, THREE.Material> = { wood: knobWood, black: blackMetal, leather, steel: brushed };
 
 const UP = new THREE.Vector3(0, 1, 0);
 const num = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
@@ -152,8 +157,81 @@ function ownBody(j: JointData, params: Record<string, unknown>): ReactNode {
   return null;
 }
 
+/**
+ * A front's handle in the style the design uses (the connection's params.shape): a knob, a bar on two
+ * feet, a leather loop or a finger hole through the front. Bars run along params.axis ("x" or "z").
+ */
+function handle(j: JointData, d3: THREE.Vector3): ReactNode {
+  const p = j.params;
+  const shape = String(p.shape ?? "knob");
+  const mat = FINISH[String(p.finish ?? "wood")] ?? knobWood;
+  const ax = toThree(p.axis === "z" ? [0, 0, 1] : [1, 0, 0]).normalize();
+  const proj = num(p.projection_mm, 28) * M;
+  if (shape === "hole") {
+    const r = (num(p.diameter_mm, 30) / 2) * M;
+    const t = num(p.thickness_mm, 20) * M;
+    return <Rod a={d3.clone().multiplyScalar(0.0005)} b={d3.clone().multiplyScalar(-t - 0.0004)} r={r} mat={holeShade} seg={28} />;
+  }
+  if (shape === "bar" || shape === "pull") {
+    const len = num(p.length_mm, 136) * M;
+    const gap = num(p.spacing_mm, 96) * M;
+    const b = num(p.bar_mm, 12) * M;
+    if (shape === "bar") {
+      const out = d3.clone().multiplyScalar(proj - b / 2);
+      return (
+        <>
+          {[-1, 1].map((s) => {
+            const foot = ax.clone().multiplyScalar((s * gap) / 2);
+            return <Rod key={s} a={foot} b={foot.clone().add(out)} r={Math.min(b * 0.42, 0.0045)} mat={mat} seg={16} />;
+          })}
+          <Rod a={ax.clone().multiplyScalar(-len / 2).add(out)} b={ax.clone().multiplyScalar(len / 2).add(out)}
+               r={b / 2} mat={mat} seg={20} />
+        </>
+      );
+    }
+    // Leather pull: a strap bent into a loop between its two screws, drawn in a frame whose X runs along the
+    // handle and Y out of the front; the tube is flattened across to the strap's width.
+    const z = new THREE.Vector3().crossVectors(ax, d3).normalize();
+    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ax, d3, z));
+    const r = 0.0016;
+    const curve = new THREE.CubicBezierCurve3(
+      new THREE.Vector3(-len / 2, 0.0008, 0), new THREE.Vector3(-gap / 2, proj * 1.3, 0),
+      new THREE.Vector3(gap / 2, proj * 1.3, 0), new THREE.Vector3(len / 2, 0.0008, 0),
+    );
+    return (
+      <group quaternion={q}>
+        <mesh material={leather} scale={[1, 1, b / 2 / r]} castShadow>
+          <tubeGeometry args={[curve, 32, r, 8, false]} />
+        </mesh>
+        {[-1, 1].map((s) => (
+          <Rod key={s} a={new THREE.Vector3((s * gap) / 2, 0.0004, 0)} b={new THREE.Vector3((s * gap) / 2, 0.0024, 0)}
+               r={0.0032} mat={darkSteel} seg={12} />
+        ))}
+      </group>
+    );
+  }
+  // Knob: a short neck and a flattened ball, out from the front face.
+  const d = num(p.diameter_mm, 40) * M;
+  const neck = proj * 0.42;
+  return (
+    <>
+      <Rod a={new THREE.Vector3()} b={d3.clone().multiplyScalar(neck)} r={d * 0.22} mat={mat} seg={20} />
+      <mesh
+        material={mat}
+        position={d3.clone().multiplyScalar(neck + (proj - neck) / 2)}
+        quaternion={new THREE.Quaternion().setFromUnitVectors(UP, d3)}
+        scale={[1, (proj - neck) / d, 1]}
+        castShadow
+      >
+        <sphereGeometry args={[d / 2, 24, 16]} />
+      </mesh>
+    </>
+  );
+}
+
 function body(j: JointData, parts: Map<string, PartData>, params: Record<string, unknown>): ReactNode {
   const d3 = toThree(j.direction).normalize();
+  if (j.kind === "knob") return handle(j, d3);
   const P = j.position;
   const [pa, pb] = j.parts.map((id) => parts.get(id));
   const hw = (prefix: string) => j.hardware.find((h) => h.component.startsWith(prefix));
@@ -310,26 +388,6 @@ function body(j: JointData, parts: Map<string, PartData>, params: Record<string,
         </group>
       ));
     }
-    case "CN-23": {
-      // Wooden knob: a short neck and a flattened ball, out from the front face.
-      const d = num(j.params.diameter_mm, num(params.diameter_mm, 40)) * M;
-      const proj = num(j.params.projection_mm, num(params.projection_mm, 28)) * M;
-      const neck = proj * 0.42;
-      return (
-        <>
-          <Rod a={new THREE.Vector3()} b={d3.clone().multiplyScalar(neck)} r={d * 0.22} mat={knobWood} seg={20} />
-          <mesh
-            material={knobWood}
-            position={d3.clone().multiplyScalar(neck + (proj - neck) / 2)}
-            quaternion={new THREE.Quaternion().setFromUnitVectors(UP, d3)}
-            scale={[1, (proj - neck) / d, 1]}
-            castShadow
-          >
-            <sphereGeometry args={[d / 2, 24, 16]} />
-          </mesh>
-        </>
-      );
-    }
     case "CN-24": {
       // Travel stop: a small block under the top.
       const [bx, by, bz] = nums(j.params.block_mm).length === 3 ? nums(j.params.block_mm) : [40, 20, 12];
@@ -339,8 +397,9 @@ function body(j: JointData, parts: Map<string, PartData>, params: Record<string,
         </mesh>
       );
     }
-    case "CN-26": {
-      // Cup hinge: the cup in the back of the door, an arm across to the cross plate on the cabinet side.
+    case "CN-26":
+    case "CN-39": {
+      // Cup hinge (CN-39 has a damper inside; it looks the same): the cup in the back of the door, an arm across to the cross plate on the cabinet side.
       const r = (num(j.params.cup_d_mm, num(params.cup_d_mm, 35)) / 2) * M;
       const dx = num(j.params.side_x, P[0]) - P[0];
       const plateY = num(j.params.plate_y, P[1] + 37) - P[1];
