@@ -165,3 +165,24 @@ def test_strict_tool_schemas_stay_inside_the_union_limit(cat):
         return 0
 
     assert sum(unions(t["input_schema"]) for t in tool_definitions(cat) if t.get("strict")) <= 16
+
+
+def test_strict_tool_schemas_stay_inside_the_grammar_size_that_worked(cat):
+    # The API compiles all strict schemas into one grammar and refuses it past an unstated size
+    # ("The compiled grammar is too large"). Mocked tests cannot see that, so keep the strict schemas,
+    # without descriptions, at or below 3064 bytes: the largest set a real chat turn on the demo accepted.
+    # 3485 bytes was refused. Put new options in a non-strict tool instead.
+    import json
+
+    from furniture_configurator.assistant.tools import tool_definitions
+
+    def bare(schema):
+        if isinstance(schema, dict):
+            return {k: bare(v) for k, v in schema.items() if k != "description"}
+        if isinstance(schema, list):
+            return [bare(v) for v in schema]
+        return schema
+
+    size = sum(len(json.dumps(bare(t["input_schema"]), separators=(",", ":")))
+               for t in tool_definitions(cat) if t.get("strict"))
+    assert size <= 3064, size
