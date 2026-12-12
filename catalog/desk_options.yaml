@@ -1,0 +1,195 @@
+# DK - desks. Same structures and joints as the play table, sized for older children and adults.
+options:
+- id: DK-A
+  concept: 'Frame desk: legs and aprons'
+  structures: [ST-01]
+  connections: [CN-07, CN-11, CN-19, CN-01, CN-02, CN-09, CN-22, CN-23, CN-24, CN-25]
+  stock_parts: [CP-02, CP-25, CP-07, CP-24, CP-10, CP-01, CP-32, CP-34]
+  size_mark: 7
+  tool_tier: T1
+  pros: Rigid and knock-down; thin tops are fine because aprons carry them
+  cons: Aprons take some knee room
+  design:
+    name: Frame
+    tagline: Legs and aprons, rigid and knock-down
+    generator: ST-01
+    size_marks: [4, 5, 6, 7]
+    height_overrides:
+      7:
+        label: Adult
+        table_height_mm: 740
+        seat_height_mm: 460
+        source: Fixed sit desk 740-760 mm (NEN 527 / NPR 1813, Coolblue summary); seat 280 mm below the top, project value
+    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm, drawers]
+    presets:
+    - {label: Compact, length_mm: 1000, width_mm: 600}
+    - {label: Standard, length_mm: 1200, width_mm: 650}
+    - {label: Wide, length_mm: 1400, width_mm: 700}
+    - {label: Large, length_mm: 1600, width_mm: 800}
+    defaults:
+      size_mark: 7
+      length_mm: 1200
+      width_mm: 650
+      tier: premium
+      drawers: 0
+    limits:
+      length_mm: [800, 1800]
+      width_mm: [500, 800]
+      leg_inset_mm: [0, 60]
+      drawers: [0, 3]
+    leg_inset_mm: 15
+    apron_setback_mm: 6
+    edge_radius_mm: 3
+    params:
+      drawers:
+        reveal_mm: 3              # gap around an inset drawer front (SF-02: well under 8 mm)
+        top_space_mm: 5           # between the drawer box and the underside of the top
+        back_space_mm: 5          # between the drawer box and the back apron
+        min_end_mm: 110            # front apron left between a leg and the first opening (bracket + bearer)
+        min_middle_mm: 60         # front apron between two openings (two bearers behind it)
+        min_width_mm: 200         # narrowest useful opening
+        max_width_mm: 500         # widest opening before a drawer gets heavy and floppy
+    roles:
+      top:
+        stock: [CP-02, CP-25]
+        thickness_mm: [20, 28]
+        kind: surface
+      legs:
+        stock: [CP-07, CP-24]
+        section_mm: [54, 60]
+        preferred_section_mm: 60
+        kind: leg
+      aprons:
+        stock: [CP-10, CP-24]
+        height_mm: [60, 95]
+        thickness_mm: [20, 45]
+        kind: rail
+      fronts:
+        stock: [CP-10, CP-24]
+        kind: front
+        tier_role: aprons
+      bearers:
+        stock: [CP-10, CP-24]
+        kind: rail
+        tier_role: aprons
+      drawer_box:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: drawer
+        tier_role: top
+      drawer_bottoms:
+        stock: [CP-32]
+        thickness_mm: [6, 6]
+        kind: drawer
+        species: [Buche]
+      runners:
+        stock: [CP-34]
+        kind: rail
+        species: [Buche]
+    joints:
+      leg_frame:
+        connection: CN-07
+        per: leg
+        keep_note: The frame corners take the most strain, and both joints the frame offers need careful drilling. The guide walks you through it, with a dry fit first.
+      top_fixing:
+        connection: CN-11
+        keep_note: A solid top swells and shrinks across its width with the seasons; the slotted angles let it move without splitting. Wooden buttons would need a groove routed into the aprons.
+      floor:
+        connection: CN-19
+        per: leg
+      bearer_end:
+        connection: CN-09
+      drawer_runner:
+        connection: CN-22
+      drawer_box:
+        connection: CN-02
+        qty: {dowel-8x35: 2}
+        keep_note: Dowels keep the drawer box square and strong; a dowel jig places the holes for you.
+      drawer_bottom:
+        connection: CN-01
+        qty: {wood-screw-4x16: 6}
+      knob:
+        connection: CN-23
+      drawer_stop:
+        connection: CN-24
+    alternatives:
+      leg_frame:
+      - connection: CN-02
+        per: leg
+        qty: {dowel-8x35: 2}
+      bearer_end:
+      - connection: CN-02
+        qty: {dowel-8x35: 2}
+      drawer_runner:
+      - connection: CN-25
+
+- id: DK-B
+  concept: 'Slab desk: two solid end panels and a back rail'
+  structures: [ST-03]
+  connections: [CN-05, CN-11, CN-19]
+  stock_parts: [CP-01, CP-02, CP-25]
+  size_mark: 7
+  tool_tier: T1
+  pros: Calm, closed look; full knee room at the front; large flat parts suit shop cutting
+  cons: Needs a thick top for the span between the ends
+  design:
+    name: Slab
+    tagline: Solid end panels, open knee space
+    generator: ST-03
+    size_marks: [4, 5, 6, 7]
+    height_overrides:
+      7:
+        label: Adult
+        table_height_mm: 740
+        seat_height_mm: 460
+        source: Fixed sit desk 740-760 mm (NEN 527 / NPR 1813, Coolblue summary); seat 280 mm below the top, project value
+    controls: [size_mark, length_mm, width_mm, leg_inset_mm]
+    presets:
+    - {label: Compact, length_mm: 1000, width_mm: 600}
+    - {label: Standard, length_mm: 1200, width_mm: 650}
+    - {label: Wide, length_mm: 1400, width_mm: 700}
+    - {label: Large, length_mm: 1600, width_mm: 800, leg_inset_mm: 150}
+    labels:
+      leg_inset_mm: End panel inset
+    defaults:
+      size_mark: 7
+      length_mm: 1200
+      width_mm: 650
+      tier: premium
+    limits:
+      length_mm: [800, 1600]
+      width_mm: [500, 800]
+      leg_inset_mm: [40, 200]
+    leg_inset_mm: 80
+    edge_radius_mm: 3
+    params:
+      end_side_inset_mm: 15
+      rail_height_mm: 200
+      rail_position: back
+      rail_setback_mm: 60
+    roles:
+      top:
+        stock: [CP-02, CP-25]
+        thickness_mm: [26, 40]
+        kind: surface
+      ends:
+        stock: [CP-01, CP-02, CP-25]
+        thickness_mm: [18, 28]
+        kind: panel
+        tier_role: top
+      rail:
+        stock: [CP-01, CP-02, CP-25]
+        thickness_mm: [20, 28]
+        kind: rail
+        tier_role: top
+    joints:
+      rail_end:
+        connection: CN-05
+        keep_note: >-
+          The connector bolts let the end panels come off, so the desk packs flat for a move. For glued wooden
+          joints choose the Frame style.
+      top_fixing:
+        connection: CN-11
+        keep_note: A solid top swells and shrinks across its width with the seasons; the slotted angles let it move without splitting. Wooden buttons would need a groove routed into the panels.
+      floor:
+        connection: CN-19

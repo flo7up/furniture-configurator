@@ -1,0 +1,238 @@
+"""FastAPI backend for the web configurator. Run with `fc serve`.
+
+GET  /api/catalog    everything the UI needs to draw its controls
+POST /api/design     DesignSpec -> parts, joints, shopping list, cost tiers, build manual
+POST /api/part       a clicked part: what can change, suggestions (part_edits.inspect)
+POST /api/part/preview  what one change to a part does, with every way to apply it (part_edits.preview)
+GET  /api/assistant  whether the chat design assistant can run here, its model and agents
+POST /api/chat       one chat turn with the design assistant, streamed as server-sent events
+/api/quality/...     ratings, criteria, generations and eval runs (see quality_api)
+The built web app (web/dist) is served at / when present.
+
+Every chat turn is stored for rating in data/quality.sqlite3 (FC_DATA_DIR moves it; FC_RECORD=0 turns
+recording off).
+"""
+from __future__ import annotations
+
+import json
+import os
+from collections.abc import AsyncIterator
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from .catalog import Catalog
+from .design import build, to_json
+from .evals.store import Store
+from .part_edits import PartError, inspect, preview
+from .quality_api import quality_router
+from .spec import DesignSpec, label
+
+WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
+
+
+@lru_cache(maxsize=1)
+def catalog() -> Catalog:
+    return Catalog.load()
+
+
+def catalog_json(cat: Catalog) -> dict:
+    options = []
+    for o in cat.options.values():
+        if o.design is None:
+            continue
+        d = o.design
+        st = cat.structures[d.generator]
+        heights = {}
+        for mark in d.size_marks:
+            seat, table = cat.heights(mark, d)
+            over = d.height_overrides.get(mark)
+            heights[str(mark)] = {
+                "seat_height_mm": seat, "table_height_mm": table,
+                "height_mm": seat if d.height_from == "seat" else table,
+                "label": over.label if over else "",
+            }
+        options.append(
+            {
+                "id": o.id, "product": o.product, "name": d.name, "tagline": d.tagline, "concept": o.concept,
+                "pros": o.pros, "cons": o.cons, "tool_tier": o.tool_tier,
+                "structure": {"id": st.id, "pattern": st.pattern},
+                "defaults": {**d.defaults, "leg_inset_mm": d.leg_inset_mm},
+                "limits": {k: list(v) for k, v in d.limits.items()},
+                "size_marks": d.size_marks,
+                "heights": heights,
+                "height_from": d.height_from,
+                "surface": d.surface.model_dump(),
+                "controls": d.controls,
+                "presets": d.presets,
+                "labels": {k: label(d, k) for k in
+                           ("length_mm", "width_mm", "height_mm", "shelves", "leg_inset_mm", "leg_section_mm")},
+                "roles": {k: {"kind": r.kind, "tier_role": r.tier_role or k} for k, r in d.roles.items()},
+                # what each compartment can have in front of it (SH-B), in the order to offer them
+                "fronts": [{"id": k, "label": v.get("label", k)}
+                           for k, v in d.params.get("fronts", {}).get("kinds", {}).items()]
+                if "fronts" in d.controls else [],
+                # storage benches: lift_off or hinged, from the lid joint's connection
+                "lid": cat.connections[d.joints["lid"].connection].params.get("lid_kind") if "lid" in d.joints else None,
+            }
+        )
+    products = [
+        {"id": p.id, "name": p.name, "noun": p.noun, "blurb": p.blurb,
+         "options": [o["id"] for o in options if o["product"] == p.id]}
+        for p in cat.products.values()
+    ]
+    return {
+        "products": [p for p in products if p["options"]],
+        "options": options,
+        "size_marks": [m.model_dump() for m in cat.size_marks.values()],
+        "tiers": [t.model_dump() for t in cat.materials.tiers],
+        "preferences": [
+            {"id": p.id, "label": p.label, "short": p.short, "help": p.help} for p in cat.preferences.values()
+        ],
+        "species": [s.model_dump() for s in cat.materials.species],
+        "shops": [
+            {"id": s.id, "shop": s.shop, "currency": s.currency, "retrieved": s.retrieved,
+             "hardware_only": s.hardware_only}
+            for s in cat.shops.values()
+        ],
+        "connections": {
+            c.id: {"name": c.connection, "params": {k: v for k, v in c.params.items() if k != "holes"}}
+            for c in cat.connections.values()
+        },
+        "rules": {
+            **{r.id: r.rule + ": " + r.threshold for r in cat.safety_rules.values()},
+            **{r.id: r.rule + ": " + r.description for r in cat.functional_rules.values()},
+        },
+    }
+
+
+class ChatRequest(BaseModel):
+    conversation_id: str | None = Field(default=None, max_length=64)
+    message: str = Field(max_length=4000)
+    spec: dict[str, Any] | None = None
+    part: str | None = Field(default=None, max_length=64)  # the part selected in the 3D view
+
+
+class PartRequest(BaseModel):
+    spec: DesignSpec
+    part: str = Field(max_length=64)
+
+
+class PartPreviewRequest(PartRequest):
+    edit: str | None = Field(default=None, max_length=32)
+    value: int | float | str | None = None
+    patch: dict[str, Any] | None = None  # a suggestion's change, checked against DesignSpec
+
+
+def sse(event: dict) -> str:
+    return f"data: {json.dumps(event)}\n\n"
+
+
+def recording_on() -> bool:
+    return os.environ.get("FC_RECORD", "").strip().lower() not in {"0", "off", "false", "no"}
+
+
+def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
+    """The app. `assistant` replaces the design assistant (tests pass one with a mocked client) and
+    `store` the quality store (tests pass one in a temporary folder)."""
+    app = FastAPI(title="Furniture configurator", version="0.5.0")
+    state: dict[str, Any] = {"assistant": assistant, "store": store}
+
+    def get_store() -> Store | None:
+        if state["store"] is None and recording_on():
+            state["store"] = Store.default()
+            state["store"].mark_stale_runs()
+        return state["store"]
+
+    def get_assistant() -> Any:
+        if state["assistant"] is None:
+            from .assistant import Assistant
+
+            state["assistant"] = Assistant(catalog(), store=get_store())
+        return state["assistant"]
+
+    def assistant_ready() -> tuple[bool, str]:
+        if state["assistant"] is not None:
+            return True, ""
+        try:
+            from .assistant import status
+        except ImportError:
+            return False, "Install the api extra to use the design assistant."
+        info = status()
+        return info["available"], info["reason"]
+
+    @app.get("/api/catalog")
+    def get_catalog() -> dict:
+        return catalog_json(catalog())
+
+    @app.post("/api/design")
+    def post_design(spec: DesignSpec) -> dict:
+        cat = catalog()
+        return to_json(build(spec, cat), cat)
+
+    @app.post("/api/part")
+    def post_part(req: PartRequest) -> dict:
+        try:
+            return inspect(req.spec, req.part, catalog())
+        except PartError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+
+    @app.post("/api/part/preview")
+    def post_part_preview(req: PartPreviewRequest) -> dict:
+        try:
+            return preview(req.spec, req.part, catalog(), edit=req.edit, value=req.value, patch=req.patch)
+        except PartError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+
+    @app.get("/api/assistant")
+    def get_assistant_status() -> dict:
+        try:
+            from .assistant import status
+        except ImportError:
+            return {"available": False, "model": None, "agents": [],
+                    "reason": "Install the api extra to use the design assistant."}
+        info = status()
+        if state["assistant"] is not None:
+            info = {**info, "available": True, "reason": "", "model": state["assistant"].model}
+        return info
+
+    @app.post("/api/chat")
+    async def post_chat(req: ChatRequest) -> StreamingResponse:
+        async def events() -> AsyncIterator[str]:
+            try:
+                from .assistant import status
+
+                if state["assistant"] is None and not (info := status())["available"]:
+                    yield sse({"type": "error", "message": info["reason"]})
+                    yield sse({"type": "done"})
+                    return
+                async for event in get_assistant().chat(req.conversation_id, req.message, req.spec, part=req.part):
+                    yield sse(event)
+            except ImportError:
+                yield sse({"type": "error", "message": "Install the api extra to use the design assistant."})
+                yield sse({"type": "done"})
+
+        return StreamingResponse(events(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    app.include_router(quality_router(get_store, get_assistant, assistant_ready))
+
+    if WEB_DIST.is_dir():
+        app.mount("/assets", StaticFiles(directory=WEB_DIST / "assets"), name="assets")
+
+        @app.get("/{path:path}", include_in_schema=False)
+        def spa(path: str) -> FileResponse:
+            target = (WEB_DIST / path).resolve()
+            if path and target.is_file() and WEB_DIST in target.parents:
+                return FileResponse(target)
+            return FileResponse(WEB_DIST / "index.html")
+
+    return app
+
+
+app = create_app()

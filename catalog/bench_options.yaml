@@ -1,0 +1,285 @@
+# BN - benches at the seat height of a size mark (pairs with the play table, FR-04).
+options:
+- id: BN-A
+  concept: 'Frame bench: legs and aprons under a solid seat'
+  structures: [ST-01]
+  connections: [CN-07, CN-11, CN-19, CN-02]
+  stock_parts: [CP-02, CP-25, CP-06, CP-07, CP-24, CP-10]
+  size_mark: 2
+  tool_tier: T1
+  pros: Matches the Frame play table; very rigid
+  cons: Most drilling of the benches
+  design:
+    name: Frame
+    tagline: Legs and aprons, matches the Frame table
+    generator: ST-01
+    height_from: seat
+    surface: {label: Seat, mark: S}
+    size_marks: [1, 2, 3, 4]
+    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm]
+    presets:
+    - {label: Short, length_mm: 600, width_mm: 300}
+    - {label: Standard, length_mm: 800, width_mm: 300}
+    - {label: Long, length_mm: 1200, width_mm: 300}
+    - {label: Deep, length_mm: 1000, width_mm: 350}
+    defaults:
+      size_mark: 2
+      length_mm: 800
+      width_mm: 300
+      tier: select
+    limits:
+      length_mm: [500, 1600]
+      width_mm: [250, 400]
+      leg_inset_mm: [0, 60]
+    leg_inset_mm: 15
+    apron_setback_mm: 6
+    edge_radius_mm: 3
+    roles:
+      top:
+        stock: [CP-02, CP-25]
+        thickness_mm: [20, 28]
+        kind: surface
+      legs:
+        stock: [CP-06, CP-07, CP-24]
+        section_mm: [44, 60]
+        preferred_section_mm: 44
+        kind: leg
+      aprons:
+        stock: [CP-10, CP-24]
+        height_mm: [60, 95]
+        thickness_mm: [20, 45]
+        kind: rail
+    joints:
+      leg_frame:
+        connection: CN-07
+        per: leg
+        keep_note: The frame corners take the most strain, and both joints the frame offers need careful drilling. The guide walks you through it, with a dry fit first.
+      top_fixing:
+        connection: CN-11
+        keep_note: A solid seat swells and shrinks across its width with the seasons; the slotted angles let it move without splitting. Wooden buttons would need a groove routed into the aprons.
+      floor:
+        connection: CN-19
+        per: leg
+    alternatives:
+      leg_frame:
+      - connection: CN-02
+        per: leg
+        qty: {dowel-8x35: 2}
+- id: BN-B
+  concept: 'Slab bench: two end panels, seat and a stretcher'
+  structures: [ST-03]
+  connections: [CN-05, CN-11, CN-19]
+  stock_parts: [CP-01, CP-02, CP-25]
+  size_mark: 2
+  tool_tier: T1
+  pros: Few parts, all boards; easy to round off; knock-down bolts
+  cons: Ends limit leg room at the ends
+  design:
+    name: Slab
+    tagline: Two end panels and a stretcher, all boards
+    generator: ST-03
+    height_from: seat
+    surface: {label: Seat, mark: S}
+    size_marks: [1, 2, 3, 4]
+    controls: [size_mark, length_mm, width_mm, leg_inset_mm]
+    presets:
+    - {label: Short, length_mm: 600, width_mm: 300}
+    - {label: Standard, length_mm: 800, width_mm: 300}
+    - {label: Long, length_mm: 1200, width_mm: 300}
+    - {label: Deep, length_mm: 1000, width_mm: 350}
+    labels:
+      leg_inset_mm: End panel inset
+    defaults:
+      size_mark: 2
+      length_mm: 800
+      width_mm: 300
+      tier: select
+    limits:
+      length_mm: [500, 1600]
+      width_mm: [250, 400]
+      leg_inset_mm: [30, 150]
+    leg_inset_mm: 60
+    edge_radius_mm: 3
+    params:
+      end_side_inset_mm: 10
+      rail_height_mm: 100
+      rail_position: center
+      rail_setback_mm: 0
+    roles:
+      top:
+        stock: [CP-02, CP-25]
+        thickness_mm: [20, 28]
+        kind: surface
+      ends:
+        stock: [CP-01, CP-02, CP-25]
+        thickness_mm: [20, 28]
+        kind: panel
+        tier_role: top
+      rail:
+        stock: [CP-01, CP-02, CP-25]
+        thickness_mm: [20, 28]
+        kind: rail
+        tier_role: top
+    joints:
+      rail_end:
+        connection: CN-05
+        keep_note: >-
+          The connector bolts let the end panels come off, so the bench packs flat for a move. For glued wooden
+          joints choose the Frame style.
+      top_fixing:
+        connection: CN-11
+        keep_note: A solid seat swells and shrinks across its width with the seasons; the slotted angles let it move without splitting. Wooden buttons would need a groove routed into the panels.
+      floor:
+        connection: CN-19
+
+# BN-C / BN-D: a storage bench (ST-04 box): two end panels, front and back walls and a bottom dowelled and glued,
+# the seat is the lid. A hand hole in each end lets air in and carries the box (SF-16).
+- id: BN-C
+  concept: 'Storage bench: a box under a lift-off seat lid'
+  structures: [ST-04]
+  connections: [CN-02, CN-19, CN-29, CN-31]
+  stock_parts: [CP-01, CP-02, CP-25, CP-34, CP-28, CP-22]
+  size_mark: 2
+  tool_tier: T1
+  pros: Storage under the seat; the lid lifts off, so it cannot fall on a child; no metal fittings
+  cons: The lid comes off completely, so you put it down while you look inside
+  design:
+    name: Storage
+    tagline: A box under the seat, the lid lifts off
+    generator: ST-04
+    height_from: seat
+    surface: {label: Seat lid, mark: S}
+    size_marks: [1, 2, 3, 4]
+    controls: [size_mark, length_mm, width_mm]
+    presets:
+    - {label: Short, length_mm: 600, width_mm: 320}
+    - {label: Standard, length_mm: 800, width_mm: 350}
+    - {label: Long, length_mm: 1100, width_mm: 380}
+    defaults:
+      size_mark: 2
+      length_mm: 800
+      width_mm: 350
+      tier: essential
+    limits:
+      length_mm: [500, 1200]
+      width_mm: [300, 400]
+    leg_inset_mm: 0
+    edge_radius_mm: 3
+    params:
+      lid_overhang_mm: 12       # the lid sticks out this far at the front and the ends, so it is easy to grip
+      bottom_dowel_spacing_mm: 200
+    roles:
+      top:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: surface
+      ends:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: panel
+        tier_role: top
+      walls:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: panel
+        tier_role: top
+      bottom:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: shelf
+        tier_role: aprons
+      cleats:
+        stock: [CP-34]
+        height_mm: [20, 30]
+        thickness_mm: [6, 10]
+        kind: rail
+        species: [Buche]
+    joints:
+      box_corner:
+        connection: CN-02
+        keep_note: Dowels and glue make the corners of the box; a dowel jig places the holes for you.
+      box_bottom:
+        connection: CN-02
+        keep_note: Dowels and glue hold the bottom in the box.
+      lid:
+        connection: CN-29
+      hand_hole:
+        connection: CN-31
+        keep_note: >-
+          The hand holes let air into the box when the lid is shut (SF-16), so they always stay. A 35 mm hole needs a
+          drill; a coping saw can cut the slot instead if you drill the two holes at a friend's or ask the store.
+      floor:
+        connection: CN-19
+- id: BN-D
+  concept: 'Storage bench: a box under a hinged seat lid that stays where it is let go'
+  structures: [ST-04]
+  connections: [CN-02, CN-19, CN-30, CN-31]
+  stock_parts: [CP-01, CP-02, CP-25, CP-36, CP-40, CP-28, CP-22]
+  size_mark: 2
+  tool_tier: T1
+  pros: Storage under the seat; the lid stays on and opens with one hand
+  cons: Needs toy-box lid supports, which the DIY stores do not stock
+  design:
+    name: Storage, hinged
+    tagline: A box under the seat, the lid on a hinge
+    generator: ST-04
+    height_from: seat
+    surface: {label: Seat lid, mark: S}
+    size_marks: [1, 2, 3, 4]
+    controls: [size_mark, length_mm, width_mm]
+    presets:
+    - {label: Short, length_mm: 600, width_mm: 320}
+    - {label: Standard, length_mm: 800, width_mm: 350}
+    - {label: Long, length_mm: 1100, width_mm: 380}
+    defaults:
+      size_mark: 2
+      length_mm: 800
+      width_mm: 350
+      tier: essential
+    limits:
+      length_mm: [500, 1200]
+      width_mm: [300, 400]
+    leg_inset_mm: 0
+    edge_radius_mm: 3
+    params:
+      lid_overhang_mm: 12       # at the front and the ends; flush at the back, where the hinge is
+      bottom_dowel_spacing_mm: 200
+    roles:
+      top:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: surface
+      ends:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: panel
+        tier_role: top
+      walls:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: panel
+        tier_role: top
+      bottom:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: shelf
+        tier_role: aprons
+    joints:
+      box_corner:
+        connection: CN-02
+        keep_note: Dowels and glue make the corners of the box; a dowel jig places the holes for you.
+      box_bottom:
+        connection: CN-02
+        keep_note: Dowels and glue hold the bottom in the box.
+      lid:
+        connection: CN-30
+        keep_note: >-
+          A hinged lid needs a metal hinge and lid supports that hold it in any position (SF-16). For a lid without
+          metal, choose the Storage style: its lid lifts off.
+      hand_hole:
+        connection: CN-31
+        keep_note: >-
+          The hand holes let air into the box when the lid is shut (SF-16), so they always stay. A 35 mm hole needs a
+          drill; a coping saw can cut the slot instead if you drill the two holes at a friend's or ask the store.
+      floor:
+        connection: CN-19

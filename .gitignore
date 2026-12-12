@@ -11,3 +11,8 @@ out/
 *.step
 *.glb
 wheelhouse/
+node_modules/
+*.tsbuildinfo
+
+# local quality data (generations, ratings, eval runs)
+data/

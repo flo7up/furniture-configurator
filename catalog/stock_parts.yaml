@@ -3,6 +3,7 @@
 stock_parts:
 - id: CP-01
   category: Board
+  solid_wood: true
   item: Leimholzplatte 18 mm
   standard_sizes: 800 / 1200 / 2000 long x 200 / 400 / 600 wide x 18
   material_grade: Fichte, Kiefer, Buche; B/C or A/B; D3 glue
@@ -11,14 +12,16 @@ stock_parts:
   source: Hornbach DE / AT listings
 - id: CP-02
   category: Board
+  solid_wood: true
   item: Leimholzplatte 27-28 mm
-  standard_sizes: 800x600x28, 1200x200x28; Eiche 1200x600x27
-  material_grade: Fichte A/B, Eiche
+  standard_sizes: 800x600x28, 1200x200x28; Eiche 1200x600x27; Buche 1200x600x27
+  material_grade: Fichte A/B, Eiche, Buche B/C
   used_in: []
   notes: Enough screw depth for leg plates
   source: Hornbach DE listings
 - id: CP-03
   category: Board
+  solid_wood: true
   item: Massivholzplatte 28 mm large
   standard_sizes: 2500x1230x28
   material_grade: Fichte, sanded
@@ -27,6 +30,7 @@ stock_parts:
   source: Hornbach AT listing
 - id: CP-04
   category: Sheet
+  solid_wood: false
   item: Multiplexplatte Birke
   standard_sizes: 2500x1250 or 2440x1220; 9/12/15/18/21/24 (30) mm
   material_grade: Birch or eucalyptus/birch, BB/BB, phenolic glue
@@ -35,6 +39,7 @@ stock_parts:
   source: zeg-holz, Hornbach, toom, OBI
 - id: CP-05
   category: Sheet
+  solid_wood: false
   item: Fixmaß Multiplex
   standard_sizes: 1200x600x12
   material_grade: Birch BB/WG
@@ -43,6 +48,7 @@ stock_parts:
   source: Hornbach DE listing
 - id: CP-06
   category: Timber
+  solid_wood: true
   item: Kantholz gehobelt 44x44
   standard_sizes: 44x44 x 2500 / 3000
   material_grade: Fichte/Tanne, 4 sides planed, chamfered
@@ -51,6 +57,7 @@ stock_parts:
   source: Hornbach AT, Bauhaus listings
 - id: CP-07
   category: Timber
+  solid_wood: true
   item: Kantholz gehobelt 54x54
   standard_sizes: 54x54 x 2500
   material_grade: Fichte, planed
@@ -58,6 +65,7 @@ stock_parts:
   source: Hornbach DE listing
 - id: CP-08
   category: Timber
+  solid_wood: true
   item: Kantholz gehobelt 70x70 / 74x74
   standard_sizes: 70x70 x 2000; 74x74 x 2500
   material_grade: Fichte, planed
@@ -65,6 +73,7 @@ stock_parts:
   source: Hornbach DE / AT listings
 - id: CP-09
   category: Timber
+  solid_wood: true
   item: Rahmenholz gehobelt 34x34 / 45x45
   standard_sizes: 34x34 x 1000; 45x45 x 2400
   material_grade: Fichte/Tanne, Fichte/Kiefer
@@ -72,6 +81,7 @@ stock_parts:
   source: OBI, Hornbach AT listings
 - id: CP-10
   category: Timber
+  solid_wood: true
   item: Kantholz / Latte gehobelt (flat)
   standard_sizes: 24x44, 24x74, 34x54, 44x74, 24x94 x 2500-3000
   material_grade: Fichte, planed
@@ -79,6 +89,7 @@ stock_parts:
   source: Hornbach DE / AT listings
 - id: CP-11
   category: Timber
+  solid_wood: true
   item: Rahmenholz sägerau
   standard_sizes: 38x58 x 2000 / 2500
   material_grade: Fichte, rough sawn
@@ -137,7 +148,7 @@ stock_parts:
 - id: CP-18
   category: Legs
   item: Möbelfüße / Tischbeine + Anschraubplatte
-  standard_sizes: e.g. 150 mm conical beech sets; longer legs with M8
+  standard_sizes: e.g. 150 mm conical beech sets; longer legs with M8; mounting plate M8 140x80; hanger bolt M8x80
   material_grade: Beech, metal
   used_in:
   - ST-02
@@ -189,3 +200,156 @@ stock_parts:
   used_in: []
   notes: Configurator output = cut list per shop
   source: Bauhaus, Hornbach, toom pages
+- id: CP-24
+  category: Timber
+  solid_wood: true
+  item: Kantholz / Leimstollen Eiche gehobelt
+  standard_sizes: 60x60 x 1200 / 2400; 40x60 x 2400
+  material_grade: Oak, glued continuous lamellas, D3, planed 4 sides
+  used_in: []
+  notes: Hardwood legs and aprons; glued solid oak
+  source: Hornbach CH listings 12245734, 12058237, 12058221
+- id: CP-25
+  category: Board
+  solid_wood: true
+  item: Leimholzplatte Eiche 18-26 mm
+  standard_sizes: 1200x600x20, 2000x600x20, 2000x300x20, 2500x1200x20; 2500x200/300/400x18; table top 1600x800x26
+  material_grade: Oak, continuous lamellas, D3
+  used_in: []
+  notes: Thin oak tops only with aprons or short spans (FR-03 sag check)
+  source: Hornbach CH listings 10454784, 10454785, 10655087, 12390125, 12390131, 12358608, 8203402
+- id: CP-26
+  category: Fitting
+  item: Tischbein-Eckbeschlag + Stockschraube M8
+  standard_sizes: Corner bracket 50x50x35 or 70x70x70; M8 hanger bolt with nut and washer
+  material_grade: Steel, galvanised
+  used_in:
+  - CN-07
+  source: Hornbach DE listing 8673899 (bracket); hanger bolts see CP-18
+- id: CP-27
+  category: Fitting
+  item: Tischplattenhalter (Z-clip / figure-8)
+  standard_sizes: Z-clip or figure-8 fastener with 2 wood screws
+  material_grade: Steel
+  used_in:
+  - CN-11
+  source: Hornbach CH listing 10712297 (Hettich Verstellwinkel, slotted angle used as tabletop fastener)
+- id: CP-28
+  category: Fitting
+  item: Holzschrauben Senkkopf (wood screws)
+  standard_sizes: 4 x 16 mm; 3.5-5 mm x 16-50 mm
+  material_grade: Steel, zinc-plated
+  used_in:
+  - CN-07
+  - CN-08
+  - CN-11
+  - CN-21
+  source: Hornbach CH listing 10434668
+- id: CP-29
+  category: Fitting
+  item: Bodenträger 5 mm (shelf pins)
+  standard_sizes: Ø5 x 24 mm
+  material_grade: Steel, zinc-plated
+  used_in:
+  - CN-20
+  source: Hornbach CH listing 8673633
+- id: CP-30
+  category: Fitting
+  item: Dübel + Schrauben (wall plugs with screws)
+  standard_sizes: 6 mm plug, screw about 4.5 x 50 mm
+  material_grade: Nylon plug, steel screw
+  used_in:
+  - CN-21
+  notes: Pick plugs that suit the wall (masonry, concrete or plasterboard)
+  source: Hornbach CH listing 8244917
+
+- id: CP-31
+  category: Fitting
+  item: Schubladenschiene Vollauszug mit Dämpfung (ball-bearing drawer runner, full extension, soft close)
+  standard_sizes: 300 / 350 / 400 / 450 / 500 mm long, 45 mm high, 12.7 mm side space, sold as a pair
+  material_grade: Steel, ball bearings; 35 kg per pair
+  used_in:
+  - CN-22
+  notes: Has an end stop and an anti-roll-out catch, so a child cannot pull the drawer out
+  source: Hornbach CH listings 8663041 (300), 8663043 (400), 8663045 (500) (Hettich)
+- id: CP-32
+  category: Sheet
+  solid_wood: false
+  item: Sperrholz Buche 6 mm (drawer bottoms)
+  standard_sizes: 1200x600x6 (Fixmass)
+  material_grade: Beech plywood
+  used_in: []
+  notes: The one plywood part; thin solid wood would split or swell as a drawer bottom
+  source: Hornbach CH listing 6571167
+- id: CP-33
+  category: Fitting
+  item: Möbelknopf Holz (wooden knob)
+  standard_sizes: Ø 40 x 28 mm with screw
+  material_grade: Pine, unfinished (oil it with the rest)
+  used_in:
+  - CN-23
+  source: Hornbach CH listing 8095217
+- id: CP-34
+  category: Timber
+  solid_wood: true
+  item: Rechteckleiste Buche roh (runner strips)
+  standard_sizes: 950 x 23 x 8 mm
+  material_grade: Beech, unplaned smooth (roh)
+  used_in:
+  - CN-25
+  source: Hornbach CH listing 8867532
+- id: CP-35
+  category: Fitting
+  item: Topfscharnier Ø 35 mm für innenliegende Türen (cup hinge, inset)
+  standard_sizes: Cup Ø 35 mm, 12 mm deep; doors 15-22 mm thick; opens 110°
+  material_grade: Steel, nickel-plated; clip-on arm, cross mounting plate and screws in the pack
+  used_in:
+  - CN-26
+  - CN-28
+  source: Hornbach CH listing 7781516 (Hettich)
+- id: CP-36
+  category: Fitting
+  item: Stangenscharnier 32 mm (piano hinge)
+  standard_sizes: 32 x 600 mm, 32 x 1200 mm; cut to length with a hacksaw
+  material_grade: Steel, nickel-plated
+  used_in:
+  - CN-27
+  source: Hornbach CH listings 5651967 (600 mm), 5651968 (1200 mm) (Hettich)
+- id: CP-37
+  category: Fitting
+  item: Universal-Klappenbeschlag 180 mm (flap stays, a pair)
+  standard_sizes: 180 mm long, 2 per pack
+  material_grade: Steel, nickel-plated; 12 kg per the listing
+  used_in:
+  - CN-27
+  notes: The listing does not say the stays brake the flap, so the checks treat them as unbraked
+  source: Hornbach CH listing 6794604 (Hettich)
+- id: CP-38
+  category: Fitting
+  item: XXL-Magnetschnäpper (magnetic catch)
+  standard_sizes: 75 x 19 x 17 mm, 10 per pack
+  material_grade: Plastic housing, steel counter plate; holds up to 10 kg
+  used_in:
+  - CN-27
+  source: Hornbach CH listing 8673890 (Hettich)
+- id: CP-39
+  category: Fitting
+  item: Klappenstütze Lift Basic (lift-up flap stay)
+  standard_sizes: 250 mm, spring; one for flaps up to 300 x 500 mm and 1.6 kg, two up to 500 x 600 mm and 3.2 kg
+  material_grade: Steel and plastic
+  used_in:
+  - CN-28
+  notes: Hettich gives 400 mm high and 600 mm wide as the most for a flap, hinged at the top with cup hinges
+  source: Hornbach CH listing 7832616; Hettich product page 9079593
+- id: CP-40
+  category: Fitting
+  item: Deckelstütze für Spielzeugkisten, Soft-Close (toy-box lid support that holds the lid in any position)
+  standard_sizes: A pair, one each side; rated by lid weight (choose a pair rated for the lid the guide names)
+  material_grade: Steel, spring or friction brake
+  used_in:
+  - CN-30
+  notes: >-
+    Not stocked at Hornbach CH or OBI CH (checked 2026-12-12). Sold online and in fitting shops as a toy-box or
+    toy-chest lid support (Spielzeugkisten-Deckelstütze, Soft-Close-Deckelhalter); buy one whose description says
+    the lid stays in any position. A plain folding lid stay that only locks fully open is not enough (SF-16).
+  source: US CPSC advice on toy chests (a spring-loaded lid support that keeps the lid open in any position)

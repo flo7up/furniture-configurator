@@ -1,11 +1,11 @@
 """Typed models for the pattern catalog.
 
 ID scheme: ST structures, CN connections, CP stock parts, SF safety rules,
-FR functional rules, RP repos, PT play-table options.
+FR functional rules, RP repos. Design options: PT play tables, DK desks, BN benches, SH shelves.
 """
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -31,6 +31,23 @@ class Structure(_Base):
     weaknesses: str = ""
 
 
+class HardwareReq(_Base):
+    """One hardware component a connection needs, per joint."""
+
+    component: str
+    label: str = ""
+    stock: str
+    qty: int = Field(ge=1)
+    length_mm: float | None = None  # screws: overall length
+    through_mm: float | None = None  # screws: thickness of the fitting the screw passes first
+    into: Literal["surface", "rail"] | None = None  # which part the screw bites into (SF-12)
+    consumable: bool = False  # glue and the like: qty counts joints served, not pieces
+
+    @property
+    def display(self) -> str:
+        return self.label or self.component.replace("-", " ")
+
+
 class Connection(_Base):
     id: str = Field(pattern=r"^CN-\d{2}$")
     connection: str
@@ -40,11 +57,17 @@ class Connection(_Base):
     knock_down: str
     kid_notes: str = ""
     source: str = ""
+    drilling: str = ""
+    hardware: list[HardwareReq] = []
+    params: dict = {}
+    metal: bool = False  # needs bought metal fittings (screws and glue alone do not count)
+    power_tools: bool = False  # cannot be done well without a power tool
 
 
 class StockPart(_Base):
     id: str = Field(pattern=r"^CP-\d{2}$")
     category: str
+    solid_wood: bool | None = None
     item: str
     standard_sizes: str
     used_in: list[str] = []
@@ -64,9 +87,12 @@ class SizeMark(_Base):
     size_mark: int = Field(ge=0, le=7)
     colour: str
     age_indication: str
-    seat_height_mm: Optional[int] = None
-    table_height_mm: Optional[int] = None
+    seat_height_mm: int | None = None
+    table_height_mm: int | None = None
     source: str
+    knee_rise_mm: int | None = None  # 95th-percentile knee height minus popliteal height (FR-01)
+    body_mass_kg: float | None = None  # 95th-percentile body mass at the top of the band (FR-02, SF-10)
+    stature_mm: tuple[int, int] | None = None  # body height band (size figures in the 3D view)
 
 
 class FunctionalRule(_Base):
@@ -75,11 +101,171 @@ class FunctionalRule(_Base):
     description: str
 
 
-class PlayTableOption(_Base):
-    id: str = Field(pattern=r"^PT-[A-Z]$")
+class RoleSpec(_Base):
+    """Which stock a part role may come from, and the allowed cross-section."""
+
+    stock: list[str]
+    thickness_mm: tuple[int, int] | None = None
+    section_mm: tuple[int, int] | None = None
+    preferred_section_mm: int | None = None
+    height_mm: tuple[int, int] | None = None
+    rule: str | None = None
+    kind: Literal["surface", "leg", "rail", "panel", "shelf", "front", "drawer"] | None = None
+    tier_role: str | None = None  # material tiers list species for top/legs/aprons; other roles borrow one
+    species: list[str] | None = None  # fixed species, whatever the tier (e.g. beech plywood drawer bottoms)
+
+
+class JointSpec(_Base):
+    connection: str
+    per: Literal["leg"] | None = None
+    qty: dict[str, int] = {}  # per-component quantity overrides for this joint
+    keep_note: str = ""  # why this joint stays when a build preference would avoid it
+
+
+class HeightOverride(_Base):
+    """Replaces a size mark's heights for one product, e.g. an adult desk under size mark 7."""
+
+    label: str = ""
+    table_height_mm: int
+    seat_height_mm: int
+    source: str
+
+
+class Surface(_Base):
+    label: str = "Top"
+    mark: str = "T"
+
+
+class DesignTemplate(_Base):
+    """Parameters a generator needs for one design option."""
+
+    name: str
+    tagline: str = ""
+    generator: str
+    height_from: Literal["table", "seat", "free"] = "table"
+    height_overrides: dict[int, HeightOverride] = {}
+    surface: Surface = Surface()
+    size_marks: list[int]
+    controls: list[str] = []
+    presets: list[dict] = []
+    labels: dict[str, str] = {}
+    defaults: dict
+    limits: dict[str, tuple[int, int]]
+    leg_inset_mm: int
+    apron_setback_mm: int = 0
+    edge_radius_mm: float = 0
+    params: dict = {}
+    roles: dict[str, RoleSpec]
+    joints: dict[str, JointSpec]
+    alternatives: dict[str, list[JointSpec]] = {}  # other connections a joint may use (build preferences)
+
+
+Avoid = Literal["metal", "other_shop", "power_tools", "above_t0"]
+
+# What a shelf compartment can have in front of it; an option lists the ones it offers in params.fronts.kinds.
+FrontKind = Literal["open", "doors", "drawer", "flap_down", "flap_up"]
+FRONT_KINDS: tuple[str, ...] = ("open", "doors", "drawer", "flap_down", "flap_up")
+
+
+class Preference(_Base):
+    """A build preference the user can switch on (preferences.yaml)."""
+
+    id: str
+    label: str
+    short: str
+    help: str = ""
+    avoid: Avoid
+    avoids: str  # plain words for what it avoids, e.g. "metal fittings"
+    tools: dict[str, str | list[str]] = {}  # tool renames in the build manual (a list: several tools)
+    tips: list[str] = []
+
+
+class Product(_Base):
+    id: str
+    name: str
+    noun: str
+    blurb: str = ""
+    options_file: str
+
+
+class DesignOption(_Base):
+    id: str = Field(pattern=r"^(PT|DK|BN|SH)-[A-Z]$")
+    product: str = ""
     concept: str
     structures: list[str]
     connections: list[str]
     stock_parts: list[str]
     size_mark: int
     tool_tier: ToolTier
+    pros: str = ""
+    cons: str = ""
+    design: DesignTemplate | None = None
+
+
+PlayTableOption = DesignOption  # older name
+
+
+class Species(_Base):
+    id: str
+    name: str
+    hardwood: bool
+    note: str = ""
+    strength_class: str = ""
+    e_mpa: float | None = None  # mean modulus of elasticity along the grain
+    density_kg_m3: float | None = None
+    fm_k_mpa: float | None = None  # characteristic bending strength
+
+
+class Tier(_Base):
+    id: str
+    label: str
+    pitch: str
+    species: dict[str, list[str]]
+
+
+class FinishSpec(_Base):
+    stock: str
+    component: str
+    coats: int = 1
+    rule: str = ""
+
+
+class Materials(_Base):
+    species: list[Species]
+    tiers: list[Tier]
+    finish: FinishSpec
+
+
+class Sku(_Base):
+    """One product at one shop. Boards and timber have size_mm = (length, width, thickness)."""
+
+    sku: str
+    stock: str
+    name: str
+    species: str | None = None
+    size_mm: tuple[int, int, int] | None = None
+    component: str | None = None
+    pack: int = 1
+    price: float | None = None
+    url: str = ""
+    note: str = ""
+    volume_l: float | None = None
+    coverage_m2_per_l: float | None = None
+    declared: list[str] = []  # declarations printed on the product, e.g. EN 71-3 (SF-13)
+
+
+class CutService(_Base):
+    kerf_mm: float
+    min_piece_mm: tuple[int, int] | None = None
+    price_per_cut: float | None = None
+    note: str = ""
+
+
+class Shop(_Base):
+    id: str
+    shop: str
+    currency: str
+    retrieved: str
+    hardware_only: bool = False  # only used to fill in hardware the main shop does not stock
+    cut_service: CutService | None = None
+    items: list[Sku]

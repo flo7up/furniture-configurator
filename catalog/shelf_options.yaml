@@ -1,0 +1,232 @@
+# SH - open shelves (ST-04 carcass without a back), always anchored to the wall (SF-15).
+options:
+- id: SH-A
+  concept: 'Open shelf: two sides, fixed top and bottom, loose shelves on pins'
+  structures: [ST-04]
+  connections: [CN-02, CN-20, CN-21, CN-19]
+  stock_parts: [CP-01, CP-25]
+  size_mark: 4
+  tool_tier: T1
+  pros: All boards; no hardware visible; shelves move to fit what you store
+  cons: Glued, so it does not come apart again
+  design:
+    name: Open
+    tagline: Solid sides, loose shelves, anchored to the wall
+    generator: ST-04
+    height_from: free
+    size_marks: []
+    controls: [length_mm, height_mm, width_mm, shelves]
+    labels:
+      length_mm: Width
+      width_mm: Depth
+      height_mm: Height
+    presets:
+    - {label: Low, length_mm: 800, width_mm: 300, height_mm: 600, shelves: 2}
+    - {label: Medium, length_mm: 800, width_mm: 300, height_mm: 1200, shelves: 4}
+    - {label: Tall, length_mm: 800, width_mm: 300, height_mm: 1800, shelves: 6}
+    - {label: Narrow, length_mm: 500, width_mm: 250, height_mm: 1800, shelves: 6}
+    defaults:
+      length_mm: 800
+      width_mm: 300
+      height_mm: 1200
+      shelves: 4
+      tier: essential
+    limits:
+      length_mm: [400, 900]
+      width_mm: [200, 400]
+      height_mm: [400, 2000]
+      shelves: [2, 8]
+    leg_inset_mm: 0
+    edge_radius_mm: 3
+    params:
+      bottom_clearance_mm: 120   # the bottom rail sits under the bottom shelf, clear of the floor
+      rail_height_mm: 100        # the cutting service's narrowest piece is 100 mm
+      pins_per_shelf: 4
+      min_gap_mm: 150
+      loose_clearance_mm: 1       # play at each end of a loose shelf
+      anchor_from_side_mm: 120    # wall anchors this far in from each side
+    roles:
+      sides:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: panel
+        tier_role: top
+      shelves:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: shelf
+        tier_role: top
+      rails:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: rail
+        tier_role: top
+    joints:
+      fixed_shelf:
+        connection: CN-02
+        keep_note: Dowels hold the fixed shelves square and strong; a dowel jig places the holes for you.
+      rail:
+        connection: CN-02
+        qty: {dowel-8x35: 2}
+        keep_note: Dowels hold the back rails; a dowel jig places the holes for you.
+      loose_shelf:
+        connection: CN-20
+        keep_note: >-
+          Loose shelves sit on 5 mm steel pins. Wooden pins need 8 mm holes, and empty 8 mm holes can trap small
+          fingers (SF-01).
+      wall:
+        connection: CN-21
+        keep_note: >-
+          The wall anchor stops the shelf tipping onto a child (SF-15), so it always stays. A masonry wall needs a
+          hammer drill for the plug hole: borrow one or ask a helper for that one step.
+      floor:
+        connection: CN-19
+
+# SH-B: the same carcass with a front chosen per compartment. The shelves above and below a front are fixed
+# (dowelled), so every front fits its opening; open compartments keep loose shelves on pins.
+- id: SH-B
+  concept: 'Shelf with fronts: doors on cup hinges, drawers and flaps in any compartment'
+  structures: [ST-04]
+  connections: [CN-01, CN-02, CN-19, CN-20, CN-21, CN-22, CN-23, CN-24, CN-25, CN-26, CN-27, CN-28]
+  stock_parts: [CP-01, CP-25, CP-31, CP-32, CP-33, CP-34, CP-35, CP-36, CP-37, CP-38, CP-39]
+  size_mark: 4
+  tool_tier: T1
+  pros: Closed storage where you want it and open shelves elsewhere; every front sits flush inside the frame
+  cons: Cup hinges need a 35 mm hole drilled square (a drill guide or drill stand); more hardware to buy
+  design:
+    name: With fronts
+    tagline: Doors, drawers and flaps where you want them
+    generator: ST-04
+    height_from: free
+    size_marks: []
+    controls: [length_mm, height_mm, width_mm, shelves, fronts]
+    labels:
+      length_mm: Width
+      width_mm: Depth
+      height_mm: Height
+      fronts: Fronts
+    presets:
+    - {label: Low, length_mm: 800, width_mm: 350, height_mm: 700, shelves: 3, fronts: [open, drawer]}
+    - {label: Medium, length_mm: 800, width_mm: 350, height_mm: 1200, shelves: 4, fronts: [open, doors, drawer]}
+    - {label: Tall, length_mm: 800, width_mm: 350, height_mm: 1800, shelves: 6, fronts: [open, open, flap_down, doors, drawer]}
+    defaults:
+      length_mm: 800
+      width_mm: 350
+      height_mm: 1200
+      shelves: 4
+      fronts: [open, doors, drawer]
+      tier: essential
+    limits:
+      length_mm: [400, 900]
+      width_mm: [300, 400]
+      height_mm: [400, 2000]
+      shelves: [2, 8]
+    leg_inset_mm: 0
+    edge_radius_mm: 3
+    params:
+      bottom_clearance_mm: 120
+      rail_height_mm: 100
+      pins_per_shelf: 4
+      min_gap_mm: 150
+      loose_clearance_mm: 1
+      anchor_from_side_mm: 120
+      fronts:
+        reveal_mm: 3              # gap around every front (SF-02: well under 8 mm)
+        max_door_width_mm: 600    # a wider opening gets two doors
+        knob_from_edge_mm: 50     # knob centre in from the free edge of a door or flap
+        kinds:                    # what a compartment can have, in the order the designer lists them
+          open: {label: Open}
+          doors: {label: Doors, joint: door_hinge}
+          drawer: {label: Drawer, joint: drawer_runner}
+          flap_down: {label: Flap down, joint: flap_down}
+          flap_up: {label: Flap up, joint: flap_up}
+      drawers:
+        reveal_mm: 3
+        top_space_mm: 5           # between the drawer box and the shelf above
+        back_space_mm: 5
+    roles:
+      sides:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: panel
+        tier_role: top
+      shelves:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: shelf
+        tier_role: top
+      rails:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: rail
+        tier_role: top
+      fronts:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: front
+        tier_role: top
+      drawer_box:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: drawer
+        tier_role: top
+      drawer_bottoms:
+        stock: [CP-32]
+        thickness_mm: [6, 6]
+        kind: drawer
+        species: [Buche]
+      runners:
+        stock: [CP-34]
+        kind: rail
+        species: [Buche]
+    joints:
+      fixed_shelf:
+        connection: CN-02
+        keep_note: Dowels hold the fixed shelves square and strong; a dowel jig places the holes for you.
+      rail:
+        connection: CN-02
+        qty: {dowel-8x35: 2}
+        keep_note: Dowels hold the back rails; a dowel jig places the holes for you.
+      loose_shelf:
+        connection: CN-20
+        keep_note: >-
+          Loose shelves sit on 5 mm steel pins. Wooden pins need 8 mm holes, and empty 8 mm holes can trap small
+          fingers (SF-01).
+      wall:
+        connection: CN-21
+        keep_note: >-
+          The wall anchor stops the shelf tipping onto a child (SF-15), so it always stays. A masonry wall needs a
+          hammer drill for the plug hole: borrow one or ask a helper for that one step.
+      floor:
+        connection: CN-19
+      drawer_runner:
+        connection: CN-22
+      drawer_box:
+        connection: CN-02
+        qty: {dowel-8x35: 2}
+        keep_note: Dowels keep the drawer box square and strong; a dowel jig places the holes for you.
+      drawer_bottom:
+        connection: CN-01
+        qty: {wood-screw-4x16: 6}
+      knob:
+        connection: CN-23
+      drawer_stop:
+        connection: CN-24
+      door_hinge:
+        connection: CN-26
+        keep_note: >-
+          Doors hang on cup hinges: no wooden hinge holds a door this well. The 35 mm cup holes need a drill with a
+          drill guide or drill stand; borrow one or ask a helper for those holes.
+      flap_down:
+        connection: CN-27
+        keep_note: >-
+          A flap that opens down needs a metal piano hinge and stays to hold it level; wood alone cannot carry it
+          open.
+      flap_up:
+        connection: CN-28
+        keep_note: >-
+          A flap that opens up hangs on cup hinges and a spring stay. The cup holes need a drill with a drill guide
+          or drill stand; borrow one or ask a helper for those holes.
+    alternatives:
+      drawer_runner:
+      - connection: CN-25

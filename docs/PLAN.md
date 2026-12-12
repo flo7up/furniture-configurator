@@ -1,6 +1,6 @@
 # Build plan
 
-Status: M0 done (2026-12-12). Next: M1 vertical slice for the play table.
+Status (2026-12-12): M0, M1 and M2 done; first versions of M3 (shop list and board packing for two Swiss shops), M5 (build manual), M6 (web designer) and M8 (desk, bench, shelf) are in. M9, the chat design assistant, and M10, feedback and evals, have their first versions: the person describes what they want, a team of Claude agents builds it with the configurator's own tools, and every reply can be rated against criteria the owner edits. Next: M7 (first real build).
 
 ## Goal
 
@@ -44,14 +44,21 @@ catalog/*.yaml ──► DesignSpec ──► Generator (per ST pattern) ──�
 | Module | Purpose | Status |
 |---|---|---|
 | `models.py`, `catalog.py`, `cli.py` | Catalog models, loading, cross-reference check, CLI | Done |
-| `spec.py`, `assembly.py` | DesignSpec, Part, Joint, Assembly | M1 |
-| `generators/st01_frame.py`, `st02_direct_legs.py` | Parametric builders for the first play-table options | M1 |
-| `joints/` | Per `CN-xx`: hardware count and drilling features | M1 |
-| `checks/` | `stability.py`, `ergonomics.py`, `safety.py`, `stock_fit.py` | M2 |
-| `bom.py`, `cutplan.py` | Hardware/shop list; guillotine packing onto stock sizes with saw kerf | M3 |
-| `geometry.py`, `drawings.py` | build123d model, GLB/STEP export, 1:1 drilling templates | M4 |
-| `instructions.py` | Ordered assembly steps from the joint graph | M5 |
-| `api.py`, `web/` | FastAPI backend, React + react-three-fiber viewer | M6 |
+| `spec.py`, `assembly.py` | DesignSpec, Part, Joint, Assembly | Done |
+| `generators/st01_frame.py`, `st02_direct_legs.py` | Parametric builders for the first play-table options | Done |
+| `joints/` | Per `CN-xx`: hardware count and drilling features | Replaced by data: `hardware` and `params` on each connection in `connections.yaml`; generators place joints |
+| `materials.py` | Species and stock size per part for a cost level (`materials.yaml`) | Done |
+| `checks.py`, `catalog/checks.yaml` | Tip-over when leaning and sitting on the edge, knee room, top and shelf sag, sideways sway; loads and limits are catalog data | Done (M2); stock fit is checked in `materials.py` |
+| `purchase.py` | Shop list across shops: 1D packing of timber with kerf, two-stage guillotine packing of board parts, hardware packs, oil by area | Done (M3); PDF for the cutting service still open |
+| `geometry.py`, `drawings.py` | build123d model, GLB/STEP export, 1:1 drilling templates | M4 (the viewer draws parts as rounded boxes from the assembly for now) |
+| `instructions.py` | Assembly steps per structure with 3D view hints | First version (M5) |
+| `design.py`, `api.py`, `web/` | FastAPI backend, React + three.js (react-three-fiber) designer | First version (M6) |
+| `assistant/` | Chat design assistant: tools for Claude over the core (`tools.py`), reviewer and specialists (`team.py`), the lead designer's streamed loop (`agent.py`) | First version (M9) |
+| `preferences.py`, `catalog/preferences.yaml` | Build preferences (wooden joints, one store, no power tools, first build): pick a joint's alternative connection, report what changed and what stays | First version |
+| `generators/fronts.py` | Moving fronts: drawers on bought or wooden runners, travel stop, doors on cup hinges, flaps that open down (piano hinge, stays, magnet) or up (cup hinges, spring stays), movers for the 3D view | Drawers, doors and flaps done |
+| `generators/st04_chest.py` | Storage bench: a dowelled box under a seat lid, lift-off on cleats or hinged on a piano hinge with toy-box lid supports, hand holes that vent the box | First version |
+| `part_edits.py`, `catalog/part_edits.yaml` | Click a part in 3D: which inputs drive its size, wood and front, found by what-if builds; the edits, the group a change reaches, suggestions, and a checked and priced preview of each answer (`POST /api/part`, `/api/part/preview`) | First version |
+| `evals/`, `quality_api.py` | Feedback store (`store.py`), owner-edited criteria (`criteria.py`), Claude grader (`grader.py`), regression suite (`suite.py`), `fc eval` (`cli.py`), `/api/quality` | First version (M10) |
 
 ## Milestones
 
@@ -61,15 +68,53 @@ Size: S = an evening, M = a weekend, L = several weekends.
 |---|---|---|---|---|
 | M0 | Foundation | Repo, catalog YAML from the Sheet, typed models, reference check, tests | `fc validate` passes | Done |
 | M1 | Play-table vertical slice (CLI) | `fc design PT-A --size-mark 2 --top 800x600` prints parts, hardware and cut list | Output matches a hand calculation; every part maps to a `CP-xx` | M |
-| M2 | Checks engine | Stability (static tip-over at the worst edge), knee clearance, heights per size mark, encodable SF rules, stock fit | Failing designs are blocked with a readable report; unit test per rule | M |
+| M2 | Checks engine | Stability (static tip-over at the worst edge), knee clearance, heights per size mark, encodable SF rules, stock fit | Failing designs are blocked with a readable report; unit test per rule | Done |
 | M3 | Cut plan + shop list | Guillotine packing (rectpack) onto stock boards incl. kerf; SKU table for Swiss shops; CSV/PDF for the cutting service | Plan fits the bought boards with offcut shown; dated SKU table | M |
 | M4 | 3D + drawings | build123d model, GLB for the viewer, STEP, 1:1 drilling templates | Template printed at 100% matches the real part | L |
 | M5 | Assembly instructions | Step list derived from joints and part order | A second person can build from it without help | M |
 | M6 | Web configurator | FastAPI + 3D viewer; size-mark and dimension controls; live check results | Change a value, see model, BOM and checks update | L |
 | M7 | First real build | Buy parts, build, load and tip test, record findings | Findings fed back into rules and parameters | M |
-| M8 | More patterns | Stools and benches (ST-04 box, ST-16 flip cube), ST-03 slab-end bench table | Each new pattern passes M2 checks and has a build | L |
+| M8 | More patterns | Desk (frame, slab), bench (frame, slab, storage), open shelf, shelf with fronts done; stools (ST-04 box, ST-16 flip cube) next | Each new pattern passes M2 checks and has a build | L |
+| M9 | Chat design assistant | Chat-first UI; a lead designer (Claude) drives the toolbox; reviewer fixes failing checks; specialists pin notes to parts in 3D | Describe a piece in words, get a checked, priced design with a build guide | Done (first version) |
+| M10 | Feedback and evals | Ratings per generated design (thumbs and per-criterion scores), criteria the owner edits (scale, weight), stored generations, quality over time, rubric grading by an agent, regression eval suite for prompt and tool changes | Every change to prompts or tools runs the eval suite and shows its score next to the last one | First version (runs are started by the owner; the Quality page flags prompt changes since the last run) |
 
-### M1 detail (next)
+### What the web designer does (2026-12-12)
+
+- **Chat first.** The person describes what they want ("a desk for two monitors, 140 cm wide"); the design team builds it while they watch. The 3D view sits beside the chat; the controls (Adjust, Checks, Wood & price, Build) open on demand. Without Claude API credentials on the server, the chat explains how to set them up and the controls open instead.
+- **The design team.** A lead designer (Claude Opus 5.5, streamed) works the design through five tools: `list_options`, `update_design`, `get_design_details`, `show_in_3d` and `review_with_team`. The review runs a reviewer that fixes failing checks in up to three rounds, then structure, materials and build-guide specialists in parallel; each pins notes to parts in the 3D view in its own colour. Every step shows live in the chat's work log and on the stage. Agents change the design only through the same validated inputs the controls use, so the catalog and the checks stay in charge.
+- **Live 3D preview** of the exact parts the generator produces: GPU-generated wood per species (growth rings, rays, pores, knots, end grain), assembled and exploded views, camera presets, dimension lines, a matching stool or table as a ghost, hover for part size and stock.
+- **Checks gate output.** Tip-over, knee room, sag and sway are checked against the project's rules for every design; a failing design shows what fails and how to fix it, and gets no shopping list or build guide.
+- **Cost levels.** Every design is priced at Essential (spruce), Select (beech top, spruce base) and Premium (oak where stocked). A level that cannot be built from stock is shown as unavailable with the reason.
+- **Shopping list** across Hornbach CH and OBI CH with article numbers and dated indicative prices, CSV export and a cut list for the cutting service.
+- **Build guide** with one 3D view per step and a printable manual (browser print to PDF).
+- **Saving.** Autosaved draft, named designs in the browser with thumbnails, share links that carry the whole design, design files to download and import.
+- **Drawers** under the top of frame tables and desks (0 to 3): bought ball-bearing runners or wooden strips, an open-drawer tip check (FR-07) and a travel stop sized automatically when a full opening could tip the piece.
+- **How you build.** Four switches: wooden joints instead of metal fittings, everything from one store, no power tools, first build. Each design option lists alternative connections per joint in its catalog block (`design.alternatives`); the preferences pick among them (an earlier preference outweighs all later ones), and the result names every joint that changed and every joint that stayed, with the reason (`keep_note`). Example, frame play table with a drawer and wooden joints: glued dowels instead of corner brackets, a dowelled drawer ladder instead of steel angles, beech runner strips instead of metal runners; the slotted angles under the top stay because a solid top must move. The build guide follows: glued frame and ladder steps, tool names for hand tools, and a "Before you start" step with tips.
+- **Size figures** (child, adult, chair, cat) beside the piece for scale.
+- **Shelf with fronts** (SH-B): one front per compartment, top to bottom: open, doors, drawer, flap that opens down, flap that opens up. Doors hang inset on 35 mm cup hinges (one door up to 600 mm wide, two above; 2 to 4 hinges by height). A flap that opens down is a small desk on a piano hinge cut to length, two stays and a magnetic catch; a flap that opens up hangs on cup hinges with one or two spring stays. Shelves around a front are glued in, the rest stay loose on pins. Checks: SF-03 (a flap that opens up must hold in any position below 1000 mm, otherwise it fails; an unbraked flap that opens down is a warning) and FR-08 (flap weight plus 5 kg within the stays' rating); the open-front tip check passes because the shelf is anchored. The build guide fits runner halves and hinge plates while the sides lie flat, then hangs doors, flaps and drawers after the frame stands.
+- **Storage bench** (BN-C with a lift-off lid, BN-D with a hinged lid): a box of glued, dowelled panels under the seat, at the seat height of the size mark. The lift-off lid sits on two beech cleats that keep it in place; the hinged lid hangs on a piano hinge cut to length with a pair of toy-box lid supports that hold it in any position. Each end has a hand hole near the top that is also the air opening. Check SF-16 (from ASTM F834 and Minnesota Rules 2630.3200, secondary sources): a box big enough to climb in (from 0.031 m³ and 152 mm inside) has no catch or lock, a hinged lid must hold in any position, a lift-off lid weighs at most 5 kg (project value), and at least two openings of 1290 mm² in total, 254 mm apart, sit in the top quarter of the walls. Toy-box lid supports are not stocked at Hornbach CH or OBI CH, so the shopping list names them as an unpriced line with what to look for.
+- **The chat reaches every feature.** `list_options` shows every control of a style, including the fronts and the lid, so Claude can add drawers, doors, flaps and lids and set the build preferences. The regression suite has cases for drawers under a play table (German brief), switching a slab table to the frame style for drawers, a desk with two drawers, a shelf with doors and a drawer, a fold-down desk, a storage bench and wooden-only joints (`drawers`, `fronts_include`, `prefs_include` expectations).
+- **Click a part to change it.** Clicking a part in 3D opens a pane beside the model (a sheet over the lower half on phones). It names the part ("Leg, front left · 1 of 4 legs · Spruce · 502 × 54 × 54 mm"), offers up to three suggestions (a thicker section, a harder wood, the cheapest wood or section; fixes first when the design fails), and lists what can be changed: the measures of the part, settings such as leg inset, the wood, and for a front the front type. The server finds these by what-if builds: it moves each input of the style and sees which parts change, so a leg's height comes from the size mark and an apron's length from the top's length; nothing about parts is hard-coded beyond the role names and reasons in `catalog/part_edits.yaml`. A change is never applied silently: it is previewed with what else changes, the checks and the price, and when it reaches more than the clicked part the pane asks first ("Apply to all 4 legs? A table stands level only when all its legs are the same length."), with the group drawn in green in 3D. Wood offers the role or the whole piece; a front offers this compartment or all compartments with the same front. Applied changes can be undone for 15 seconds. The chat knows the selected part: "make this thicker" refers to it, and the pane has a button to ask the design team about it.
+
+### M9 detail: the design assistant
+
+- Messages API with a manual tool loop on the server (not a hosted agent): every tool runs in-process on the design this browser has open, and each step streams to the browser as server-sent events (`POST /api/chat`). `GET /api/assistant` says whether credentials are present.
+- Model `claude-opus-5-5` (override with `FC_MODEL`; `FC_TEAM_MODEL` for the team). Lead at effort medium with prompt caching; team members at effort low with structured outputs (JSON schema). Server-side fallbacks (`fallbacks: "default"`) re-run a declined request on another model; refusals end the turn without changing the design.
+- Tool inputs stream eagerly and are validated against their schemas before anything runs; a cut-off input is never executed.
+- Conversations live in server memory (most recent 200), so a restart starts fresh chats. Tests use a local mock of the API only (`tests/test_assistant.py`).
+
+### M10 detail: feedback and evals
+
+- Every assistant turn is stored in SQLite (`data/quality.sqlite3`, stdlib `sqlite3`, WAL): brief, reply, design summary, tool steps, tokens, model and the prompt version. `FC_RECORD=0` turns it off; `FC_DATA_DIR` moves it.
+- Criteria are data (`evals/criteria.yaml`): id, name, question, scale (2 to 10 points), weight, low and high anchors, and whether Claude grades it. Ratings keep their points and scale; scores are normalised to 0-100 per criterion and weighted on read, so a change of weights re-scores history consistently. Saving makes a new version.
+- Ratings: thumbs, per-criterion points and a comment, one per rater per reply (a browser id for people, `owner` for the owner, the model for Claude).
+- Grader: one Messages API call with structured output (a reason before the points for every graded criterion), effort medium, server-side fallbacks. Calibration: the owner's own detailed ratings are shown to it as examples. `FC_AUTOGRADE=1` grades every new turn in the background.
+- Feeding back: replies marked as examples and the owner's lessons are appended to the lead designer's system prompt. The prompt version is a hash of the system prompt, tools, team prompts, models and efforts, plus the guidance revision, so any of those changes shows as "changed since the last run".
+- Regression suite (`evals/cases.yaml`): a brief, an optional starting design and expectations (product, option, buildable, size ranges, size mark, cost level, maximum price, unchanged, number of drawers, fronts, build preferences). A case passes when every expectation holds and the grade reaches the pass score. Runs go through a separate assistant instance, three cases at a time, from the Quality page or `fc eval run`; each run is compared with the one before (score change, newly failing and passing cases). `fc eval baseline` writes `evals/baseline.json`, which a test checks when present.
+- Owner access: `/api/quality` endpoints that read stored chats or spend credits need the owner: the `X-Owner-Key` header when `FC_OWNER_KEY` is set, otherwise a direct request from the same machine.
+- Tests use the local API mock only (`tests/test_evals.py`); no test spends credits.
+
+### M1 detail (done)
 
 1. `spec.py`: `DesignSpec` with validation against the catalog (structure exists, size mark has heights).
 2. `assembly.py`: `Part`, `Joint`, `Assembly`; parts carry `CP-xx` refs.
@@ -99,7 +144,7 @@ Keep the core free of GPL dependencies so the licence decision stays open.
 
 1. **Sit at or sit on?** Do children sit at the table on stools/benches, or also sit and climb on the top? Sitting on the top turns it into a seat for load and tip checks and rules out PT-B.
 2. **Target size mark(s).** Sets heights and which options make sense (PT-D covers several).
-3. **Shops.** Which Swiss shops to map first (Hornbach, Jumbo, Bauhaus, OBI) for SKUs and cut service.
+3. **Shops.** Which Swiss shops to map first (Hornbach, Jumbo, Bauhaus, OBI) for SKUs and cut service. Hornbach CH is mapped first (prices retrieved 2026-12-12); corner brackets, tabletop clips and screws still need articles, and the cut service's kerf and minimum piece size are assumptions.
 4. **Standards.** Buy EN 17191, EN 1729-1/-2 and CEN/TR 17202 to replace secondary-source thresholds and get test loads.
 5. **Source of truth.** Proposed: YAML in this repo; the Sheet becomes a view regenerated from it.
 6. **Licence and visibility** of the repo.

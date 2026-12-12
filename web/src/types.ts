@@ -1,0 +1,416 @@
+// Shapes returned by the Python API (src/furniture_configurator/api.py and design.to_json).
+
+export type Vec3 = [number, number, number];
+export type Axis = "x" | "y" | "z";
+
+export interface DesignSpec {
+  option: string;
+  size_mark?: number | null;
+  length_mm?: number | null;
+  width_mm?: number | null;
+  height_mm?: number | null;
+  shelves?: number | null;
+  sit_on?: boolean;
+  tier?: string | null;
+  species?: Record<string, string>;
+  leg_section_mm?: number | null;
+  leg_inset_mm?: number | null;
+  drawers?: number | null;
+  drawer_travel_mm?: number | null;
+  /** One per compartment, top to bottom (shelf with fronts). */
+  fronts?: string[] | null;
+  prefs?: string[];
+  shop?: string;
+}
+
+export type Control =
+  | "size_mark" | "length_mm" | "width_mm" | "height_mm" | "shelves" | "leg_section_mm" | "leg_inset_mm" | "sit_on"
+  | "drawers" | "fronts";
+
+export interface Preset {
+  label: string;
+  length_mm?: number;
+  width_mm?: number;
+  height_mm?: number;
+  shelves?: number;
+  leg_inset_mm?: number;
+  fronts?: string[];
+}
+
+export interface OptionInfo {
+  id: string;
+  product: string;
+  name: string;
+  tagline: string;
+  concept: string;
+  pros: string;
+  cons: string;
+  tool_tier: string;
+  structure: { id: string; pattern: string };
+  defaults: {
+    size_mark?: number; length_mm: number; width_mm: number; height_mm?: number; shelves?: number;
+    tier: string; leg_inset_mm: number; drawers?: number; fronts?: string[];
+  };
+  limits: Record<string, [number, number]>;
+  size_marks: number[];
+  heights: Record<string, { seat_height_mm: number; table_height_mm: number; height_mm: number; label: string }>;
+  height_from: "table" | "seat" | "free";
+  surface: { label: string; mark: string };
+  controls: Control[];
+  presets: Preset[];
+  labels: Record<string, string>;
+  roles: Record<string, { kind: string | null; tier_role: string }>;
+  /** What a compartment can have in front of it, in the order to offer them. */
+  fronts?: { id: string; label: string }[];
+  /** Storage benches: how the seat lid opens. */
+  lid?: "lift_off" | "hinged" | null;
+}
+
+export interface ProductInfo {
+  id: string;
+  name: string;
+  noun: string;
+  blurb: string;
+  options: string[];
+}
+
+export interface SizeMark {
+  size_mark: number;
+  colour: string;
+  age_indication: string;
+  seat_height_mm: number | null;
+  table_height_mm: number | null;
+  stature_mm?: [number, number] | null;
+}
+
+export interface TierInfo {
+  id: string;
+  label: string;
+  pitch: string;
+  species: Record<string, string[]>;
+}
+
+export interface SpeciesInfo {
+  id: string;
+  name: string;
+  hardwood: boolean;
+  note: string;
+}
+
+export interface PreferenceInfo {
+  id: string;
+  label: string;
+  short: string;
+  help: string;
+}
+
+/** What the build preferences did: joints that changed, and joints that stayed with the reason. */
+export interface PreferenceReport {
+  active: string[];
+  changes: { joint: string; label: string; was: string; now: string; was_name: string; now_name: string; because: string[] }[];
+  kept: { joint: string; label: string; connection: string; name: string; against: string[]; note: string }[];
+}
+
+export interface CatalogInfo {
+  products: ProductInfo[];
+  options: OptionInfo[];
+  size_marks: SizeMark[];
+  tiers: TierInfo[];
+  preferences?: PreferenceInfo[];
+  species: SpeciesInfo[];
+  shops: { id: string; shop: string; currency: string; retrieved: string; hardware_only: boolean }[];
+  connections: Record<string, { name: string; params: Record<string, unknown> }>;
+  rules: Record<string, string>;
+}
+
+export interface PartData {
+  id: string;
+  label: string;
+  role: string;
+  kind?: string;
+  name: string;
+  stock: string;
+  stock_item: string;
+  stock_category?: string;
+  species: string;
+  species_name: string;
+  length_mm: number;
+  width_mm: number;
+  thickness_mm: number;
+  center: Vec3;
+  size: Vec3;
+  grain: Axis;
+  explode: Vec3;
+}
+
+export interface JointData {
+  id: string;
+  kind: string;
+  connection: string;
+  parts: string[];
+  position: Vec3;
+  direction: Vec3;
+  explode: Vec3;
+  hardware: { component: string; label: string; stock: string; qty: number; length_mm?: number | null }[];
+  params: Record<string, unknown>;
+}
+
+export interface MoverData {
+  id: string;
+  kind: "slide" | "hinge";
+  label: string;
+  parts: string[];
+  joints: string[];
+  axis: Vec3; // unit direction (API frame: z up, front is -y)
+  travel_mm: number;
+  origin: Vec3;
+  angle_deg: number;
+  params: Record<string, unknown>;
+}
+
+export interface BuyLine {
+  kind: "wood" | "hardware" | "finish";
+  stock: string;
+  name: string;
+  qty: number;
+  unit_price: number | null;
+  total: number | null;
+  sku: string | null;
+  url: string;
+  uses: string;
+  note: string;
+  shop: string;
+}
+
+export interface TierQuote {
+  id: string;
+  label: string;
+  pitch: string;
+  ok: boolean;
+  total: number | null;
+  materials: Record<string, string>;
+  hardwood_share: number;
+  reason: string;
+  fallbacks: string[];
+  checks_ok: boolean;
+  failed: string[];
+  warnings: string[];
+}
+
+export type CheckStatus = "pass" | "warn" | "fail" | "info";
+
+export interface CheckResult {
+  rule: string;
+  title: string;
+  status: CheckStatus;
+  summary: string;
+  measured: string;
+  limit: string;
+  basis: string;
+  source: string;
+  fix: string;
+  focus: string[];
+}
+
+export interface Step {
+  id: string;
+  title: string;
+  summary: string;
+  items: string[];
+  tools: string[];
+  rules: string[];
+  hardware: string[];
+  show: string[];
+  focus: string[];
+  joints: string[];
+  explode: number;
+}
+
+export interface Measurement {
+  id: string;
+  label: string;
+  value_mm: number;
+  note: string;
+}
+
+export interface MaterialInfo {
+  species: string;
+  species_name: string;
+  stock: string;
+  stock_item: string;
+  width_mm: number;
+  thickness_mm: number;
+}
+
+export interface CutStrip {
+  length_mm: number;
+  parts: { id: string; label: string; x: number; y: number; l: number; w: number }[];
+}
+
+export interface Piece {
+  sku: string;
+  name: string;
+  size_mm: number[];
+  parts: string[];
+  labels: string[];
+  cuts: number;
+  offcut: string;
+  strips: CutStrip[];
+}
+
+export interface Purchase {
+  shop: string;
+  currency: string;
+  retrieved: string;
+  lines: BuyLine[];
+  pieces: Piece[];
+  cuts: number;
+  totals: Record<string, number>;
+  unpriced: string[];
+  notes: string[];
+  shops: string[];
+  by_shop: Record<string, number>;
+}
+
+export interface DesignResult {
+  spec: Required<Omit<DesignSpec, "species">> & { species: Record<string, string> };
+  ok: boolean;
+  errors: string[];
+  tiers: TierQuote[];
+  leg_sections: number[];
+  checks: CheckResult[];
+  preferences?: PreferenceReport;
+  title?: string;
+  product?: string;
+  preview?: boolean;
+  structure?: string;
+  dimensions?: { length_mm: number; width_mm: number; height_mm: number };
+  seat_height_mm?: number;
+  edge_radius_mm?: number;
+  materials?: Record<string, MaterialInfo>;
+  parts?: PartData[];
+  joints?: JointData[];
+  movers?: MoverData[];
+  measurements?: Measurement[];
+  notes?: string[];
+  purchase?: Purchase;
+  steps?: Step[];
+}
+
+/** A result with geometry: buildable, or a preview of a design that fails a check. */
+export type ModelResult = DesignResult &
+  Required<Pick<DesignResult, "parts" | "joints" | "dimensions" | "materials" | "measurements" | "title" | "product">>;
+
+/** A successful result: everything the viewer and panels need is present. */
+export type GoodResult = ModelResult & Required<Pick<DesignResult, "purchase" | "steps">>;
+
+export function hasModel(r: DesignResult | null): r is ModelResult {
+  return !!r && !!r.parts && !!r.joints && !!r.dimensions;
+}
+
+export function isGood(r: DesignResult | null): r is GoodResult {
+  return !!r && r.ok && hasModel(r) && !!r.purchase && !!r.steps;
+}
+
+// ---- the part pane (POST /api/part, /api/part/preview) -----------------------------------------------
+
+export type Verdict = "pass" | "warn" | "fail" | "error";
+
+export interface PartChoice {
+  value: string | number;
+  label: string;
+  note: string;
+  ok: boolean;
+  reason: string;
+  /** Price change against the design as it is; null when either one has no price. */
+  delta: number | null;
+  verdict: Verdict;
+}
+
+export interface PartEdit {
+  id: string;
+  label: string;
+  kind: "number" | "choice";
+  /** The input of the style this edit turns into (size_mark, length_mm, species, fronts, ...). */
+  control: string;
+  /** The part's own size this edit sets, or null for a setting in the style's own terms. */
+  measure: "length" | "width" | "thickness" | null;
+  value: string | number | null;
+  value_label?: string;
+  unit?: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  choices?: PartChoice[];
+  reset?: { label: string; patch: Partial<DesignSpec> } | null;
+  note: string;
+  /** Whether a change reaches the part's whole group (all four legs). */
+  group: boolean;
+}
+
+export interface ChangeSummary {
+  title: string;
+  why: string;
+  group: boolean;
+  group_label: string;
+  changes: { label: string; detail: string; parts: string[]; role: string }[];
+  more: number;
+  /** Every part the change touches, for the 3D view. */
+  focus: string[];
+  dims: string[];
+  price: { before: number | null; after: number | null; delta: number | null; currency: string };
+  checks: {
+    verdict: Verdict;
+    failing: string[];
+    newly_failing: string[];
+    fixed: string[];
+    moved: { title: string; from: string; to: string }[];
+  };
+  errors: string[];
+}
+
+export interface PartSuggestion {
+  id: string;
+  title: string;
+  reason: string;
+  edit: string;
+  value: string | number | null;
+  patch: Partial<DesignSpec>;
+  summary: ChangeSummary;
+}
+
+export interface PartInfo {
+  part: {
+    id: string;
+    name: string;
+    label: string;
+    role: string;
+    species: string;
+    species_name: string;
+    stock_item: string;
+    length_mm: number;
+    width_mm: number;
+    thickness_mm: number;
+    group: { one: string; many: string; count: number; ids: string[]; index: number };
+  };
+  edits: PartEdit[];
+  suggestions: PartSuggestion[];
+  price: number | null;
+  currency: string;
+  verdict: Verdict;
+}
+
+export interface PartOption {
+  scope: string;
+  label: string;
+  patch: Partial<DesignSpec>;
+  summary: ChangeSummary;
+}
+
+export interface PartPreview {
+  part: string;
+  edit: string | null;
+  title: string;
+  why: string;
+  options: PartOption[];
+}

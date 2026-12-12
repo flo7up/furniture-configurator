@@ -1,0 +1,1022 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { fetchCatalog, fetchDesign, fetchPart, fetchPartPreview } from "./api";
+import { useAssistant, type AgentInfo, type ChatEvent } from "./assistant";
+import { cutListText, money, shoppingCsv } from "./exporters";
+import {
+  compactSpec, decodeHash, deleteDesign, designFile, download, encodeHash, listDesigns, loadDraft, newId,
+  putDesign, readDesignFile, shareUrl, slug, storeDraft, type SavedDesign,
+} from "./storage";
+import { PRESETS, type CameraPreset } from "./three/camera";
+import type { ViewState } from "./three/Model";
+import { Viewer, type CameraCommand, type Pin, type ViewerHandle } from "./three/Viewer";
+import {
+  hasModel, isGood, type CatalogInfo, type DesignResult, type DesignSpec, type ModelResult, type OptionInfo,
+  type PartInfo, type PartOption, type PartPreview,
+} from "./types";
+import { AgentAvatar, ChatPanel, FALLBACK_AGENT } from "./ui/ChatPanel";
+import { checkVerdict, ChecksPanel, StatusIcon } from "./ui/ChecksPanel";
+import { DesignPanel, MARK_COLOURS, type Values } from "./ui/DesignPanel";
+import { DesignsDrawer } from "./ui/DesignsDrawer";
+import { figureSpecs, FiguresMenu, loadFigureChoice, type FigureChoice } from "./ui/FiguresMenu";
+import { GuidePanel } from "./ui/GuidePanel";
+import {
+  IconChair, IconChart, IconCheck, IconClose, IconCube, IconDrawer, IconExplode, IconFolder, IconReset, IconRuler, IconSave,
+  IconShare, IconWarn,
+} from "./ui/icons";
+import { quality } from "./quality";
+import { MaterialsPanel } from "./ui/MaterialsPanel";
+import { PartPanel, type PartChange } from "./ui/PartPanel";
+import { PrintManual } from "./ui/PrintManual";
+
+type Tab = "design" | "checks" | "materials" | "guide";
+
+/** What an agent is doing right now, shown over the 3D view. */
+interface Presence {
+  agent: string;
+  label: string;
+  until: number; // ms timestamp; Infinity while working
+}
+
+const PRESET_OF: Record<string, CameraPreset> = { "3d": "persp", front: "front", side: "side", top: "top" };
+const DETAILS_KEY = "fc.details.v1";
+
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+const frames = async (n: number) => {
+  for (let i = 0; i < n; i++) await nextFrame();
+};
+
+function initialState(): { spec: DesignSpec; name: string; savedId: string | null } {
+  const fromLink = decodeHash(location.hash);
+  if (fromLink) return { spec: fromLink.spec, name: fromLink.name, savedId: null };
+  const draft = loadDraft();
+  if (draft?.spec?.option) return draft;
+  return { spec: { option: "PT-A" }, name: "", savedId: null };
+}
+
+const within = (o: OptionInfo, k: string, v: number | null | undefined) =>
+  v !== null && v !== undefined && !!o.limits[k] && v >= o.limits[k][0] && v <= o.limits[k][1];
+
+export default function App() {
+  const init = useMemo(initialState, []);
+  const [catalog, setCatalog] = useState<CatalogInfo | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [spec, setSpec] = useState<DesignSpec>(init.spec);
+  const [name, setName] = useState(init.name);
+  const [savedId, setSavedId] = useState<string | null>(init.savedId);
+  const [savedSnapshot, setSavedSnapshot] = useState<string>(() => {
+    const d = init.savedId ? listDesigns().find((x) => x.id === init.savedId) : undefined;
+    return d ? JSON.stringify(compactSpec(d.spec)) + d.name : "";
+  });
+  const [result, setResult] = useState<DesignResult | null>(null);
+  // The last result with geometry: kept on screen (greyed) while a design can't be built at all.
+  const [model, setModel] = useState<ModelResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<Tab>("design");
+  const [step, setStep] = useState(0);
+  const [exploded, setExploded] = useState(false);
+  const [opened, setOpened] = useState(false); // drawers, doors and flaps shown open
+  const [dims, setDims] = useState(true);
+  const [pair, setPair] = useState(true);
+  const [figures, setFigures] = useState<FigureChoice>(() => loadFigureChoice());
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [checkFocus, setCheckFocus] = useState<string | null>(null);
+  const [drawer, setDrawer] = useState(false);
+  const [designs, setDesigns] = useState<SavedDesign[]>(() => listDesigns());
+  const [toast, setToast] = useState<string | null>(null);
+  const [cam, setCam] = useState<CameraCommand>({ preset: "persp", n: 0 });
+  const [printing, setPrinting] = useState(false);
+  const [capture, setCapture] = useState<{ step: number | null; instant: boolean } | null>(null);
+  const [printData, setPrintData] = useState<{ cover: string; images: string[] } | null>(null);
+  const viewer = useRef<ViewerHandle>(null);
+  const alertRef = useRef<HTMLDivElement>(null);
+  const [inset, setInset] = useState(0);
+  // Frame the model below a message that covers the top of the stage.
+  useLayoutEffect(() => {
+    const el = alertRef.current;
+    setInset(el ? Math.max(0, el.offsetTop + el.offsetHeight - 80) : 0);
+  });
+  // On phones the part pane is a sheet over the lower stage: frame the model above it.
+  const stageRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLElement>(null);
+  const [insetBottom, setInsetBottom] = useState(0);
+  const [, setViewport] = useState(0);
+  useEffect(() => {
+    const on = () => setViewport((n) => n + 1);
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  useLayoutEffect(() => {
+    const stage = stageRef.current?.getBoundingClientRect();
+    const sheet = sheetRef.current?.getBoundingClientRect();
+    const covered = stage && sheet && sheet.top > stage.top + 40 ? Math.max(0, stage.bottom - sheet.top) : 0;
+    setInsetBottom(Math.round(covered));
+  });
+
+  const reframe = useCallback((preset?: CameraPreset) => setCam((c) => ({ preset: preset ?? c.preset, n: c.n + 1 })), []);
+
+  useEffect(() => {
+    fetchCatalog().then(setCatalog, (e) => setLoadError(String(e.message ?? e)));
+  }, []);
+
+  // Live design: debounce input changes, cancel stale requests.
+  useEffect(() => {
+    if (!catalog) return;
+    const ctrl = new AbortController();
+    const t = setTimeout(() => {
+      setBusy(true);
+      fetchDesign(spec, ctrl.signal)
+        .then((r) => {
+          setResult(r);
+          if (hasModel(r)) setModel(r);
+          setBusy(false);
+        })
+        .catch((e) => {
+          if (e.name !== "AbortError") {
+            setLoadError(String(e.message ?? e));
+            setBusy(false);
+          }
+        });
+    }, 90);
+    return () => {
+      clearTimeout(t);
+      ctrl.abort();
+    };
+  }, [spec, catalog]);
+
+  // Autosave the draft and keep the address bar a shareable link.
+  useEffect(() => {
+    storeDraft({ spec, name, savedId });
+    history.replaceState(null, "", encodeHash(spec, name));
+  }, [spec, name, savedId]);
+
+  const toastTimer = useRef<number | undefined>(undefined);
+  const flash = useCallback((msg: string) => {
+    setToast(msg);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  const option = catalog?.options.find((o) => o.id === spec.option) ?? catalog?.options[0];
+  const product = catalog?.products.find((p) => p.id === option?.product);
+  const values: Values | null = useMemo(() => {
+    if (!option) return null;
+    const resolved = result && result.spec.option === option.id ? result.spec : null;
+    const d = option.defaults;
+    return {
+      option: option.id,
+      size_mark: option.size_marks.length ? (spec.size_mark ?? resolved?.size_mark ?? d.size_mark ?? null) : null,
+      length_mm: spec.length_mm ?? resolved?.length_mm ?? d.length_mm,
+      width_mm: spec.width_mm ?? resolved?.width_mm ?? d.width_mm,
+      height_mm: spec.height_mm ?? resolved?.height_mm ?? d.height_mm ?? null,
+      shelves: spec.shelves ?? resolved?.shelves ?? d.shelves ?? null,
+      sit_on: spec.sit_on ?? resolved?.sit_on ?? false,
+      tier: spec.tier ?? resolved?.tier ?? d.tier,
+      leg_section_mm: spec.leg_section_mm ?? null,
+      leg_inset_mm: spec.leg_inset_mm ?? resolved?.leg_inset_mm ?? d.leg_inset_mm,
+      drawers: option.controls.includes("drawers") ? (spec.drawers ?? resolved?.drawers ?? d.drawers ?? 0) : null,
+      fronts: option.controls.includes("fronts") ? (spec.fronts ?? resolved?.fronts ?? d.fronts ?? []) : null,
+      species: spec.species ?? {},
+      prefs: spec.prefs ?? resolved?.prefs ?? [],
+    };
+  }, [option, spec, result]);
+
+  const update = useCallback((patch: Partial<DesignSpec>) => setSpec((s) => ({ ...s, ...patch })), []);
+
+  // ---- the part pane: a part clicked in the 3D view ------------------------------------------------
+  const [partInfo, setPartInfo] = useState<PartInfo | null>(null);
+  const [partError, setPartError] = useState<string | null>(null);
+  const [partPreview, setPartPreview] = useState<PartPreview | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [hoverFocus, setHoverFocus] = useState<string[] | null>(null);
+  const [undo, setUndo] = useState<{ spec: DesignSpec; label: string } | null>(null);
+  const previewCtrl = useRef<AbortController | null>(null);
+  // What can change and the suggestions, again after every change to the design.
+  useEffect(() => {
+    if (!selected || !catalog) {
+      setPartInfo(null);
+      setPartError(null);
+      return;
+    }
+    const ctrl = new AbortController();
+    const t = setTimeout(() => {
+      fetchPart(spec, selected, ctrl.signal).then(
+        (info) => {
+          setPartInfo(info);
+          setPartError(null);
+        },
+        (e) => {
+          if (e.name !== "AbortError") setPartError(String(e.message ?? e));
+        },
+      );
+    }, 120);
+    return () => {
+      clearTimeout(t);
+      ctrl.abort();
+    };
+  }, [selected, spec, catalog]);
+  // A question asked about the design as it was no longer applies.
+  useEffect(() => {
+    previewCtrl.current?.abort();
+    setPartPreview(null);
+    setPreviewBusy(false);
+    setHoverFocus(null);
+  }, [selected, spec]);
+  useEffect(() => setUndo(null), [selected]);
+  useEffect(() => {
+    if (!undo) return;
+    const t = window.setTimeout(() => setUndo(null), 15000);
+    return () => window.clearTimeout(t);
+  }, [undo]);
+  // A change can take the selected part away (fewer drawers): close the pane then.
+  useEffect(() => {
+    if (selected && hasModel(result) && !result.parts.some((p) => p.id === selected)) setSelected(null);
+  }, [result, selected]);
+
+  const resetView = useCallback(() => {
+    setStep(0);
+    setSelected(null);
+    setCheckFocus(null);
+  }, []);
+
+  // ---- the design team (chat) -------------------------------------------------------------------
+  const [detailsOpen, setDetailsOpen] = useState<boolean>(() => localStorage.getItem(DETAILS_KEY) === "1");
+  useEffect(() => localStorage.setItem(DETAILS_KEY, detailsOpen ? "1" : "0"), [detailsOpen]);
+  const openDetails = useCallback((t?: Tab) => {
+    if (t) setTab(t);
+    setDetailsOpen(true);
+    setSelected(null); // the details take the side panel back from a selected part
+  }, []);
+  const [pins, setPins] = useState<{ key: string; agent: string; part: string; text: string }[]>([]);
+  const [showPins, setShowPins] = useState(true);
+  const [pinOpen, setPinOpen] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pinOpen) return;
+    const t = window.setTimeout(() => setPinOpen(null), 6500);
+    return () => window.clearTimeout(t);
+  }, [pinOpen]);
+  const [presence, setPresence] = useState<Presence[]>([]);
+  const [agentFocus, setAgentFocus] = useState<string[]>([]);
+  const specRef = useRef(spec);
+  specRef.current = spec;
+  const getSpec = useCallback(() => specRef.current, []);
+
+  const showPresence = useCallback((agent: string, label: string, ms: number) => {
+    const until = ms === Infinity ? Infinity : Date.now() + ms;
+    setPresence((all) => [...all.filter((p) => p.agent !== agent), { agent, label, until }]);
+  }, []);
+  useEffect(() => {
+    const timed = presence.filter((p) => p.until !== Infinity);
+    if (!timed.length) return;
+    const wait = Math.min(...timed.map((p) => p.until)) - Date.now();
+    const t = window.setTimeout(() => setPresence((all) => all.filter((p) => p.until > Date.now())), Math.max(50, wait));
+    return () => window.clearTimeout(t);
+  }, [presence]);
+
+  const productOf = useCallback((id: string) => catalog?.options.find((o) => o.id === id)?.product, [catalog]);
+
+  /** The team's work, mirrored into the editor and the 3D view as it happens. */
+  const onAssistantEvent = useCallback(
+    (e: ChatEvent) => {
+      switch (e.type) {
+        case "start":
+          setAgentFocus([]);
+          break;
+        case "design": {
+          const before = specRef.current.option;
+          setSpec(e.spec);
+          if (productOf(before) !== productOf(e.spec.option)) {
+            resetView();
+            setExploded(false);
+            setPins([]);
+            reframe("persp");
+          } else {
+            reframe();
+          }
+          showPresence(e.by, e.note || "Changed the design", 3500);
+          break;
+        }
+        case "view":
+          setCam((c) => ({ preset: PRESET_OF[e.view] ?? c.preset, n: c.n + 1 }));
+          setExploded(e.exploded);
+          setSelected(null);
+          setAgentFocus(e.highlight);
+          if (e.step) {
+            setStep(e.step - 1);
+            openDetails("guide");
+          } else {
+            setTab((t) => (t === "guide" ? "design" : t));
+          }
+          break;
+        case "team":
+          setPins([]);
+          break;
+        case "notes": {
+          const stamp = Date.now();
+          setPins((all) => [
+            ...all.filter((p) => p.agent !== e.agent),
+            ...e.notes.map((n, i) => ({ key: `${e.agent}-${stamp}-${i}`, agent: e.agent, part: n.part, text: n.text })),
+          ]);
+          setShowPins(true);
+          setPinOpen(e.agent);
+          break;
+        }
+        case "activity":
+          showPresence(e.agent, e.label, e.status === "working" ? Infinity : e.status === "error" ? 6000 : 2500);
+          break;
+        case "done":
+          setPresence((all) => all.map((p) => (p.until === Infinity ? { ...p, until: Date.now() + 1200 } : p)));
+          break;
+      }
+    },
+    [productOf, resetView, reframe, showPresence, openDetails],
+  );
+
+  const chat = useAssistant(getSpec, onAssistantEvent);
+
+  const previewChange = useCallback(
+    (change: PartChange) => {
+      if (!selected) return;
+      previewCtrl.current?.abort();
+      const ctrl = new AbortController();
+      previewCtrl.current = ctrl;
+      setPreviewBusy(true);
+      fetchPartPreview(spec, selected, change, ctrl.signal).then(
+        (pv) => {
+          setPartPreview(pv);
+          setPreviewBusy(false);
+        },
+        (e) => {
+          if (e.name === "AbortError") return;
+          setPreviewBusy(false);
+          flash(String(e.message ?? e));
+        },
+      );
+    },
+    [spec, selected, flash],
+  );
+  const applyOption = useCallback(
+    (o: PartOption) => {
+      const first = o.summary.changes[0];
+      setUndo({ spec, label: first ? `${first.label}: ${first.detail}` : "Changed" });
+      setSpec((s) => ({ ...s, ...o.patch }));
+    },
+    [spec],
+  );
+  const partName = partInfo && partInfo.part.id === selected ? partInfo.part.name : null;
+  const askAboutPart = useCallback(() => {
+    if (!selected || !partInfo || partInfo.part.id !== selected) return;
+    const { name, group } = partInfo.part;
+    const what = group.count > 1 ? `the ${group.many} (I picked the ${name.toLowerCase()})` : `the ${name.toLowerCase()}`;
+    chat.send(
+      `What would you change about ${what}? Suggest two or three options with what each does to the price and the ` +
+        `checks, and don't change the design yet.`,
+      { id: selected, name },
+    );
+  }, [selected, partInfo, chat]);
+  // The owner of this server sees a link to the Quality page (ratings, criteria, eval runs).
+  const [owner, setOwner] = useState(false);
+  useEffect(() => {
+    quality.me().then((m) => setOwner(m.owner && m.recording), () => setOwner(false));
+  }, []);
+  const agentById = useMemo(
+    () => new Map<string, AgentInfo>((chat.status?.agents ?? []).map((a) => [a.id, a])),
+    [chat.status],
+  );
+  // Without chat the controls are the way in, so show them.
+  useEffect(() => {
+    if (chat.status && !chat.status.available) setDetailsOpen(true);
+  }, [chat.status]);
+
+  /** Another style of the same product: keep what still fits, take the new style's defaults otherwise. */
+  const setOption = useCallback(
+    (id: string) => {
+      if (!catalog || !values) return;
+      const o = catalog.options.find((x) => x.id === id)!;
+      setSpec({
+        option: id,
+        size_mark: values.size_mark !== null && o.size_marks.includes(values.size_mark) ? values.size_mark : null,
+        length_mm: within(o, "length_mm", values.length_mm) ? values.length_mm : null,
+        width_mm: within(o, "width_mm", values.width_mm) ? values.width_mm : null,
+        height_mm: o.controls.includes("height_mm") && within(o, "height_mm", values.height_mm) ? values.height_mm : null,
+        shelves: o.controls.includes("shelves") && within(o, "shelves", values.shelves) ? values.shelves : null,
+        sit_on: o.controls.includes("sit_on") && option?.controls.includes("sit_on") ? values.sit_on : undefined,
+        drawers: o.controls.includes("drawers") && within(o, "drawers", values.drawers) ? values.drawers : null,
+        fronts: o.controls.includes("fronts") && values.fronts?.length ? values.fronts : null,
+        tier: values.tier,
+        species: {},
+        prefs: values.prefs,
+      });
+      resetView();
+      reframe();
+    },
+    [catalog, values, option, resetView, reframe],
+  );
+
+  /** Another product: start from its first style with that style's defaults. */
+  const setProduct = useCallback(
+    (pid: string) => {
+      if (!catalog || pid === option?.product) return;
+      const first = catalog.options.find((o) => o.product === pid);
+      if (!first) return;
+      setSpec({ option: first.id, prefs: values?.prefs ?? [] });
+      resetView();
+      setExploded(false);
+      reframe("persp");
+    },
+    [catalog, option, values, resetView, reframe],
+  );
+
+  const good = isGood(result) ? result : null;
+  const current = hasModel(result) ? result : null;
+
+  // ---- saving -------------------------------------------------------------------------------
+  const summaryOf = (r: ModelResult) =>
+    `${r.dimensions.length_mm} × ${r.dimensions.width_mm} × ${r.dimensions.height_mm} mm · ${Array.from(
+      new Set(Object.values(r.materials).map((m) => m.species_name)),
+    ).join(" + ")}`;
+
+  const defaultName = (r: ModelResult) =>
+    `${product?.name ?? "Design"} ${r.dimensions.length_mm}×${
+      option?.product === "shelf" ? r.dimensions.height_mm : r.dimensions.width_mm
+    }`;
+
+  const save = useCallback(() => {
+    if (!current) return;
+    const id = savedId ?? newId();
+    const thumb = viewer.current?.snapshot(360, 240, 0.8);
+    const entry: SavedDesign = {
+      id,
+      name: name.trim() || defaultName(current),
+      spec: compactSpec(spec),
+      savedAt: new Date().toISOString(),
+      thumb,
+      total: good?.purchase.totals.total,
+      currency: good?.purchase.currency,
+      summary: summaryOf(current) + (good ? "" : " · fails a check"),
+    };
+    setDesigns(putDesign(entry));
+    setSavedId(id);
+    setName(entry.name);
+    setSavedSnapshot(JSON.stringify(compactSpec(spec)) + entry.name);
+    flash(savedId ? "Changes saved" : "Saved to My designs");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current, good, savedId, name, spec, flash]);
+
+  const dirty = savedId !== null && savedSnapshot !== "" && savedSnapshot !== JSON.stringify(compactSpec(spec)) + name;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        save();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [save]);
+
+  const share = async () => {
+    const url = shareUrl(spec, name);
+    try {
+      await navigator.clipboard.writeText(url);
+      flash("Link copied. Anyone with it opens this exact design.");
+    } catch {
+      window.prompt("Copy this link", url);
+    }
+  };
+
+  const openDesign = (d: SavedDesign) => {
+    setSpec(d.spec);
+    setName(d.name);
+    setSavedId(d.id);
+    setSavedSnapshot(JSON.stringify(compactSpec(d.spec)) + d.name);
+    setDrawer(false);
+    resetView();
+    reframe("persp");
+  };
+
+  // ---- exports --------------------------------------------------------------------------------
+  const onCsv = () => {
+    if (good) download(`${slug(name || good.title)}-shopping-list.csv`, shoppingCsv(good, name), "text/csv;charset=utf-8");
+  };
+  const onCopyCuts = async () => {
+    if (!good) return;
+    await navigator.clipboard.writeText(cutListText(good)).catch(() => undefined);
+    flash("Cut list copied");
+  };
+
+  const printManual = async () => {
+    if (!good || printing) return;
+    setPrinting(true);
+    setCapture({ step: null, instant: true });
+    reframe("persp");
+    await frames(6);
+    const cover = viewer.current?.snapshot(1400, 900) ?? "";
+    const images: string[] = [];
+    for (let i = 0; i < good.steps.length; i++) {
+      setCapture({ step: i, instant: true });
+      await frames(6);
+      images.push(viewer.current?.snapshot(1000, 700) ?? "");
+    }
+    setCapture(null);
+    setPrintData({ cover, images });
+    await frames(3);
+    window.print();
+    setPrinting(false);
+  };
+  useEffect(() => {
+    const after = () => setPrintData(null);
+    window.addEventListener("afterprint", after);
+    return () => window.removeEventListener("afterprint", after);
+  }, []);
+
+  // ---- checks ----------------------------------------------------------------------------------
+  const checks = useMemo(() => result?.checks ?? [], [result]);
+  const failing = useMemo(() => checks.filter((c) => c.status === "fail"), [checks]);
+  const verdict = checks.length ? checkVerdict(checks) : null;
+  const warnings = checks.filter((c) => c.status === "warn").length;
+  const focusedCheck = tab === "checks" && checkFocus ? checks.find((c) => c.rule + c.title === checkFocus) : undefined;
+
+  // ---- 3D view state --------------------------------------------------------------------------
+  const guideStep = capture ? capture.step : tab === "guide" && detailsOpen && good ? step : null;
+  const view: ViewState = useMemo(() => {
+    const st = good && guideStep !== null ? good.steps[guideStep] : null;
+    const instant = !!capture?.instant;
+    if (st) {
+      return {
+        explode: st.explode,
+        instant,
+        show: new Set(st.show),
+        focus: new Set(st.focus),
+        fail: new Set<string>(),
+        joints: new Set(st.joints),
+        labels: true,
+      };
+    }
+    const fail = new Set(capture ? [] : failing.flatMap((c) => c.focus));
+    // the parts a change in the part pane would touch: the whole group, and what else follows
+    const touched = hoverFocus ?? partPreview?.options[0]?.summary.focus ?? [];
+    return {
+      explode: capture ? 0 : exploded ? 1 : 0,
+      instant,
+      show: null,
+      focus: selected ? new Set([selected]) : new Set(focusedCheck?.focus ?? agentFocus),
+      group: selected ? new Set(touched) : undefined,
+      fail,
+      joints: null,
+      labels: focusedCheck ? focusedCheck.focus.length > 0 : !selected && agentFocus.length > 0,
+      open: capture ? 0 : opened ? 1 : 0,
+    };
+  }, [good, guideStep, exploded, selected, capture, failing, focusedCheck, agentFocus, opened, hoverFocus, partPreview]);
+  const viewerPins: Pin[] = useMemo(
+    () =>
+      showPins && !capture && guideStep === null
+        ? pins.map((p) => ({
+            key: p.key, part: p.part, text: p.text, open: p.agent === pinOpen,
+            agent: agentById.get(p.agent) ?? FALLBACK_AGENT,
+          }))
+        : [],
+    [pins, showPins, capture, guideStep, agentById, pinOpen],
+  );
+  // A part clicked in the 3D view opens its own pane (not while a build step or a print is shown).
+  const partOpen = !!selected && guideStep === null && !capture;
+  // re-frame (keeping the direction) when the side panel narrows or widens the stage
+  const frameKey = `${guideStep ?? "-"}|${view.explode}|${detailsOpen || partOpen ? "side" : "full"}`;
+
+  if (loadError && !catalog) {
+    return (
+      <div className="fatal">
+        <h1>Can't reach the configurator backend</h1>
+        <p>{loadError}</p>
+        <p>
+          Start it with <code>uv run fc serve</code> and reload this page.
+        </p>
+      </div>
+    );
+  }
+  if (!catalog || !option || !values) return <div className="boot">Loading the catalog…</div>;
+
+  const blocked = !!result && !result.ok;
+  const mark = catalog.size_marks.find((m) => m.size_mark === values.size_mark);
+  const total = good?.purchase.totals.total;
+  const okTiers = result?.tiers.filter((t) => t.ok) ?? [];
+  const pairable = option.product !== "shelf";
+  // what the open toggle moves: drawers only, or doors and flaps too
+  const movers = current?.movers ?? [];
+  const openWhat = movers.some((m) => m.id === "lid")
+    ? "lid"
+    : movers.some((m) => m.kind === "hinge") ? "doors, flaps and drawers" : "drawers";
+  const figureSpecsFor = capture ? [] : figureSpecs(figures, catalog.size_marks, values.size_mark);
+  const pairTitle = option.product === "bench" ? "Matching table height" : "Matching seat height";
+  const tabs: [Tab, string][] = [
+    ["design", "Adjust"],
+    ["checks", "Checks"],
+    ["materials", "Wood & price"],
+    ["guide", "Build"],
+  ];
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">
+          <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden>
+            <rect x="3" y="9" width="26" height="4" rx="1.5" fill="#b7834f" />
+            <rect x="6" y="13" width="4" height="14" rx="1.5" fill="#9c6c3c" />
+            <rect x="22" y="13" width="4" height="14" rx="1.5" fill="#9c6c3c" />
+          </svg>
+          <div className="brand-name">Solid wood designer</div>
+        </div>
+        <input
+          className="name"
+          value={name}
+          placeholder={current ? defaultName(current) : "Name this design"}
+          onChange={(e) => setName(e.target.value)}
+          aria-label="Design name"
+        />
+        <div className="top-actions">
+          {owner && (
+            <a className="btn ghost" href="#/quality" aria-label="Quality">
+              <IconChart /> <span className="btn-label">Quality</span>
+            </a>
+          )}
+          <button className="btn ghost" onClick={() => setDrawer(true)} aria-label="My designs">
+            <IconFolder /> <span className="btn-label">My designs</span>
+            {designs.length > 0 && <span className="count">{designs.length}</span>}
+          </button>
+          <button className="btn ghost" onClick={share} aria-label="Share">
+            <IconShare /> <span className="btn-label">Share</span>
+          </button>
+          <button className="btn primary" onClick={save} disabled={!current} title="Ctrl/⌘ + S">
+            {savedId && !dirty ? <IconCheck /> : <IconSave />}{" "}
+            <span className="btn-label">{savedId ? (dirty ? "Save changes" : "Saved") : "Save"}</span>
+          </button>
+        </div>
+      </header>
+
+      <main className={"main" + (detailsOpen || partOpen ? " with-details" : "") + (partOpen ? " part-open" : "")}>
+        <ChatPanel
+          status={chat.status}
+          turns={chat.turns}
+          busy={chat.busy}
+          onSend={(text) => chat.send(text, partOpen && selected && partName ? { id: selected, name: partName } : undefined)}
+          about={partOpen ? partName : null}
+          onClearAbout={() => setSelected(null)}
+          onStop={chat.stop}
+          onReset={() => {
+            chat.reset();
+            setPins([]);
+            setAgentFocus([]);
+          }}
+          onManual={() => openDetails("design")}
+          onRate={chat.rate}
+        />
+        <div className="stage" ref={stageRef}>
+          {model ? (
+            <Viewer
+              ref={viewer}
+              result={model}
+              product={model.product}
+              connections={catalog.connections}
+              view={view}
+              dims={dims && !capture}
+              pair={pair && !capture}
+              hovered={hovered}
+              selected={selected}
+              onHover={setHovered}
+              onSelect={setSelected}
+              stale={blocked && !current}
+              camera={cam}
+              frameKey={frameKey}
+              insetTop={inset}
+              insetBottom={insetBottom}
+              pins={viewerPins}
+              figures={figureSpecsFor}
+            />
+          ) : (
+            <div className="stage-empty">{blocked ? "" : `Building your ${product?.noun ?? "design"}…`}</div>
+          )}
+
+          <div className="stage-tools">
+            <div className="seg">
+              <button className={!exploded ? "active" : ""} onClick={() => setExploded(false)} disabled={guideStep !== null}>
+                <IconCube width={16} height={16} /> <span className="seg-label">Assembled</span>
+              </button>
+              <button className={exploded ? "active" : ""} onClick={() => setExploded(true)} disabled={guideStep !== null}>
+                <IconExplode width={16} height={16} /> <span className="seg-label">Exploded</span>
+              </button>
+            </div>
+            <button className={"toggle" + (dims ? " on" : "")} onClick={() => setDims(!dims)} title="Dimensions" aria-pressed={dims}>
+              <IconRuler width={16} height={16} />
+            </button>
+            {pairable && (
+              <button className={"toggle" + (pair ? " on" : "")} onClick={() => setPair(!pair)} title={pairTitle} aria-pressed={pair}>
+                <IconChair width={16} height={16} />
+              </button>
+            )}
+            {(current?.movers?.length ?? 0) > 0 && (
+              <button
+                className={"toggle" + (opened ? " on" : "")}
+                onClick={() => {
+                  setOpened(!opened);
+                  if (!opened) setExploded(false);
+                }}
+                title={`${opened ? "Close" : "Open"} the ${openWhat}`}
+                aria-label={`${opened ? "Close" : "Open"} the ${openWhat}`}
+                aria-pressed={opened}
+                disabled={guideStep !== null}
+              >
+                <IconDrawer width={16} height={16} />
+              </button>
+            )}
+            <FiguresMenu value={figures} onChange={setFigures} sizeMarks={catalog.size_marks} designMark={values.size_mark} />
+            {pins.length > 0 && (
+              <button
+                className={"toggle notes-toggle" + (showPins ? " on" : "")}
+                onClick={() => setShowPins(!showPins)}
+                title="The team's notes"
+                aria-pressed={showPins}
+              >
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10z" />
+                  <circle cx="12" cy="11" r="2" />
+                </svg>
+                <span className="notes-count">{pins.length}</span>
+              </button>
+            )}
+          </div>
+
+          <div className="stage-cams" role="group" aria-label="Camera">
+            <div className="seg small">
+              {PRESETS.map((p) => (
+                <button key={p.id} className={cam.preset === p.id ? "active" : ""} onClick={() => reframe(p.id)}>
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <button className="toggle" onClick={() => reframe()} title="Fit to view">
+              <IconReset width={16} height={16} />
+            </button>
+            {!detailsOpen && (
+              <button className="btn details-btn" onClick={() => openDetails()}>
+                Details
+              </button>
+            )}
+          </div>
+
+          {blocked && failing.length > 0 && (
+            <div className="stage-alert fail" ref={alertRef}>
+              <IconWarn />
+              <div>
+                <b>
+                  Not safe to build like this: {failing.map((c) => c.title.toLowerCase()).join(", ")}
+                </b>
+                {failing.map((c) => (
+                  <p key={c.rule + c.title}>
+                    {c.summary}
+                    {c.fix && <span className="alert-fix"> {c.fix}</span>}
+                  </p>
+                ))}
+                <p className="alert-actions">
+                  {okTiers.length > 0 && (
+                    <>
+                      Passes in:{" "}
+                      {okTiers.map((t) => (
+                        <button key={t.id} className="link" onClick={() => update({ tier: t.id, species: {} })}>
+                          {t.label} ({money(t.total, good?.purchase.currency ?? "CHF")})
+                        </button>
+                      ))}
+                    </>
+                  )}
+                  {(tab !== "checks" || !detailsOpen) && (
+                    <button className="link" onClick={() => openDetails("checks")}>
+                      See all checks
+                    </button>
+                  )}
+                </p>
+              </div>
+            </div>
+          )}
+          {blocked && failing.length === 0 && (
+            <div className="stage-alert" ref={alertRef}>
+              <IconWarn />
+              <div>
+                <b>This combination can't be built from standard parts.</b>
+                {result!.errors.map((e, i) => (
+                  <p key={i}>{e}</p>
+                ))}
+                {okTiers.length > 0 && (
+                  <p>
+                    Works in:{" "}
+                    {okTiers.map((t) => (
+                      <button key={t.id} className="link" onClick={() => update({ tier: t.id, species: {} })}>
+                        {t.label} ({money(t.total, "CHF")})
+                      </button>
+                    ))}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {good && guideStep !== null && !capture && (
+            <div className="stage-step">
+              <span className="step-n">{step + 1}</span>
+              <div>
+                <div className="stage-step-title">{good.steps[step]?.title}</div>
+                <div className="stage-step-sub">
+                  Step {step + 1} of {good.steps.length}
+                </div>
+              </div>
+              <button className="btn ghost" disabled={step === 0} onClick={() => setStep(step - 1)}>
+                Back
+              </button>
+              <button className="btn primary" disabled={step >= good.steps.length - 1} onClick={() => setStep(step + 1)}>
+                Next
+              </button>
+            </div>
+          )}
+
+          {presence.length > 0 && (
+            <div className="presence" aria-live="polite">
+              {presence.map((p) => {
+                const a = agentById.get(p.agent) ?? FALLBACK_AGENT;
+                return (
+                  <div
+                    key={p.agent}
+                    className={"presence-chip" + (p.until === Infinity ? " working" : "")}
+                    style={{ ["--agent" as string]: a.color }}
+                  >
+                    <AgentAvatar agent={a} size={18} busy={p.until === Infinity} />
+                    <b>{a.name}</b>
+                    <span>{p.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {current && guideStep === null && (
+            <div className="stage-summary">
+              {mark && <span className="dot" style={{ background: MARK_COLOURS[mark.colour] ?? "#ccc" }} />}
+              <span className="summary-dims">
+                {current.dimensions.length_mm} × {current.dimensions.width_mm} × {current.dimensions.height_mm} mm
+              </span>
+              <span className="sep" />
+              <span className="summary-wood">
+                {Array.from(new Set(Object.values(current.materials).map((m) => m.species_name))).join(" + ")}
+              </span>
+              {total !== undefined && (
+                <>
+                  <span className="sep" />
+                  <button className="summary-price" onClick={() => openDetails("materials")} title="Wood, cost levels and shopping list">
+                    {money(total, good?.purchase.currency)}
+                  </button>
+                </>
+              )}
+              {verdict && (
+                <button className={"check-chip " + verdict.status} onClick={() => openDetails("checks")} title="Open the checks">
+                  <StatusIcon status={verdict.status} size={14} />
+                  <span>
+                    {verdict.status === "fail"
+                      ? verdict.text
+                      : `Checks passed${warnings ? ` · ${warnings} to watch` : ""}`}
+                  </span>
+                </button>
+              )}
+              {good && (
+                <button className="summary-build" onClick={() => openDetails("guide")}>
+                  How to build it
+                </button>
+              )}
+              {busy && <span className="spinner" aria-label="Updating" />}
+            </div>
+          )}
+          <div className="stage-hint">Drag to rotate · Scroll to zoom · Click a part to change it</div>
+        </div>
+
+        {partOpen && selected && (
+          <aside className="side part-side" aria-label="Selected part" ref={sheetRef}>
+            <PartPanel
+              partId={selected}
+              info={partInfo && partInfo.part.id === selected ? partInfo : null}
+              stale={busy}
+              error={partError}
+              preview={partPreview}
+              previewBusy={previewBusy}
+              canAsk={!!chat.status?.available && !chat.busy}
+              undo={undo?.label ?? null}
+              onPreview={previewChange}
+              onApply={applyOption}
+              onCancel={() => {
+                setPartPreview(null);
+                setHoverFocus(null);
+              }}
+              onHover={setHoverFocus}
+              onClose={() => setSelected(null)}
+              onAsk={askAboutPart}
+              onUndo={() => {
+                if (undo) setSpec(undo.spec);
+                setUndo(null);
+              }}
+            />
+          </aside>
+        )}
+        {detailsOpen && !partOpen && (
+        <aside className="side" aria-label="Details">
+          <nav className="tabs" role="tablist">
+            {tabs.map(([id, label]) => (
+              <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "active" : ""} onClick={() => setTab(id)}>
+                {label}
+                {id === "checks" && verdict && (
+                  <span className={"tab-dot " + verdict.status} aria-label={verdict.text} />
+                )}
+                {id === "materials" && total !== undefined && <span className="tab-badge">{Math.round(total)}</span>}
+              </button>
+            ))}
+            <button className="tabs-close" onClick={() => setDetailsOpen(false)} aria-label="Close details" title="Close">
+              <IconClose width={16} height={16} />
+            </button>
+          </nav>
+          <div className="side-scroll">
+            {tab === "design" && (
+              <DesignPanel
+                catalog={catalog}
+                option={option}
+                values={values}
+                result={result}
+                update={update}
+                setOption={setOption}
+                setProduct={setProduct}
+              />
+            )}
+            {tab === "checks" && (
+              <ChecksPanel catalog={catalog} result={result} focus={checkFocus} setFocus={setCheckFocus} />
+            )}
+            {tab === "materials" && (
+              <MaterialsPanel
+                catalog={catalog}
+                option={option}
+                result={result}
+                good={good}
+                spec={spec}
+                update={update}
+                onCsv={onCsv}
+                onCopyCuts={onCopyCuts}
+              />
+            )}
+            {tab === "guide" &&
+              (good ? (
+                <GuidePanel catalog={catalog} good={good} step={step} setStep={setStep} onPrint={printManual} printing={printing} />
+              ) : (
+                <div className="panel-body">
+                  <p className="fine">
+                    {failing.length
+                      ? "This design fails a check, so there is no build guide yet. The Checks tab says what to change."
+                      : "Fix the design first: a guide is only written for designs that can be built."}
+                  </p>
+                </div>
+              ))}
+          </div>
+        </aside>
+        )}
+      </main>
+
+      {drawer && (
+        <DesignsDrawer
+          designs={designs}
+          currentId={savedId}
+          onOpen={openDesign}
+          onDuplicate={(d) => {
+            const copy = { ...d, id: newId(), name: `${d.name} (copy)`, savedAt: new Date().toISOString() };
+            setDesigns(putDesign(copy));
+          }}
+          onDelete={(d) => {
+            setDesigns(deleteDesign(d.id));
+            if (d.id === savedId) setSavedId(null);
+          }}
+          onExport={(d) => download(`${slug(d.name)}.design.json`, designFile(d.name, d.spec))}
+          onImport={async (f) => {
+            try {
+              const d = await readDesignFile(f);
+              setSpec(d.spec);
+              setName(d.name);
+              setSavedId(null);
+              setDrawer(false);
+              resetView();
+              reframe("persp");
+              flash(`Imported “${d.name || "design"}”. Press Save to keep it.`);
+            } catch (e) {
+              flash(String((e as Error).message));
+            }
+          }}
+          onClose={() => setDrawer(false)}
+        />
+      )}
+      {toast && <div className="toast">{toast}</div>}
+      {printData && good && (
+        <PrintManual catalog={catalog} option={option} good={good} name={name} cover={printData.cover} images={printData.images} />
+      )}
+    </div>
+  );
+}

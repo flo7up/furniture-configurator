@@ -12,8 +12,8 @@ dependencies = [
 [project.optional-dependencies]
 geometry = ["build123d>=0.9"]
 cutplan = ["rectpack>=0.2.2"]
-api = ["fastapi>=0.110", "uvicorn>=0.29"]
-dev = ["pytest>=8", "openpyxl>=3.1", "ruff>=0.5"]
+api = ["fastapi>=0.110", "uvicorn>=0.29", "anthropic>=1.0"]
+dev = ["pytest>=8", "openpyxl>=3.1", "ruff>=0.5", "httpx>=0.27"]
 
 [project.scripts]
 fc = "furniture_configurator.cli:main"
@@ -27,6 +27,7 @@ packages = ["src/furniture_configurator"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning:fastapi.testclient", "ignore:Using `httpx`"]
 
 [tool.ruff]
 line-length = 110
