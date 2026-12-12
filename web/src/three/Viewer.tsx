@@ -51,6 +51,8 @@ interface Props {
   frameKey: string;
   /** Pixels at the top of the stage covered by a message; the model is framed below it. */
   insetTop?: number;
+  /** Pixels at the bottom of the stage covered by a sheet (the part pane on phones). */
+  insetBottom?: number;
   /** Notes the design team pinned to parts, drawn in each agent's colour. */
   pins?: Pin[];
   /** Size figures (child, adult, chair, cat) drawn beside the furniture. */
@@ -185,13 +187,14 @@ interface Move {
  * or has become small. Any drag by the user cancels a move in progress.
  */
 function CameraDirector({
-  bounds, command, frameKey, instant, insetTop,
+  bounds, command, frameKey, instant, insetTop, insetBottom,
 }: {
   bounds: THREE.Box3;
   command: CameraCommand;
   frameKey: string;
   instant: boolean;
   insetTop: number;
+  insetBottom: number;
 }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const controls = useThree((s) => s.controls) as unknown as OrbitControlsImpl | null;
@@ -206,7 +209,7 @@ function CameraDirector({
     const target = bounds.getCenter(new THREE.Vector3());
     const current = camera.position.clone().sub(controls.target);
     const d = (dir ?? current.clone().normalize()).clone();
-    const vScale = Math.max(0.4, (size.height - insetTop) / Math.max(1, size.height));
+    const vScale = Math.max(0.3, (size.height - insetTop - insetBottom) / Math.max(1, size.height));
     const dist = fitDistance(bounds, target, d, camera.fov, aspect, 0.78, vScale);
     if (soft) {
       const now = current.length();
@@ -247,24 +250,25 @@ function CameraDirector({
     goRef.current(null, instant);
   }, [frameKey, instant]);
 
-  // Size changes: only when the model no longer fits, after the sliders settle.
+  // Size changes (of the model or of the canvas, as when a side pane opens): only when the model
+  // no longer fits, after the sliders settle.
   useEffect(() => {
     if (!placed.current) return;
     const t = window.setTimeout(() => goRef.current(null, false, true), 380);
     return () => window.clearTimeout(t);
-  }, [bounds, insetTop]);
+  }, [bounds, insetTop, insetBottom, size.width, size.height]);
 
-  // Shift the picture down by half the covered strip, easing in and out with the message.
+  // Shift the picture by half the covered strips (a message on top, a sheet below), easing in and out.
   const shift = useRef({ now: 0, w: 0, h: 0 });
   useFrame((_, dt) => {
     const sh = shift.current;
-    const goal = insetTop / 2;
+    const goal = (insetTop - insetBottom) / 2;
     const next = Math.abs(goal - sh.now) < 0.5 ? goal : sh.now + (goal - sh.now) * (1 - Math.exp(-Math.min(dt, 0.1) * 9));
     if (next === sh.now && sh.w === size.width && sh.h === size.height) return;
     sh.now = next;
     sh.w = size.width;
     sh.h = size.height;
-    if (next < 0.5) camera.clearViewOffset();
+    if (Math.abs(next) < 0.5) camera.clearViewOffset();
     else camera.setViewOffset(size.width, size.height, 0, -next, size.width, size.height);
     camera.updateProjectionMatrix();
     invalidate();
@@ -493,7 +497,7 @@ function GlNotice({ problem, onRetry }: { problem: GlProblem; onRetry: () => voi
 export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
   {
     result, product, connections, view, dims, pair, hovered, selected, onHover, onSelect, stale, camera, frameKey,
-    insetTop = 0, pins = NO_PINS, figures = NO_FIGURES,
+    insetTop = 0, insetBottom = 0, pins = NO_PINS, figures = NO_FIGURES,
   },
   ref,
 ) {
@@ -678,7 +682,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
         className="canvas"
       >
         {safe && (
-          <Redraw deps={[result, view, dims, pair, hovered, selected, labels, insetTop, camera, frameKey, stale]} />
+          <Redraw deps={[result, view, dims, pair, hovered, selected, labels, insetTop, insetBottom, camera, frameKey, stale]} />
         )}
         <Snapshotter handle={snap} />
         <OrbitControls
@@ -689,7 +693,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
           maxDistance={9}
           maxPolarAngle={Math.PI * 0.495}
         />
-        <CameraDirector bounds={bounds} command={camera} frameKey={frameKey} instant={view.instant} insetTop={insetTop} />
+        <CameraDirector bounds={bounds} command={camera} frameKey={frameKey} instant={view.instant} insetTop={insetTop} insetBottom={insetBottom} />
         <hemisphereLight args={["#fffaf0", "#d6cfc2", safe ? 1.6 : 0.5]} />
         <KeyLight reach={reach} shadow={!safe} />
         {!safe && (

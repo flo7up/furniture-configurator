@@ -82,6 +82,7 @@ catalog/            Pattern library (source of truth), one YAML per layer
   *_options.yaml        styles per product, each with a `design` block for its generator
   checks.yaml           loads and limits for the checks engine
   preferences.yaml      build preferences (wooden joints, one store, no power tools, first build)
+  part_edits.yaml       click-a-part pane: which inputs can drive a part, role names and why a group changes together
   materials.yaml        species and the three cost levels (Essential, Select, Premium)
   shops/*.yaml          dated SKU and price tables (Hornbach CH, OBI CH)
   repos.yaml            RP existing projects assessed for reuse
@@ -94,6 +95,7 @@ src/furniture_configurator/   models, catalog loader, CLI
   instructions.py       build manual steps with hints for the 3D step view
   checks.py             tip-over, knee room, sag, sway, open-front, flap and lid checks (limits in catalog/checks.yaml)
   preferences.py        build preferences: switch joints to the option's alternatives, report what stays
+  part_edits.py         click a part in 3D: its edits, the group a change reaches, suggestions, checked previews (/api/part)
   design.py, api.py     one design end to end; FastAPI app
   assistant/            chat design assistant: tools for Claude, reviewer and specialists, the lead designer's loop
   evals/                feedback store, criteria, Claude grader, regression suite, `fc eval`

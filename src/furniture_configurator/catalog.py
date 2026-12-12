@@ -49,6 +49,7 @@ class Catalog:
     checks: dict  # parameters of the checks engine (checks.yaml)
     preferences: dict[str, Preference] = field(default_factory=dict)  # build preferences, in catalog order
     joint_labels: dict[str, str] = field(default_factory=dict)
+    part_edits: dict = field(default_factory=dict)  # the web designer's part pane (part_edits.yaml)
     errors: list[str] = field(default_factory=list)
 
     @property
@@ -83,6 +84,8 @@ class Catalog:
         prefs = _read(d / "preferences.yaml")
         cat.preferences = {p["id"]: Preference(**p) for p in prefs["preferences"]}
         cat.joint_labels = prefs.get("joint_labels", {})
+        if (d / "part_edits.yaml").is_file():
+            cat.part_edits = _read(d / "part_edits.yaml")
         cat.errors = cat.check_references()
         return cat
 
@@ -128,6 +131,12 @@ class Catalog:
                 for name in names:
                     if name not in species:
                         errors.append(f"tier {t.id}: unknown species {name} for {role}")
+        controls = {"size_mark", "length_mm", "width_mm", "height_mm", "shelves", "leg_section_mm",
+                    "leg_inset_mm", "drawers"}
+        for key in ("drivers", "settings"):
+            for control in self.part_edits.get(key, []):
+                if control not in controls:
+                    errors.append(f"part_edits.yaml {key}: unknown control {control}")
         if not self._exists(self.materials.finish.stock):
             errors.append(f"finish: unknown stock {self.materials.finish.stock}")
         for shop in self.shops.values():
@@ -218,6 +227,10 @@ class Catalog:
             for f in d.defaults.get("fronts", []):
                 if f not in kinds:
                     errors.append(f"{o.id}: default front {f} is not one of its kinds")
+        names = self.part_edits.get("roles", {})
+        for role in d.roles:
+            if self.part_edits and role not in names:
+                errors.append(f"{o.id}: role {role} has no name in part_edits.yaml roles")
         return errors
 
     def species_name(self, species_id: str) -> str:

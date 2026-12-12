@@ -61,6 +61,8 @@ export interface ChatTurn {
   streaming?: boolean;
   /** The stored generation this reply can be rated as (only when the server records chats). */
   generationId?: string;
+  /** The part selected in the 3D view when the person wrote this message. */
+  about?: string;
   rating?: TurnRating;
 }
 
@@ -92,7 +94,7 @@ export async function fetchAssistantStatus(): Promise<AssistantStatus> {
 
 /** POST one message and call `onEvent` for every server-sent event until the stream ends. */
 async function streamChat(
-  body: { conversation_id: string | null; message: string; spec: DesignSpec },
+  body: { conversation_id: string | null; message: string; spec: DesignSpec; part?: string },
   onEvent: (e: ChatEvent) => void,
   signal: AbortSignal,
 ): Promise<void> {
@@ -153,7 +155,7 @@ export function useAssistant(getSpec: () => DesignSpec, onEvent: (e: ChatEvent) 
   }, []);
 
   const send = useCallback(
-    async (message: string) => {
+    async (message: string, part?: { id: string; name: string }) => {
       const text = message.trim();
       if (!text || abort.current) return;
       const ctrl = new AbortController();
@@ -161,7 +163,7 @@ export function useAssistant(getSpec: () => DesignSpec, onEvent: (e: ChatEvent) 
       setBusy(true);
       setTurns((all) => [
         ...all,
-        { id: uid(), role: "user", text, activity: [], notes: 0, fixes: 0 },
+        { id: uid(), role: "user", text, activity: [], notes: 0, fixes: 0, about: part?.name },
         { id: uid(), role: "assistant", text: "", activity: [], notes: 0, fixes: 0, streaming: true },
       ]);
       const apply = (e: ChatEvent) => {
@@ -200,7 +202,11 @@ export function useAssistant(getSpec: () => DesignSpec, onEvent: (e: ChatEvent) 
         handler.current(e);
       };
       try {
-        await streamChat({ conversation_id: conversation.current, message: text, spec: getSpec() }, apply, ctrl.signal);
+        await streamChat(
+          { conversation_id: conversation.current, message: text, spec: getSpec(), part: part?.id },
+          apply,
+          ctrl.signal,
+        );
       } catch (err) {
         if ((err as Error).name !== "AbortError") patchLast((t) => ({ ...t, error: String((err as Error).message ?? err) }));
       } finally {

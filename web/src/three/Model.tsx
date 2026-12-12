@@ -27,6 +27,7 @@ export interface ViewState {
   joints: Set<string> | null; // hardware drawn; null = all
   labels: boolean;
   open?: number; // drawers, doors and flaps: target 0 closed .. 1 open (only when assembled)
+  group?: Set<string>; // parts a change to the selected part would also touch (the other legs)
 }
 
 /** Live positions and explode factors, written once per frame before anything reads them. */
@@ -173,6 +174,7 @@ function PartMesh({
 
   const ghost = view.show !== null && !view.show.has(part.id);
   const focus = view.focus.has(part.id);
+  const grouped = !!view.group?.has(part.id);
   const fail = view.fail.has(part.id);
   useEffect(() => {
     for (const m of materials) {
@@ -197,7 +199,8 @@ function PartMesh({
     let mix = 0;
     let glow = 0;
     if (hovered) [tint, mix, glow] = [HOVER, 0.32, 0.1];
-    else if (selected) [tint, mix, glow] = [SELECT, 0.42, 0.08];
+    else if (selected) [tint, mix, glow] = [SELECT, 0.58, 0.14];
+    else if (grouped) [tint, mix, glow] = [SELECT, 0.34, 0.07];
     else if (fail) [tint, mix, glow] = [FAIL, 0.5 + 0.18 * Math.sin(clock.elapsedTime * 3.2), 0.1];
     else if (focus && view.labels) [tint, mix, glow] = [FOCUS, 0.38, 0.08];
     else if (focus) [tint, mix, glow] = [FOCUS, 0.3, 0.05];
@@ -223,7 +226,7 @@ function PartMesh({
       }}
       onPointerOut={() => onHover(null)}
       onClick={(e: ThreeEvent<MouseEvent>) => {
-        if (ghost) return;
+        if (ghost || e.delta > 6) return; // a drag that turned the view is not a click on the part
         e.stopPropagation();
         onSelect(part.id);
       }}

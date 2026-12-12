@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { fetchCatalog, fetchDesign } from "./api";
+import { fetchCatalog, fetchDesign, fetchPart, fetchPartPreview } from "./api";
 import { useAssistant, type AgentInfo, type ChatEvent } from "./assistant";
 import { cutListText, money, shoppingCsv } from "./exporters";
 import {
@@ -11,6 +11,7 @@ import type { ViewState } from "./three/Model";
 import { Viewer, type CameraCommand, type Pin, type ViewerHandle } from "./three/Viewer";
 import {
   hasModel, isGood, type CatalogInfo, type DesignResult, type DesignSpec, type ModelResult, type OptionInfo,
+  type PartInfo, type PartOption, type PartPreview,
 } from "./types";
 import { AgentAvatar, ChatPanel, FALLBACK_AGENT } from "./ui/ChatPanel";
 import { checkVerdict, ChecksPanel, StatusIcon } from "./ui/ChecksPanel";
@@ -24,6 +25,7 @@ import {
 } from "./ui/icons";
 import { quality } from "./quality";
 import { MaterialsPanel } from "./ui/MaterialsPanel";
+import { PartPanel, type PartChange } from "./ui/PartPanel";
 import { PrintManual } from "./ui/PrintManual";
 
 type Tab = "design" | "checks" | "materials" | "guide";
@@ -93,6 +95,22 @@ export default function App() {
   useLayoutEffect(() => {
     const el = alertRef.current;
     setInset(el ? Math.max(0, el.offsetTop + el.offsetHeight - 80) : 0);
+  });
+  // On phones the part pane is a sheet over the lower stage: frame the model above it.
+  const stageRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLElement>(null);
+  const [insetBottom, setInsetBottom] = useState(0);
+  const [, setViewport] = useState(0);
+  useEffect(() => {
+    const on = () => setViewport((n) => n + 1);
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  useLayoutEffect(() => {
+    const stage = stageRef.current?.getBoundingClientRect();
+    const sheet = sheetRef.current?.getBoundingClientRect();
+    const covered = stage && sheet && sheet.top > stage.top + 40 ? Math.max(0, stage.bottom - sheet.top) : 0;
+    setInsetBottom(Math.round(covered));
   });
 
   const reframe = useCallback((preset?: CameraPreset) => setCam((c) => ({ preset: preset ?? c.preset, n: c.n + 1 })), []);
@@ -165,6 +183,56 @@ export default function App() {
 
   const update = useCallback((patch: Partial<DesignSpec>) => setSpec((s) => ({ ...s, ...patch })), []);
 
+  // ---- the part pane: a part clicked in the 3D view ------------------------------------------------
+  const [partInfo, setPartInfo] = useState<PartInfo | null>(null);
+  const [partError, setPartError] = useState<string | null>(null);
+  const [partPreview, setPartPreview] = useState<PartPreview | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [hoverFocus, setHoverFocus] = useState<string[] | null>(null);
+  const [undo, setUndo] = useState<{ spec: DesignSpec; label: string } | null>(null);
+  const previewCtrl = useRef<AbortController | null>(null);
+  // What can change and the suggestions, again after every change to the design.
+  useEffect(() => {
+    if (!selected || !catalog) {
+      setPartInfo(null);
+      setPartError(null);
+      return;
+    }
+    const ctrl = new AbortController();
+    const t = setTimeout(() => {
+      fetchPart(spec, selected, ctrl.signal).then(
+        (info) => {
+          setPartInfo(info);
+          setPartError(null);
+        },
+        (e) => {
+          if (e.name !== "AbortError") setPartError(String(e.message ?? e));
+        },
+      );
+    }, 120);
+    return () => {
+      clearTimeout(t);
+      ctrl.abort();
+    };
+  }, [selected, spec, catalog]);
+  // A question asked about the design as it was no longer applies.
+  useEffect(() => {
+    previewCtrl.current?.abort();
+    setPartPreview(null);
+    setPreviewBusy(false);
+    setHoverFocus(null);
+  }, [selected, spec]);
+  useEffect(() => setUndo(null), [selected]);
+  useEffect(() => {
+    if (!undo) return;
+    const t = window.setTimeout(() => setUndo(null), 15000);
+    return () => window.clearTimeout(t);
+  }, [undo]);
+  // A change can take the selected part away (fewer drawers): close the pane then.
+  useEffect(() => {
+    if (selected && hasModel(result) && !result.parts.some((p) => p.id === selected)) setSelected(null);
+  }, [result, selected]);
+
   const resetView = useCallback(() => {
     setStep(0);
     setSelected(null);
@@ -177,6 +245,7 @@ export default function App() {
   const openDetails = useCallback((t?: Tab) => {
     if (t) setTab(t);
     setDetailsOpen(true);
+    setSelected(null); // the details take the side panel back from a selected part
   }, []);
   const [pins, setPins] = useState<{ key: string; agent: string; part: string; text: string }[]>([]);
   const [showPins, setShowPins] = useState(true);
@@ -264,6 +333,47 @@ export default function App() {
   );
 
   const chat = useAssistant(getSpec, onAssistantEvent);
+
+  const previewChange = useCallback(
+    (change: PartChange) => {
+      if (!selected) return;
+      previewCtrl.current?.abort();
+      const ctrl = new AbortController();
+      previewCtrl.current = ctrl;
+      setPreviewBusy(true);
+      fetchPartPreview(spec, selected, change, ctrl.signal).then(
+        (pv) => {
+          setPartPreview(pv);
+          setPreviewBusy(false);
+        },
+        (e) => {
+          if (e.name === "AbortError") return;
+          setPreviewBusy(false);
+          flash(String(e.message ?? e));
+        },
+      );
+    },
+    [spec, selected, flash],
+  );
+  const applyOption = useCallback(
+    (o: PartOption) => {
+      const first = o.summary.changes[0];
+      setUndo({ spec, label: first ? `${first.label}: ${first.detail}` : "Changed" });
+      setSpec((s) => ({ ...s, ...o.patch }));
+    },
+    [spec],
+  );
+  const partName = partInfo && partInfo.part.id === selected ? partInfo.part.name : null;
+  const askAboutPart = useCallback(() => {
+    if (!selected || !partInfo || partInfo.part.id !== selected) return;
+    const { name, group } = partInfo.part;
+    const what = group.count > 1 ? `the ${group.many} (I picked the ${name.toLowerCase()})` : `the ${name.toLowerCase()}`;
+    chat.send(
+      `What would you change about ${what}? Suggest two or three options with what each does to the price and the ` +
+        `checks, and don't change the design yet.`,
+      { id: selected, name },
+    );
+  }, [selected, partInfo, chat]);
   // The owner of this server sees a link to the Quality page (ratings, criteria, eval runs).
   const [owner, setOwner] = useState(false);
   useEffect(() => {
@@ -445,17 +555,20 @@ export default function App() {
       };
     }
     const fail = new Set(capture ? [] : failing.flatMap((c) => c.focus));
+    // the parts a change in the part pane would touch: the whole group, and what else follows
+    const touched = hoverFocus ?? partPreview?.options[0]?.summary.focus ?? [];
     return {
       explode: capture ? 0 : exploded ? 1 : 0,
       instant,
       show: null,
       focus: selected ? new Set([selected]) : new Set(focusedCheck?.focus ?? agentFocus),
+      group: selected ? new Set(touched) : undefined,
       fail,
       joints: null,
       labels: focusedCheck ? focusedCheck.focus.length > 0 : !selected && agentFocus.length > 0,
       open: capture ? 0 : opened ? 1 : 0,
     };
-  }, [good, guideStep, exploded, selected, capture, failing, focusedCheck, agentFocus, opened]);
+  }, [good, guideStep, exploded, selected, capture, failing, focusedCheck, agentFocus, opened, hoverFocus, partPreview]);
   const viewerPins: Pin[] = useMemo(
     () =>
       showPins && !capture && guideStep === null
@@ -466,7 +579,10 @@ export default function App() {
         : [],
     [pins, showPins, capture, guideStep, agentById, pinOpen],
   );
-  const frameKey = `${guideStep ?? "-"}|${view.explode}`;
+  // A part clicked in the 3D view opens its own pane (not while a build step or a print is shown).
+  const partOpen = !!selected && guideStep === null && !capture;
+  // re-frame (keeping the direction) when the side panel narrows or widens the stage
+  const frameKey = `${guideStep ?? "-"}|${view.explode}|${detailsOpen || partOpen ? "side" : "full"}`;
 
   if (loadError && !catalog) {
     return (
@@ -538,12 +654,14 @@ export default function App() {
         </div>
       </header>
 
-      <main className={"main" + (detailsOpen ? " with-details" : "")}>
+      <main className={"main" + (detailsOpen || partOpen ? " with-details" : "") + (partOpen ? " part-open" : "")}>
         <ChatPanel
           status={chat.status}
           turns={chat.turns}
           busy={chat.busy}
-          onSend={chat.send}
+          onSend={(text) => chat.send(text, partOpen && selected && partName ? { id: selected, name: partName } : undefined)}
+          about={partOpen ? partName : null}
+          onClearAbout={() => setSelected(null)}
           onStop={chat.stop}
           onReset={() => {
             chat.reset();
@@ -553,7 +671,7 @@ export default function App() {
           onManual={() => openDetails("design")}
           onRate={chat.rate}
         />
-        <div className="stage">
+        <div className="stage" ref={stageRef}>
           {model ? (
             <Viewer
               ref={viewer}
@@ -571,6 +689,7 @@ export default function App() {
               camera={cam}
               frameKey={frameKey}
               insetTop={inset}
+              insetBottom={insetBottom}
               pins={viewerPins}
               figures={figureSpecsFor}
             />
@@ -773,10 +892,37 @@ export default function App() {
               {busy && <span className="spinner" aria-label="Updating" />}
             </div>
           )}
-          <div className="stage-hint">Drag to rotate · Scroll to zoom · Click a part</div>
+          <div className="stage-hint">Drag to rotate · Scroll to zoom · Click a part to change it</div>
         </div>
 
-        {detailsOpen && (
+        {partOpen && selected && (
+          <aside className="side part-side" aria-label="Selected part" ref={sheetRef}>
+            <PartPanel
+              partId={selected}
+              info={partInfo && partInfo.part.id === selected ? partInfo : null}
+              stale={busy}
+              error={partError}
+              preview={partPreview}
+              previewBusy={previewBusy}
+              canAsk={!!chat.status?.available && !chat.busy}
+              undo={undo?.label ?? null}
+              onPreview={previewChange}
+              onApply={applyOption}
+              onCancel={() => {
+                setPartPreview(null);
+                setHoverFocus(null);
+              }}
+              onHover={setHoverFocus}
+              onClose={() => setSelected(null)}
+              onAsk={askAboutPart}
+              onUndo={() => {
+                if (undo) setSpec(undo.spec);
+                setUndo(null);
+              }}
+            />
+          </aside>
+        )}
+        {detailsOpen && !partOpen && (
         <aside className="side" aria-label="Details">
           <nav className="tabs" role="tablist">
             {tabs.map(([id, label]) => (
