@@ -300,8 +300,8 @@ def check_knee_room(asm: Assembly, ctx: Context) -> CheckResult | None:
     if not passed and drawers:
         lay = asm.analysis.get("layout", {})
         lo = (lay.get("drawer_height_mm") or [0])[0]
-        fix = (f"Make the drawer fronts shallower (from {lo} mm, the aprons' height), or put the drawers at both "
-               "ends so the middle stays free for knees.")
+        fix = (f"Make the drawer fronts shallower (from {lo} mm, the aprons' height), or put narrower drawers at "
+               "both ends so the middle stays free for knees.")
     elif not passed:
         fix = _knee_fix(ctx)
     return CheckResult(

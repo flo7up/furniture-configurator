@@ -20,8 +20,8 @@ import { DesignsDrawer } from "./ui/DesignsDrawer";
 import { figureSpecs, FiguresMenu, loadFigureChoice, type FigureChoice } from "./ui/FiguresMenu";
 import { GuidePanel } from "./ui/GuidePanel";
 import {
-  IconChair, IconChart, IconCheck, IconClose, IconCube, IconDrawer, IconExplode, IconFolder, IconReset, IconRuler, IconSave,
-  IconShare, IconWarn,
+  IconChair, IconChart, IconCheck, IconClose, IconCube, IconDrawer, IconExplode, IconFolder, IconPause, IconPlay, IconReset,
+  IconRuler, IconSave, IconShare, IconWarn,
 } from "./ui/icons";
 import { quality } from "./quality";
 import { MaterialsPanel } from "./ui/MaterialsPanel";
@@ -75,6 +75,7 @@ export default function App() {
   const [step, setStep] = useState(0);
   const [exploded, setExploded] = useState(false);
   const [opened, setOpened] = useState(false); // drawers, doors and flaps shown open
+  const [playing, setPlaying] = useState(false); // drawers, doors and flaps opening and closing in a loop
   const [dims, setDims] = useState(true);
   const [pair, setPair] = useState(true);
   const [figures, setFigures] = useState<FigureChoice>(() => loadFigureChoice());
@@ -626,8 +627,10 @@ export default function App() {
       joints: null,
       labels: focusedCheck ? focusedCheck.focus.length > 0 : !selected && agentFocus.length > 0,
       open: capture || exploded ? 0 : opened ? 1 : 0,
+      play: playing && opened && !capture && !exploded,
     };
-  }, [good, guideStep, exploded, selected, capture, failing, focusedCheck, agentFocus, opened, hoverFocus, partPreview]);
+  }, [good, guideStep, exploded, selected, capture, failing, focusedCheck, agentFocus, opened, playing, hoverFocus,
+      partPreview]);
   const viewerPins: Pin[] = useMemo(
     () =>
       showPins && !capture && guideStep === null
@@ -766,6 +769,7 @@ export default function App() {
                 onClick={() => {
                   setExploded(false);
                   setOpened(false);
+                  setPlaying(false);
                 }}
                 disabled={guideStep !== null}
               >
@@ -793,12 +797,23 @@ export default function App() {
                 onClick={() => {
                   setExploded(true);
                   setOpened(false);
+                  setPlaying(false);
                 }}
                 disabled={guideStep !== null}
               >
                 <IconExplode width={16} height={16} /> <span className="seg-label">Exploded</span>
               </button>
             </div>
+            {canOpen && opened && !exploded && guideStep === null && (
+              <button
+                className={"toggle" + (playing ? " on" : "")}
+                onClick={() => setPlaying(!playing)}
+                title={playing ? "Stop the motion" : `Show the ${openWhat} opening and closing`}
+                aria-pressed={playing}
+              >
+                {playing ? <IconPause width={16} height={16} /> : <IconPlay width={16} height={16} />}
+              </button>
+            )}
             <button className={"toggle" + (dims ? " on" : "")} onClick={() => setDims(!dims)} title="Dimensions" aria-pressed={dims}>
               <IconRuler width={16} height={16} />
             </button>

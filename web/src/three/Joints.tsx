@@ -416,7 +416,6 @@ function body(j: JointData, parts: Map<string, PartData>, params: Record<string,
       // Flap opening down: a piano hinge along the bottom edge, a folding stay each side, a magnetic catch.
       const len = num(j.params.hinge_mm, 600) * M;
       const w = num(j.params.width_mm, 32);
-      const stays = (j.params.stays as number[][] | undefined) ?? [];
       const c = nums(j.params.catch);
       return (
         <>
@@ -424,10 +423,6 @@ function body(j: JointData, parts: Map<string, PartData>, params: Record<string,
             <cylinderGeometry args={[0.0028, 0.0028, len, 10]} />
           </mesh>
           <Box at={off(0, w / 4 + 3, 0.6).toArray()} size={[len, 1.2 * M, (w / 2) * M]} mat={steel} />
-          {stays.map((t, i) => (
-            <Rod key={i} a={off(t[0] - P[0], t[1] - P[1], t[2] - P[2])} b={off(t[3] - P[0], t[4] - P[1], t[5] - P[2])}
-                 r={0.003} mat={steel} seg={8} />
-          ))}
           {c.length === 3 && (
             <Box at={off(c[0] - P[0], c[1] - P[1], c[2] - P[2]).toArray()} size={[75 * M, 17 * M, 19 * M]} mat={darkSteel} />
           )}
@@ -438,7 +433,6 @@ function body(j: JointData, parts: Map<string, PartData>, params: Record<string,
       // Flap opening up: two cup hinges under the shelf above, a spring stay on the side.
       const r = (num(j.params.cup_d_mm, 35) / 2) * M;
       const hinges = (j.params.hinges as number[][] | undefined) ?? [];
-      const stays = (j.params.stays as number[][] | undefined) ?? [];
       const above = num(j.params.above_z, P[2]);
       return (
         <>
@@ -448,32 +442,16 @@ function body(j: JointData, parts: Map<string, PartData>, params: Record<string,
               <Box at={off(0, 18, (above - h[2]) / 2).toArray()} size={[14 * M, (above - h[2]) * M, 30 * M]} mat={steel} />
             </group>
           ))}
-          {stays.map((t, i) => (
-            <group key={i}>
-              <Rod a={off(t[0] - P[0], t[1] - P[1], t[2] - P[2])} b={off(t[3] - P[0], t[4] - P[1], t[5] - P[2])}
-                   r={0.007} mat={darkSteel} seg={12} />
-            </group>
-          ))}
         </>
       );
     }
     case "CN-30": {
       // Hinged lid: a piano hinge along the back edge, a toy-box lid support inside each end panel.
       const len = num(j.params.hinge_mm, 600) * M;
-      const supports = (j.params.supports as number[][] | undefined) ?? [];
       return (
-        <>
-          <mesh material={steel} position={off(0, 1.5, 0)} rotation={[0, 0, Math.PI / 2]} castShadow>
-            <cylinderGeometry args={[0.0028, 0.0028, len, 10]} />
-          </mesh>
-          {supports.map((t, i) => (
-            <group key={i}>
-              <Rod a={off(t[0] - P[0], t[1] - P[1], t[2] - P[2])} b={off(t[3] - P[0], t[4] - P[1], t[5] - P[2])}
-                   r={0.005} mat={darkSteel} seg={10} />
-              <Box at={off(t[0] - P[0], t[1] - P[1], t[2] - P[2]).toArray()} size={[4 * M, 40 * M, 40 * M]} mat={steel} />
-            </group>
-          ))}
-        </>
+        <mesh material={steel} position={off(0, 1.5, 0)} rotation={[0, 0, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[0.0028, 0.0028, len, 10]} />
+        </mesh>
       );
     }
     case "CN-31": {
@@ -537,9 +515,103 @@ export function JointGlyph({
       ref.current.quaternion.copy(pose.q);
     } else ref.current.quaternion.identity();
   });
+  const links = (joint.params.links as LinkData[] | undefined) ?? [];
   return (
     <group ref={ref} position={base}>
       {content}
+      {links.map((l, i) => (
+        <Linkage key={i} link={l} base={base} live={live} />
+      ))}
     </group>
+  );
+}
+
+/** A stay or lid support (generators/fronts.py link): mm, API frame, the moving end where it is when shut. */
+interface LinkData {
+  part: string;
+  kind: "fold" | "strut";
+  moving: [number, number, number];
+  fixed: [number, number, number];
+  knee: "up" | "down";
+  length_mm?: number;
+}
+
+const unitRod = new THREE.CylinderGeometry(1, 1, 1, 10);
+const X_AXIS = new THREE.Vector3(1, 0, 0);
+const _a = new THREE.Vector3();
+const _b = new THREE.Vector3();
+const _d = new THREE.Vector3();
+
+/** Put a unit rod mesh between two points (metres, in the joint's frame). */
+function span(mesh: THREE.Mesh | null, a: THREE.Vector3, b: THREE.Vector3, r: number) {
+  if (!mesh) return;
+  _d.copy(b).sub(a);
+  const len = _d.length();
+  mesh.visible = len > 1e-5;
+  if (!mesh.visible) return;
+  mesh.position.copy(a).add(b).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(UP, _d.normalize());
+  mesh.scale.set(r, len, r);
+}
+
+/**
+ * A stay that moves with its front: one end stays on the cabinet, the other follows the flap or lid
+ * as it swings. A folding stay keeps its two arms' length and bends at the knee until it is straight;
+ * a spring stay slides its rod out of the body. Small plates mark where each end is screwed on.
+ */
+function Linkage({ link, base, live }: { link: LinkData; base: THREE.Vector3; live: MutableRefObject<LiveState> }) {
+  const arm1 = useRef<THREE.Mesh>(null);
+  const arm2 = useRef<THREE.Mesh>(null);
+  const knee = useRef<THREE.Mesh>(null);
+  const plateM = useRef<THREE.Mesh>(null);
+  const fixed = useMemo(() => toThree(link.fixed).sub(base), [link.fixed.join(","), base]); // eslint-disable-line
+  const shut = useMemo(() => toThree(link.moving), [link.moving.join(",")]); // eslint-disable-line
+  const shutLen = useMemo(() => toThree(link.moving).distanceTo(toThree(link.fixed)), [link.moving.join(","), link.fixed.join(",")]); // eslint-disable-line
+  const strut = link.kind === "strut";
+  useFrame(() => {
+    // the moving end, in the world, then in this joint's frame (the joint itself does not move)
+    _a.copy(shut);
+    const pose = live.current.moved?.get(link.part);
+    if (pose) applyPose(_a, pose);
+    _a.sub(base);
+    if (plateM.current) {
+      plateM.current.position.copy(_a);
+      if (pose) plateM.current.quaternion.copy(pose.q);
+      else plateM.current.quaternion.identity();
+    }
+    if (strut) {
+      // body from the cabinet end, as long as most of the shut stay; the rod runs on to the flap
+      _d.copy(_a).sub(fixed).normalize();
+      _b.copy(fixed).addScaledVector(_d, Math.min(_a.distanceTo(fixed), shutLen * 0.85));
+      span(arm1.current, fixed, _b, 0.0065);
+      span(arm2.current, _b, _a, 0.0028);
+      if (knee.current) knee.current.visible = false;
+      return;
+    }
+    const L = link.length_mm ? link.length_mm * M : shutLen;
+    const d = _a.distanceTo(fixed);
+    const half = L / 2;
+    // the knee sits off the line between the ends, in the plane of the panel the stay is screwed to
+    const h = d < L ? Math.sqrt(Math.max(0, half * half - (d / 2) * (d / 2))) : 0;
+    _d.copy(_a).sub(fixed).normalize();
+    _b.crossVectors(_d, X_AXIS).normalize();
+    if ((link.knee === "up") !== (_b.y > 0)) _b.negate();
+    _b.multiplyScalar(h).add(_d.copy(_a).add(fixed).multiplyScalar(0.5));
+    span(arm1.current, fixed, _b, 0.0035);
+    span(arm2.current, _b, _a, 0.0035);
+    knee.current?.position.copy(_b);
+  });
+  return (
+    <>
+      <mesh ref={arm1} geometry={unitRod} material={strut ? darkSteel : steel} castShadow />
+      <mesh ref={arm2} geometry={unitRod} material={steel} castShadow />
+      <mesh ref={knee} material={darkSteel}>
+        <sphereGeometry args={[0.005, 10, 8]} />
+      </mesh>
+      <Box at={fixed.toArray()} size={[3 * M, 22 * M, 30 * M]} mat={darkSteel} />
+      <mesh ref={plateM} material={darkSteel}>
+        <boxGeometry args={[3 * M, 18 * M, 24 * M]} />
+      </mesh>
+    </>
   );
 }

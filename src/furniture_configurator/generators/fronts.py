@@ -466,6 +466,27 @@ def doors(ctx: Context, bay: Bay, front_m: Material, tag: str) -> Front:
     )
 
 
+def swing(point: tuple[float, float, float], origin: tuple[float, float, float], axis_x: float,
+          deg: float) -> tuple[float, float, float]:
+    """Where a point on a front hinged along x (through `origin`) is once the front has turned `deg`
+    degrees about +x (axis_x 1) or -x (axis_x -1), right-hand rule."""
+    a = math.radians(deg) * axis_x
+    dy, dz = point[1] - origin[1], point[2] - origin[2]
+    return (point[0], origin[1] + dy * math.cos(a) - dz * math.sin(a), origin[2] + dy * math.sin(a) + dz * math.cos(a))
+
+
+def link(part: str, kind: str, moving: tuple[float, float, float], fixed: tuple[float, float, float],
+         knee: str = "up", length: float | None = None) -> dict:
+    """A stay or lid support for the 3D view: `fixed` is screwed to the cabinet, `moving` to the front
+    (where it is when shut) and follows it as it opens. fold: two arms of `length` together that
+    straighten when open, the knee bending `knee` (up or down); strut: a spring stay that slides out."""
+    out = {"part": part, "kind": kind, "moving": [round(v, 1) for v in moving], "fixed": [round(v, 1) for v in fixed],
+           "knee": knee}
+    if length is not None:
+        out["length_mm"] = round(length, 1)
+    return out
+
+
 def flap(ctx: Context, bay: Bay, front_m: Material, tag: str, down: bool) -> Front:
     """A flap inset in the bay: hinged at the bottom on a piano hinge with two stays (down), or at the
     top on cup hinges with spring stays (up)."""
@@ -494,6 +515,17 @@ def flap(ctx: Context, bay: Bay, front_m: Material, tag: str, down: bool) -> Fro
         if length is None:
             raise DesignError(f"The flap is {w:.0f} mm wide; the longest piano hinge is {max(cp['lengths_mm'])} mm.")
         stay = cp["stay_mm"]
+        deg = float(cp["opening_deg"])
+        hinge = (0.0, bay.y_face, fz0)
+        # a folding stay on each side: on the flap 0.3 of its length above the hinge, on the side panel
+        # where it is stretched straight, rising 30 degrees towards the back, when the flap is open
+        on_flap = 0.3 * stay
+        stays = []
+        for x in (bay.x0 + 4, bay.x1 - 4):
+            shut = (x, y_in, fz0 + on_flap)
+            _, oy, oz = swing(shut, hinge, 1, deg)
+            stays.append(link(pid, "fold", shut, (x, oy + stay * math.cos(math.radians(30)), oz + stay / 2),
+                              knee="up", length=stay))
         main = Joint(
             id=f"{pid}-hinge", kind=kind, connection=js.connection,
             parts=[bay.below, pid, *bay.sides, bay.above], position=(xm, bay.y_face, fz0),
@@ -501,9 +533,8 @@ def flap(ctx: Context, bay: Bay, front_m: Material, tag: str, down: bool) -> Fro
             explode=(0, -250, -40),
             params={
                 "hinge_mm": cut, "length_mm": length, "width_mm": cp.get("hinge_width_mm", 32),
-                # stays fold up against the sides when the flap is shut
-                "stays": [[x, y_in + 15, fz0 + 25, x, y_in + 15 + stay * 0.45, fz0 + 25 + stay * 0.89]
-                          for x in (bay.x0 + 4, bay.x1 - 4)],
+                # stays fold up against the sides when the flap is shut and stretch straight when it is open
+                "links": stays,
                 "catch": [xm, y_in + 9, bay.z1 - 8.5],
             },
         )
@@ -538,7 +569,9 @@ def flap(ctx: Context, bay: Bay, front_m: Material, tag: str, down: bool) -> Fro
             params={
                 "hinges": [[x, y_in, fz1 - cp["cup_from_edge_mm"]] for x in (fx0 + end, fx1 - end)],
                 "above_z": bay.z1, "cup_d_mm": cp["cup_d_mm"],
-                "stays": [[x, y_in + 20, fz1 - 40, x, y_in + 160, fz1 - 120]
+                # a spring stay: on the flap below the hinge, on the side panel lower down and further back
+                "links": [link(pid, "strut", (x, y_in, fz1 - min(100.0, 0.5 * h)),
+                               (x, min(y_in + 130, bay.y_back - 10), fz1 - min(170.0, 0.85 * h)))
                           for x in ([bay.x0 + 4, bay.x1 - 4] if rule["count"] > 1 else [bay.x0 + 4])],
             },
         )
@@ -570,11 +603,14 @@ def drawer_widths(ctx: Context, span: float, n: int, min_middle: float) -> tuple
 
 def drawer_layout(
     ctx: Context, span: float, n: int, min_middle: float, width: float | None = None, align: str = "center",
+    keep_free: float = 0,
 ) -> list[tuple[float, float]]:
     """Openings (x0, x1) for n drawers in a front `span` mm long between the legs.
 
     `width` is the width of each drawer front (unset: as wide as fits, up to the catalog's widest opening);
-    `align` puts the drawers in the middle, at the left or right leg, or half at each end ("sides").
+    `align` puts the drawers in the middle, at the left or right leg, or half at each end ("sides"). At both
+    ends with no width set, the fronts are as wide as leaves `keep_free` mm in the middle (knee room), but
+    never narrower than the narrowest front.
     """
     dp = ctx.template.params["drawers"]
     mid = max(dp["min_middle_mm"], min_middle)
@@ -593,10 +629,14 @@ def drawer_layout(
             f"{many} {width:.0f} mm wide do not fit: between the legs there is room for fronts of {lo}-{hi} mm "
             f"each. Choose a width in that range{', fewer drawers' if n > 1 else ''} or a longer top."
         )
-    w = (width if width is not None else hi) + 2 * reveal  # opening: front plus a reveal each side
     left, right = -span / 2 + end, span / 2 - end
+    k = (n + 1) // 2  # at both ends, the extra one of an odd count goes left
+    if width is None and align == "sides" and keep_free > 0:
+        # the widest opening whose group at each end stops short of the free middle
+        fit = min((-keep_free / 2 - left - (g - 1) * mid) / g for g in (k, n - k) if g)
+        width = min(hi, max(lo, math.floor(fit - 2 * reveal)))
+    w = (width if width is not None else hi) + 2 * reveal  # opening: front plus a reveal each side
     if align == "sides":
-        k = (n + 1) // 2  # the extra one of an odd count goes left
         xs = [left + i * (w + mid) for i in range(k)] + [right - w - i * (w + mid) for i in range(n - k)][::-1]
     else:
         total = n * w + (n - 1) * mid

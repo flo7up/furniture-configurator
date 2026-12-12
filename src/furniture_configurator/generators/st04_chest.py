@@ -12,7 +12,7 @@ import math
 from ..assembly import Assembly, Joint, Measurement, Mover, Part
 from ..materials import resolve_board, resolve_timber
 from . import Context, DesignError, height_measurements
-from .fronts import _format, _kg
+from .fronts import _format, _kg, link, swing
 
 
 def generate(ctx: Context) -> Assembly:
@@ -163,9 +163,10 @@ def generate(ctx: Context) -> Assembly:
                 position=(0, y_back, H - tt), hardware=hw, direction=(0, 1, 0), explode=(0, 120, 150),
                 params={
                     "hinge_mm": cut, "length_mm": length, "width_mm": lp.get("hinge_width_mm", 32),
-                    # one support on the inside of each end panel, folded up under the lid when it is shut
-                    "supports": [[sx * (inner_l / 2 - 10), y_back - tw - 30, H - tt - 120,
-                                  sx * (inner_l / 2 - 10), y_back - tw - 150, H - tt - 8] for sx in (-1, 1)],
+                    # one support on the inside of each end panel, folded down under the lid when it is shut
+                    # and stretched straight when it is open
+                    "links": [_support(sx * (inner_l / 2 - 10), y_back, tw, H - tt, float(lp["opening_deg"]))
+                              for sx in (-1, 1)],
                 },
             )
         )
@@ -248,3 +249,12 @@ def generate(ctx: Context) -> Assembly:
             },
         },
     )
+
+
+def _support(x: float, y_back: float, tw: float, z_hinge: float, deg: float) -> dict:
+    """A toy-box lid support inside an end panel: on the panel near the back wall, on the lid's underside
+    further forward; its two arms are as long as the open lid holds them apart."""
+    fixed = (x, y_back - tw - 30, z_hinge - 120)
+    shut = (x, y_back - tw - 150, z_hinge - 8)
+    opened = swing(shut, (0.0, y_back, z_hinge), -1, deg)
+    return link("top", "fold", shut, fixed, knee="down", length=math.dist(opened, fixed))

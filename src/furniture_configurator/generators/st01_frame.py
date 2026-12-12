@@ -78,7 +78,8 @@ def generate(ctx: Context) -> Assembly:
         )
     bt = box_m.thickness_mm if hanging and box_m else at  # bearer thickness
     openings = (
-        drawer_layout(ctx, long_len, n_drawers, 2 * bt, spec.drawer_width_mm, spec.drawer_align or "center")
+        drawer_layout(ctx, long_len, n_drawers, 2 * bt, spec.drawer_width_mm, spec.drawer_align or "center",
+                      keep_free=dp.get("knee_zone_mm", 0) + 2 * bt)
         if n_drawers else []
     )
     aprons = [

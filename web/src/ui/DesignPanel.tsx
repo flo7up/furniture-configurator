@@ -223,7 +223,7 @@ function Drawers({
               max={Math.max(wRange[0], wRange[1])}
               step={2}
               onChange={(v) => update({ drawer_width_mm: v, drawer_travel_mm: null })}
-              hint={values.drawer_width_mm === null ? "as wide as fits" : undefined}
+              hint={values.drawer_width_mm !== null ? undefined : align === "sides" ? "leaves the middle free for knees" : "as wide as fits"}
             />
           )}
           {hRange && (
