@@ -1,17 +1,23 @@
 """FastAPI backend for the web configurator. Run with `fc serve`.
 
-GET  /api/catalog   everything the UI needs to draw its controls
-POST /api/design    DesignSpec -> parts, joints, shopping list, cost tiers, build manual
+GET  /api/catalog    everything the UI needs to draw its controls
+POST /api/design     DesignSpec -> parts, joints, shopping list, cost tiers, build manual
+GET  /api/assistant  whether the chat design assistant can run here, its model and agents
+POST /api/chat       one chat turn with the design assistant, streamed as server-sent events
 The built web app (web/dist) is served at / when present.
 """
 from __future__ import annotations
 
+import json
+from collections.abc import AsyncIterator
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from .catalog import Catalog
 from .design import build, to_json
@@ -86,8 +92,27 @@ def catalog_json(cat: Catalog) -> dict:
     }
 
 
-def create_app() -> FastAPI:
-    app = FastAPI(title="Furniture configurator", version="0.3.0")
+class ChatRequest(BaseModel):
+    conversation_id: str | None = Field(default=None, max_length=64)
+    message: str = Field(max_length=4000)
+    spec: dict[str, Any] | None = None
+
+
+def sse(event: dict) -> str:
+    return f"data: {json.dumps(event)}\n\n"
+
+
+def create_app(assistant: Any = None) -> FastAPI:
+    """The app. `assistant` replaces the design assistant (tests pass one with a mocked client)."""
+    app = FastAPI(title="Furniture configurator", version="0.4.0")
+    state: dict[str, Any] = {"assistant": assistant}
+
+    def get_assistant() -> Any:
+        if state["assistant"] is None:
+            from .assistant import Assistant
+
+            state["assistant"] = Assistant(catalog())
+        return state["assistant"]
 
     @app.get("/api/catalog")
     def get_catalog() -> dict:
@@ -97,6 +122,37 @@ def create_app() -> FastAPI:
     def post_design(spec: DesignSpec) -> dict:
         cat = catalog()
         return to_json(build(spec, cat), cat)
+
+    @app.get("/api/assistant")
+    def get_assistant_status() -> dict:
+        try:
+            from .assistant import status
+        except ImportError:
+            return {"available": False, "model": None, "agents": [],
+                    "reason": "Install the api extra to use the design assistant."}
+        info = status()
+        if state["assistant"] is not None:
+            info = {**info, "available": True, "reason": "", "model": state["assistant"].model}
+        return info
+
+    @app.post("/api/chat")
+    async def post_chat(req: ChatRequest) -> StreamingResponse:
+        async def events() -> AsyncIterator[str]:
+            try:
+                from .assistant import status
+
+                if state["assistant"] is None and not (info := status())["available"]:
+                    yield sse({"type": "error", "message": info["reason"]})
+                    yield sse({"type": "done"})
+                    return
+                async for event in get_assistant().chat(req.conversation_id, req.message, req.spec):
+                    yield sse(event)
+            except ImportError:
+                yield sse({"type": "error", "message": "Install the api extra to use the design assistant."})
+                yield sse({"type": "done"})
+
+        return StreamingResponse(events(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     if WEB_DIST.is_dir():
         app.mount("/assets", StaticFiles(directory=WEB_DIST / "assets"), name="assets")
