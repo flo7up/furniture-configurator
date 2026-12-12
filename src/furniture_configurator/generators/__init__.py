@@ -179,10 +179,15 @@ def height_measurements(ctx: Context, knee_room: float | None, knee_label: str) 
         ]
     if t.height_from == "free":
         return [Measurement("height", "Height", ctx.height_mm)]
-    out = [
-        Measurement("table_height", f"{noun.capitalize()} height", ctx.table_height_mm, size_note(ctx)),
-        Measurement("seat_height", "Matching seat height", ctx.seat_height_mm, "FR-04: same size mark"),
-    ]
+    if "height_mm" in t.limits:  # a table at a height the person chose
+        out = [Measurement("table_height", f"{noun.capitalize()} height", ctx.table_height_mm)]
+        if ctx.seat_height_mm:
+            out.append(Measurement("seat_height", "Matching seat height", ctx.seat_height_mm, "FR-04"))
+    else:
+        out = [
+            Measurement("table_height", f"{noun.capitalize()} height", ctx.table_height_mm, size_note(ctx)),
+            Measurement("seat_height", "Matching seat height", ctx.seat_height_mm, "FR-04: same size mark"),
+        ]
     if knee_room is not None:
         out.append(Measurement("knee_room", knee_label, knee_room, "FR-01"))
     return out

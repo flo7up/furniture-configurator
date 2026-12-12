@@ -138,7 +138,8 @@ class Catalog:
                     if name not in species:
                         errors.append(f"tier {t.id}: unknown species {name} for {role}")
         controls = {"size_mark", "length_mm", "width_mm", "height_mm", "shelves", "leg_section_mm",
-                    "leg_inset_mm", "drawers", "top_shape", "corner_radius_mm", "drawer_width_mm", "drawer_height_mm"}
+                    "leg_inset_mm", "drawers", "top_shape", "corner_radius_mm", "drawer_width_mm", "drawer_height_mm",
+                    "columns"}
         for key in ("drivers", "settings"):
             for control in self.part_edits.get(key, []):
                 if control not in controls:
@@ -246,7 +247,7 @@ class Catalog:
                                "leg_section_mm", "leg_inset_mm", "sit_on", "drawers", "fronts",
                                "top_shape", "corner_radius_mm", "drawer_width_mm", "drawer_height_mm",
                                "drawer_align", "drawer_insert", "compartments_mm", "tray", "tray_compartments",
-                               "rim_height_mm"}:
+                               "rim_height_mm", "columns", "inside", "headboard", "finish"}:
                 errors.append(f"{o.id}: unknown control {control}")
         if "tray" in d.controls:
             # a play tray (generators/tray.py) needs its kinds, its part roles and its two joints
@@ -261,6 +262,16 @@ class Catalog:
                     errors.append(f"{o.id}: a play tray needs the joint {joint}")
         if ("top_shape" in d.controls) != bool(d.shapes):
             errors.append(f"{o.id}: the top_shape control and the shapes list go together")
+        if "columns" in d.controls:
+            if "columns" not in d.limits:
+                errors.append(f"{o.id}: the columns control needs a columns limit")
+            if "divider" not in d.joints:
+                errors.append(f"{o.id}: columns need the joint divider")
+        if "inside" in d.controls:
+            if "fronts" not in d.controls:
+                errors.append(f"{o.id}: shelves behind doors need the fronts control")
+            if "clothes_rail" not in d.joints:
+                errors.append(f"{o.id}: the inside control needs the joint clothes_rail")
         if "fronts" in d.controls:
             kinds = d.params.get("fronts", {}).get("kinds", {})
             if "open" not in kinds:

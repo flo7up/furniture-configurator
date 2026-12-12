@@ -1,4 +1,4 @@
-# BN - benches at the seat height of a size mark (pairs with the play table, FR-04).
+# BN - benches at the seat height of a size mark (pairs with the play table, the desk or a dining table, FR-04).
 options:
 - id: BN-A
   concept: 'Frame bench: legs and aprons under a solid seat'
@@ -15,7 +15,13 @@ options:
     generator: ST-01
     height_from: seat
     surface: {label: Seat, mark: S}
-    size_marks: [1, 2, 3, 4]
+    size_marks: [1, 2, 3, 4, 5, 6, 7]
+    height_overrides:
+      7:
+        label: Adult
+        table_height_mm: 750
+        seat_height_mm: 460
+        source: Chair and bench seats 450-460 mm at a 740-760 mm table (usual furniture practice, project value)
     controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm, top_shape, corner_radius_mm]
     presets:
     - {label: Short, length_mm: 600, width_mm: 300}
@@ -84,7 +90,13 @@ options:
     generator: ST-03
     height_from: seat
     surface: {label: Seat, mark: S}
-    size_marks: [1, 2, 3, 4]
+    size_marks: [1, 2, 3, 4, 5, 6, 7]
+    height_overrides:
+      7:
+        label: Adult
+        table_height_mm: 750
+        seat_height_mm: 460
+        source: Chair and bench seats 450-460 mm at a 740-760 mm table (usual furniture practice, project value)
     controls: [size_mark, length_mm, width_mm, leg_inset_mm, top_shape, corner_radius_mm]
     presets:
     - {label: Short, length_mm: 600, width_mm: 300}
@@ -158,7 +170,13 @@ options:
     generator: ST-04
     height_from: seat
     surface: {label: Seat lid, mark: S}
-    size_marks: [1, 2, 3, 4]
+    size_marks: [1, 2, 3, 4, 5, 6, 7]
+    height_overrides:
+      7:
+        label: Adult
+        table_height_mm: 750
+        seat_height_mm: 460
+        source: Chair and bench seats 450-460 mm at a 740-760 mm table (usual furniture practice, project value)
     controls: [size_mark, length_mm, width_mm]
     presets:
     - {label: Short, length_mm: 600, width_mm: 320}
@@ -234,7 +252,13 @@ options:
     generator: ST-04
     height_from: seat
     surface: {label: Seat lid, mark: S}
-    size_marks: [1, 2, 3, 4]
+    size_marks: [1, 2, 3, 4, 5, 6, 7]
+    height_overrides:
+      7:
+        label: Adult
+        table_height_mm: 750
+        seat_height_mm: 460
+        source: Chair and bench seats 450-460 mm at a 740-760 mm table (usual furniture practice, project value)
     controls: [size_mark, length_mm, width_mm]
     presets:
     - {label: Short, length_mm: 600, width_mm: 320}

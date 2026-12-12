@@ -991,6 +991,8 @@ class _Manual:
         cn_dowel = cat.connections[fixed_j[0].connection]
         cn_pin = cat.connections[pins[0].connection] if pins else None
         hole = cn_dowel.params.get("holes", [{}])[0]
+        inner = [p for p in shelves if p.id.startswith("inner-")]  # loose shelves behind doors
+        shelves = [p for p in shelves if p not in inner]
         top_shelf, bottom_shelf = shelves[0], shelves[-1]
         fixed_ids = a.get("fixed_shelves") or [top_shelf.id, bottom_shelf.id]
         fixed_shelves = [p for p in shelves if p.id in fixed_ids]
@@ -998,21 +1000,60 @@ class _Manual:
         fronts = a.get("fronts", [])
         tsh = top_shelf.thickness_mm
         h = asm.height_mm
+        dividers = [p for p in sides if p.id.startswith("divider-")]
+        feet = [p for p in rails if p.id.startswith("foot-")]
+        sides = [p for p in sides if p not in dividers]
+        rails = [p for p in rails if p not in feet]
+        div_j = asm.joints_by_kind("divider")
+        cols = len(dividers) + 1
+        piece = self.noun
         foot = sides[0].center[2] - sides[0].length_mm / 2  # bottom end of the sides above the floor
         from_front = ", ".join(mm(v) for v in fixed_j[0].params["dowels_from_front_mm"])
         rail_from_top = ", ".join(mm(v) for v in rail_j[0].params["dowels_from_top_mm"])
-        carcass = [p.id for p in sides] + fixed_ids + [r.id for r in rails]
+        carcass = [p.id for p in sides + dividers + feet] + fixed_ids + [r.id for r in rails]
         diag = math.hypot(asm.length_mm - sides[0].thickness_mm, h - bottom_shelf.center[2])
         if fronts:
             self.around, self.gap_where = "the sides and shelves", "all round"
             self.over, self.carrier = "the shelf above", "side"
+        # fixed shelves between the top and the bottom one: one line per height (the columns share the heights)
+        by_height: dict[float, list] = {}
+        for p in middle:
+            by_height.setdefault(round(p.center[2], 1), []).append(p)
         mid_line = (
-            " " + ", ".join(f"{p.label} {mm(p.center[2] - foot)}" for p in middle) + " above the bottom end"
+            " " + ", ".join(f"{'/'.join(p.label for p in ps)} {mm(z - foot)}" for z, ps in
+                            sorted(by_height.items(), reverse=True)) + " above the bottom end"
             + (" (these hold the fronts)" if fronts else "") + ";"
             if middle else ""
         )
         names = [p.label for p in fixed_shelves]
         glue_list = ", ".join(names + [r.label for r in rails[:-1]]) + f" and {rails[-1].label}"
+        div_items: list[str] = []
+        if dividers:
+            stagger = self.t.params.get("dowel_stagger_mm", 32)
+            top_j = next(j for j in div_j if j.id.endswith("-top"))
+            foot_j = next(j for j in div_j if j.params.get("foot"))
+            at = ", ".join(mm(j.params["from_left_mm"]) for j in div_j if j.id.endswith("-top"))
+            d0 = dividers[0]
+            div_items = [
+                (f"The divider{'s' if len(dividers) > 1 else ''} ({', '.join(p.label for p in dividers)}) stand"
+                 f"{'' if len(dividers) > 1 else 's'} between {top_shelf.label} and {bottom_shelf.label}, front edges "
+                 f"flush: draw {'their' if len(dividers) > 1 else 'its'} centre line{'s' if len(dividers) > 1 else ''} "
+                 f"on the underside of {top_shelf.label} and the top face of {bottom_shelf.label}, {at} from the left "
+                 f"end, and drill {hole.get('d_mm', 8)} mm holes on {'them' if len(dividers) > 1 else 'it'} at "
+                 + ", ".join(mm(v) for v in top_j.params["dowels_from_front_mm"]) + " from the front edge. "
+                 f"Mark and drill the ends of the dividers to match with dowel centre points."),
+                (f"Under each divider a foot ({', '.join(p.label for p in feet)}) carries it to the floor: on the "
+                 f"underside of {bottom_shelf.label}, on the same line, drill at "
+                 + ", ".join(mm(v) for v in foot_j.params["dowels_from_front_mm"])
+                 + " from the front edge, and the foot's top edge to match."),
+            ]
+            if middle:
+                div_items.append(
+                    f"Fixed shelves meet a divider on both faces. Draw their lines on the dividers measured from the "
+                    f"divider's bottom end ({', '.join(f'{chr(47).join(p.label for p in ps)} {mm(z - (d0.center[2] - d0.length_mm / 2))}' for z, ps in sorted(by_height.items(), reverse=True))}), "
+                    f"and drill the holes on a divider's right-hand face {mm(stagger)} further back than on its "
+                    "left-hand face, so the dowels from the two sides do not meet inside the board."
+                )
         steps = self.start()
         steps.append(
             Step(
@@ -1035,16 +1076,22 @@ class _Manual:
                         f"{rail_from_top} below the rail's top edge, at the middle of its thickness."
                     ),
                     "Put dowel centre points in the holes, press the shelf and rail ends on to mark them, and drill those holes too.",
+                    *div_items,
                 ],
                 tools=["Drill/driver", f"Wood drill {hole.get('d_mm', 8)} mm with depth stop", "Dowel centre points", "Square"],
                 show=carcass,
                 focus=carcass,
-                joints=[j.id for j in fixed_j + rail_j],
+                joints=[j.id for j in fixed_j + rail_j + div_j],
                 explode=0.7,
             )
         )
+        inner_ids = {p.id for p in inner}
         if pins and cn_pin:
-            heights = ", ".join(mm(v - foot) for v in a.get("pin_heights_mm", []))
+            open_z = sorted({j.params["height_mm"] for j in pins if j.parts[1] not in inner_ids}, reverse=True)
+            inner_z = sorted({j.params["height_mm"] for j in pins if j.parts[1] in inner_ids}, reverse=True)
+            heights = ", ".join(mm(v - foot) for v in open_z)
+            uprights = "each side" if not dividers else "the sides and dividers (the faces a loose shelf meets)"
+            setback = next((i["setback_mm"] for i in a.get("inside", []) if i["kind"] == "shelves"), 0)
             ph = cn_pin.params
             steps.append(
                 Step(
@@ -1052,11 +1099,21 @@ class _Manual:
                     title="Drill the shelf-pin holes",
                     summary="Loose shelves rest on four pins each, so you can move them later.",
                     items=[
-                        (
-                            f"On the inside face of each side, drill {ph.get('hole_d_mm', 5)} mm holes "
+                        *([(
+                            f"On the inside face of {uprights}, drill {ph.get('hole_d_mm', 5)} mm holes "
                             f"{ph.get('hole_depth_mm', 12)} mm deep, {mm(ph.get('from_front_mm', 40))} from the front and the "
-                            f"back edge, at these heights above the bottom end: {heights}."
-                        ),
+                            f"back edge" + (" of the shelf" if dividers else "") + f", at these heights above the "
+                            f"side's bottom end: {heights}."
+                        )] if open_z else []),
+                        *([(
+                            f"The shelves behind the doors ({', '.join(p.label for p in inner)}) sit {mm(setback)} back from "
+                            f"the front edge, so the hinges clear them: drill their {ph.get('hole_d_mm', 5)} mm holes "
+                            f"{ph.get('hole_depth_mm', 12)} mm deep, {mm(setback + ph.get('from_front_mm', 40))} from the "
+                            f"front edge and {mm(ph.get('from_front_mm', 40))} in from the shelf's back edge, at these "
+                            f"heights above the side's bottom end: {', '.join(mm(v - foot) for v in inner_z)}."
+                        )] if inner_z else []),
+                        *([f"A divider starts {mm(dividers[0].center[2] - dividers[0].length_mm / 2 - foot)} above the "
+                           "side's bottom end: take that off when you measure on a divider."] if dividers else []),
                         "Use a strip of wood with drilled holes as a template so the four holes of each shelf line up.",
                         (f"Drill extra rows every 32 mm if you want to move shelves later; {ph.get('hole_d_mm', 5)} mm holes are too small to trap a finger (SF-01)."
                          if ph.get("spare_rows", True) else
@@ -1065,8 +1122,8 @@ class _Manual:
                     ],
                     tools=["Drill/driver", f"Wood drill {ph.get('hole_d_mm', 5)} mm with depth stop", "Template strip"],
                     rules=["SF-01"],
-                    show=[p.id for p in sides],
-                    focus=[p.id for p in sides],
+                    show=[p.id for p in sides + dividers],
+                    focus=[p.id for p in sides + dividers],
                     joints=[j.id for j in pins],
                     explode=0.7,
                 )
@@ -1081,16 +1138,23 @@ class _Manual:
                 title="Glue the frame together",
                 summary="Work on the floor: one side flat, the rest stands up on it.",
                 items=[
+                    *([(f"Start with the middle: glue the divider{'s' if len(dividers) > 1 else ''} between "
+                        f"{top_shelf.label} and {bottom_shelf.label}, with the fixed shelves that sit between two "
+                        "dividers, and the feet under the bottom shelf. Clamp and check it is square."
+                        if len(dividers) > 1 else
+                        f"Start with the middle: glue the divider ({dividers[0].label}) between {top_shelf.label} and "
+                        f"{bottom_shelf.label} and the foot ({feet[0].label}) under the bottom shelf. Clamp and check "
+                        "it is square.")] if dividers else []),
                     "Lay one side flat, inside face up. Put glue in its holes and tap in the dowels.",
                     f"Glue and fit {glue_list}, then glue and press on the other side.",
                     f"Clamp across, check that both diagonals measure {mm(diag)} (from the top corners to the bottom shelf), and wipe off squeezed-out glue.",
                     "Let the glue dry overnight before you stand it up.",
                 ],
                 tools=["Clamps (2 long)", "Rubber mallet", "Damp cloth", "Tape measure"],
-                hardware=_hardware(fixed_j + rail_j),
+                hardware=_hardware(fixed_j + rail_j + div_j),
                 show=carcass,
                 focus=carcass,
-                joints=[j.id for j in fixed_j + rail_j],
+                joints=[j.id for j in fixed_j + rail_j + div_j],
                 explode=0.0,
             ),
             Step(
@@ -1098,7 +1162,8 @@ class _Manual:
                 title="Stand it up and anchor it to the wall",
                 summary="Fit the anchors before anything goes on the shelves or the fronts go on (SF-15).",
                 items=[
-                    "Tap a felt glide under each end of both sides, then stand the shelf in place against the wall.",
+                    f"Tap a felt glide under each end of both sides{' and of every foot' if feet else ''}, then stand "
+                    f"the {piece} in place against the wall" + (" (two people for a piece this size)." if h > 1400 or asm.length_mm > 1200 else "."),
                     *self._anchor_lines(anchors, rails[0]),
                     "These plugs suit solid walls. For plasterboard or hollow walls buy cavity anchors instead; ask in store.",
                 ],
@@ -1123,7 +1188,10 @@ class _Manual:
                 steps.append(self.flap_down_step(f) if f["kind"] == "flap_down" else self.flap_up_step(f))
         if a.get("drawers"):
             steps += self.drawer_steps()
-        loose = [p.id for p in shelves if p.id not in fixed_ids]
+        rods = asm.joints_by_kind("clothes_rail")
+        if rods:
+            steps.append(self._clothes_rail_step(rods, foot))
+        loose = [p.id for p in shelves + inner if p.id not in fixed_ids]
         steps.append(
             Step(
                 id="finish",
@@ -1131,7 +1199,7 @@ class _Manual:
                 summary="Heavy things go on the lowest shelves.",
                 items=[
                     *(["Push four pins into the holes for each loose shelf and lay the shelf on them."] if loose else []),
-                    "Push sideways on the top: the shelf must not move or creak.",
+                    f"Push sideways on the top: the {piece} must not move or creak.",
                     *(["Open and close every front: each must run freely with an even gap all round."] if fronts else []),
                     "Load the heaviest things on the lowest shelves.",
                     self.checked(),
@@ -1145,6 +1213,38 @@ class _Manual:
             )
         )
         return steps
+
+    def _clothes_rail_step(self, rods: list[Joint], foot: float) -> Step:
+        """Cut the steel tube, screw a socket to each upright, drop the tube in."""
+        asm, cat = self.asm, self.cat
+        cp = cat.connections[rods[0].connection].params
+        cuts = ", ".join(f"{mm(j.params['cut_mm'])}" for j in rods)
+        places = "; ".join(
+            f"between {asm.part(j.parts[0]).label} and {asm.part(j.parts[1]).label}: centre {mm(j.position[2] - foot)} "
+            f"above the sides' bottom end, {mm(j.params['from_front_mm'])} from the front edge"
+            for j in rods
+        )
+        many = len(rods) > 1
+        return Step(
+            id="clothes-rail",
+            title="Fit the clothes rail" + ("s" if many else ""),
+            summary="A steel tube in two sockets; it lifts out again.",
+            items=[
+                f"Cut the {cp.get('d_mm', 25)} mm tube to length with a hacksaw: {cuts}. File the cut ends smooth (SF-04).",
+                (f"Screw a socket to each upright, open side up, so the tube's centre sits "
+                 f"{mm(rods[0].params['below_shelf_mm'])} below the shelf above: {places}."),
+                *(["Rails in neighbouring columns sit a little apart front to back, so the socket screws on the two "
+                   "faces of a divider do not meet."] if many else []),
+                "Pre-drill 2 mm; the screws must not come through the board (SF-12). Drop the tube into the sockets.",
+            ],
+            tools=["Hacksaw", "Metal file", "Drill/driver", "Tape measure", "Pencil"],
+            rules=["SF-04", "SF-12"],
+            hardware=_hardware(rods),
+            show=list(self.shown),
+            focus=[pid for j in rods for pid in j.parts],
+            joints=[j.id for j in rods],
+            explode=0.0,
+        )
 
     def chest(self) -> list[Step]:
         """Storage bench: hand holes, dowelled box, then the lid (lift-off strips or hinge and supports)."""
@@ -1357,14 +1457,34 @@ class _Manual:
             mine = [j for j in hinges if j.parts[1] == door.id]
             side = asm.part(mine[0].parts[0])
             plate = mine[0].params["plate_y"] - front_y
+            # a divider stands on the bottom shelf: measure on it from its own bottom end
+            base = side.center[2] - side.length_mm / 2 if side.id.startswith("divider-") else foot
             items.append(
-                f"{door.name} ({door.label}): screw a hinge mounting plate to the inside of {side.label} for each hinge, "
-                f"its centre line {mm(plate)} from the front edge, at " + ", ".join(mm(j.position[2] - foot) for j in mine)
-                + " above the bottom end."
+                f"{door.name} ({door.label}): screw a hinge mounting plate to "
+                + (f"{side.label}, on the face towards the door," if side.id.startswith("divider-") else f"the inside of {side.label}")
+                + f" for each hinge, its centre line {mm(plate)} from the front edge, at "
+                + ", ".join(mm(j.position[2] - base) for j in mine)
+                + (" above the divider's bottom end." if side.id.startswith("divider-") else " above the bottom end.")
             )
             joints += [j.id for j in mine]
         if not items:
             return None
+        dividers = [p for p in sides if p.id.startswith("divider-")]
+        if dividers:
+            items = [i.replace("to the inside of each side", "to the two uprights of its column") for i in items]
+            d0 = dividers[0]
+            if asm.analysis.get("drawers"):
+                items.append(f"Heights are from the sides' bottom end. A divider starts {mm(d0.center[2] - d0.length_mm / 2 - foot)} "
+                             "higher: take that off when you measure on a divider.")
+            runs = asm.joints_by_kind("drawer_runner")
+            both = [d for d in dividers if sum(1 for j in runs if d.id in j.parts[:2]) > 1
+                    and len({j.parts[:2].index(d.id) for j in runs if d.id in j.parts[:2]}) > 1]
+            if both:
+                items.append(
+                    f"{', '.join(d.label for d in both)} carr{'y' if len(both) > 1 else 'ies'} runners on both faces at "
+                    "the same height. Use different screw holes of the runner on each face (a runner has several), "
+                    "at least 20 mm apart, so the screws from the two sides do not meet inside the board."
+                )
         what = " and ".join(w for w, on in (("runners", asm.analysis.get("drawers")), ("hinge plates", hinges)) if on)
         return Step(
             id="fittings",

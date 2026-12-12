@@ -60,6 +60,11 @@ def _report(ctx: Context, asm: Assembly) -> Choices | None:
 def _context(spec: DesignSpec, cat: Catalog) -> Context:
     option, template = option_and_template(spec, cat)
     seat, table = cat.heights(spec.size_mark, template) if spec.size_mark is not None else (0, 0)
+    if template.height_from == "table" and spec.height_mm is not None and "height_mm" in template.limits:
+        # a table at a height the person chose (side, coffee, dining): below params.sit_from_mm nobody sits
+        # at it on a chair, so it has no matching seat and no knee room to check
+        table = spec.height_mm
+        seat = seat if table >= template.params.get("sit_from_mm", 0) else 0
     tier = next(t for t in cat.materials.tiers if t.id == spec.tier)
     shop = cat.shops[spec.shop]
     return Context(

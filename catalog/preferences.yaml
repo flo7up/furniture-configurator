@@ -86,4 +86,6 @@ joint_labels:
   lid: Lid
   hand_hole: Hand holes
   tray_fixing: Rim and dividers
+  divider: Dividers
+  clothes_rail: Clothes rail
   tray_lid: Lid blocks

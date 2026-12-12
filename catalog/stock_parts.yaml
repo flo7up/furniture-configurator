@@ -456,3 +456,19 @@ stock_parts:
   used_in:
   - CN-43
   source: Hornbach CH listing 10316942 (Reyher)
+- id: CP-53
+  category: Fitting
+  item: Schrankrohr rund verchromt Ø 25 mm (clothes rail tube)
+  standard_sizes: 1000 mm long, 25 mm across; cut to length with a hacksaw
+  material_grade: Steel, seamless, chrome-plated
+  used_in:
+  - CN-44
+  source: Hornbach CH listing 6791334 (Hettich)
+- id: CP-54
+  category: Fitting
+  item: Schrankrohrlager für runde Schrankrohre Ø 25 mm (clothes rail sockets)
+  standard_sizes: For 25 mm round tubes; 10 per pack
+  material_grade: Plastic
+  used_in:
+  - CN-44
+  source: Hornbach CH listing 10485630 (Hettich)

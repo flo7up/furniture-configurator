@@ -1,7 +1,8 @@
 """Typed models for the pattern catalog.
 
 ID scheme: ST structures, CN connections, CP stock parts, SF safety rules,
-FR functional rules, RP repos. Design options: PT play tables, DK desks, BN benches, SH shelves.
+FR functional rules, RP repos. Design options: PT play tables, DK desks, TB tables, BN benches,
+SL stools, SH shelves, CB cabinets, BD beds.
 """
 from __future__ import annotations
 
@@ -185,16 +186,21 @@ class Preference(_Base):
     tips: list[str] = []
 
 
+# What a product is used as: decides which checks apply and how the designer and the 3D view present it.
+Family = Literal["table", "seat", "carcass", "bed"]
+
+
 class Product(_Base):
     id: str
     name: str
     noun: str
     blurb: str = ""
+    family: Family = "table"
     options_file: str
 
 
 class DesignOption(_Base):
-    id: str = Field(pattern=r"^(PT|DK|BN|SH)-[A-Z]$")
+    id: str = Field(pattern=r"^(PT|DK|TB|BN|SL|SH|CB|BD)-[A-Z]$")
     product: str = ""
     concept: str
     structures: list[str]

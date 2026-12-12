@@ -17,9 +17,10 @@ lean:
   body_share: 0.5             # share of the 95th-percentile body weight pressing down on the edge
   edge_inset_mm: 50           # load point this far in from the edge, at the worst place
   horizontal_share: 0.1       # sideways push at top height that comes with the lean, as a share of the lean force
+  low_table_n: 200            # side and coffee tables (too low to sit at): a hand pressing down instead of a lean
   min_ratio: 1.2              # restoring moment / tipping moment
   basis: project
-  source: Load point 50 mm from the edge follows the usual furniture stability test set-up; forces are project values until EN 1729-2 / EN 1730 are bought
+  source: Load point 50 mm from the edge follows the usual furniture stability test set-up; forces are project values until EN 1729-2 / EN 1730 are bought (the 200 N on low tables follows the vertical force EN 1730 uses on extension elements, as summarised by CATAS)
 
 # SF-10 Sit-on: a child sits on the edge of a top (opt-in for tables) or on a bench seat.
 sit_on:
@@ -45,6 +46,7 @@ knee_room:
   sitting_edges:               # where people sit, by product
     play-table: [front, back, left, right]
     desk: [front]
+    table: [front, back]
   leg_basis: project
   leg_source: OSHA eTool Computer Workstations, Work Space - 44 cm deep at knee level, 60 cm at foot level (adults); scaled by body height
 
@@ -194,3 +196,15 @@ rough_stock:
 age:
   rule: SF-07
   min_size_mark: 1            # size mark 0 (under 4 years) includes under-36-months users
+
+# FR-10 Clothes rail: room to hang, depth for a hanger, and the tube's sag under a row of clothes.
+clothes_rail:
+  rule: FR-10
+  load_kg_per_m: 30           # a tightly packed row of coats and jackets
+  max_ratio: 200              # span / sag
+  wall_mm: 1.0                # wall thickness assumed for the 25 mm steel tube (the listing does not state it)
+  e_mpa: 210000               # steel
+  basis: project
+  source: >-
+    Hanging heights and hanger width are usual wardrobe practice (shirts about 900-1000 mm, a hanger about 450 mm);
+    the load per metre, the sag limit and the tube's wall thickness are project values

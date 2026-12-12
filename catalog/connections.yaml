@@ -1244,3 +1244,44 @@ connections:
     min_bite_mm: 15             # screw thread in the strip; the top's thickness takes the rest of the 45 mm
     min_cover_mm: 10            # wood left above the screw tip, inside the strip
     params_source: Typical practice
+- id: CN-44
+  connection: Clothes rail in sockets
+  short: Clothes rail
+  blurb: 'A 25 mm steel tube cut to length, resting in a socket screwed to each side of the column.'
+  shop_term: Schrankrohr rund Ø 25 mm, Schrankrohrlager
+  hardware_spec: >-
+    A chrome-plated steel tube, 25 mm across, cut to the clear width of the column with a hacksaw. It drops into
+    two plastic sockets, each screwed to the inside of a side or divider with two short screws
+  drilling: 2 mm pilot holes for the socket screws; file the cut end of the tube smooth
+  strength: The listing gives no load; the hanging check (FR-10) sizes the span
+  knock_down: 'Yes'
+  tool_tier: T0
+  metal: true
+  kid_notes: The tube's cut ends sit inside the sockets; file them smooth first so nothing sharp is left (SF-04)
+  source: Hornbach CH listings 6791334 (Hettich tube) and 10485630 (Hettich sockets)
+  hardware:
+  - component: wardrobe-tube-{length}
+    label: Clothes rail, steel tube 25 mm, {length} mm
+    stock: CP-53
+    qty: 1
+  - component: wardrobe-socket-25
+    label: Socket for a 25 mm clothes rail
+    stock: CP-54
+    qty: 2
+  - component: wood-screw-4x16
+    label: Wood screw 4 x 16 mm
+    stock: CP-28
+    qty: 4
+    length_mm: 16
+    through_mm: 2               # the socket's flange, an estimate: check in store
+    into: rail
+  params:
+    stagger_mm: 25              # rails in neighbouring columns sit this far apart front to back, so the
+                                # socket screws on the two faces of a divider do not meet
+    d_mm: 25
+    lengths_mm: [1000]
+    drop_mm: 60                 # tube centre below the shelf above: a hanger hook needs about 45 mm over it
+    socket_play_mm: 1           # the tube is cut this much shorter at each end than the column is wide
+    params_source: >-
+      Tube and socket sizes from the listings; the drop under the shelf is typical practice. The listing does not
+      say whether screws come with the sockets, so they are bought

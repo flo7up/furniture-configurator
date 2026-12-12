@@ -601,3 +601,19 @@ items:
   price: 10.90
   note: One for flaps up to 300 x 500 mm and 1.6 kg, two up to 500 x 600 mm and 3.2 kg
   url: https://www.hornbach.ch/de/p/klappenstuetze-lift-basic-rechts-links-verwendbar-oeffnungswinkel-80-110-1-stueck/7832616/
+- sku: '6791334'
+  stock: CP-53
+  component: wardrobe-tube-1000
+  name: Hettich Schrankrohr rund verchromt Ø 25 mm, 1 m
+  pack: 1
+  price: 13.45
+  note: Cut to length with a hacksaw; price from a stored copy of the listing (October 2026)
+  url: https://www.hornbach.ch/de/p/schrankrohr-rund-verchromt-o-25-mm-1-m/6791334/
+- sku: '10485630'
+  stock: CP-54
+  component: wardrobe-socket-25
+  name: Hettich Schrankrohrlager für runde Schrankrohre Ø 25 mm schwarz, 10 Stück
+  pack: 10
+  price: 13.45
+  note: The listing does not say whether screws are included
+  url: https://www.hornbach.ch/de/p/schrankrohrlager-fuer-runde-schrankrohre-o-25-mm-schwarz-10-stueck/10485630/
