@@ -640,23 +640,105 @@ export interface WoodMaps {
 interface Quality {
   scale: number; // 1 = 0.39 mm per pixel; 0.5 = 0.78 mm
   samples: number;
+  plain: boolean; // no generated textures at all: one flat colour per species
 }
 
 let quality: Quality | null = null;
 
+// A WebGL context lost while the textures are generated (a slow GPU that the driver resets) makes
+// Chrome and Edge block 3D for the whole site after a repeat. Each loss is remembered for the browser
+// tab, so the next attempt is lighter: smaller textures after the first, flat colours after the second.
+const LOSS_KEY = "fc.webglLosses";
+
+function lossesSoFar(): number {
+  try {
+    return Number(sessionStorage.getItem(LOSS_KEY) ?? 0) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Call when the WebGL context was lost: every generated texture went with it. */
+export function noteContextLost() {
+  try {
+    sessionStorage.setItem(LOSS_KEY, String(lossesSoFar() + 1));
+  } catch {
+    // private mode: the lighter settings then hold until the page is reloaded
+  }
+  quality = null;
+  cache.clear();
+}
+
+/** Milliseconds per million shaded pixels on this GPU, from one small patch of oak. */
+function probeSpeed(gl: THREE.WebGLRenderer): number {
+  const w = 256;
+  const h = 64;
+  const mmPerPx = 0.390625;
+  const material = woodShader("Eiche", "panel", "face", new THREE.Vector2(w * mmPerPx, h * mmPerPx), w, h, 4);
+  const target = new THREE.WebGLRenderTarget(w, h, { count: 2, depthBuffer: false, generateMipmaps: false });
+  const pixel = new Uint8Array(4);
+  const q = fullscreen();
+  q.mesh.material = material;
+  const prev = gl.getRenderTarget();
+  gl.setRenderTarget(target);
+  try {
+    gl.compile(q.scene, q.cam);
+    target.scissor.set(0, 0, 1, 1);
+    target.scissorTest = true;
+    gl.setRenderTarget(target);
+    gl.render(q.scene, q.cam); // warm-up: the shader compiles and links here
+    gl.readRenderTargetPixels(target, 0, 0, 1, 1, pixel);
+    target.scissorTest = false;
+    gl.setRenderTarget(target);
+    const t0 = performance.now();
+    gl.render(q.scene, q.cam);
+    gl.readRenderTargetPixels(target, 0, 0, 1, 1, pixel); // waits until the GPU is done
+    return ((performance.now() - t0) * 1e6) / (w * h);
+  } finally {
+    gl.setRenderTarget(prev);
+    target.dispose();
+    material.dispose();
+  }
+}
+
+// Pixels the first design needs (one species as glued panel and as planed timber, face and end grain)
+// at scale 1; the GPU should get through them in about this many milliseconds.
+const FIRST_DESIGN_MPX = 14;
+const TIME_BUDGET_MS = 1500;
+
 function pickQuality(gl: THREE.WebGLRenderer): Quality {
   if (quality) return quality;
   const forced = typeof location !== "undefined" ? new URLSearchParams(location.search).get("wood") : null;
+  const losses = lossesSoFar();
+  if (forced === "plain" || (losses >= 2 && forced !== "high" && forced !== "low")) {
+    quality = { scale: 0.5, samples: 1, plain: true };
+    return quality;
+  }
   const ctx = gl.getContext();
   const info = ctx.getExtension("WEBGL_debug_renderer_info");
   const name = String(info ? ctx.getParameter(info.UNMASKED_RENDERER_WEBGL) : ctx.getParameter(ctx.RENDERER));
   const software = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
   const small = typeof screen !== "undefined" && Math.min(screen.width, screen.height) < 700;
   const big = gl.capabilities.maxTextureSize >= 8192;
-  let high = !software && !small && big;
+  let high = !software && !small && big && losses === 0;
+  let samples = losses > 0 ? 2 : 4;
+  if (!forced && !software) {
+    // Measure instead of guessing from the GPU's name: office laptops with a weak integrated GPU
+    // get smaller textures (a quarter of the pixels) and fewer samples per pixel if still slow.
+    const msPerMpx = probeSpeed(gl);
+    if (msPerMpx * FIRST_DESIGN_MPX > TIME_BUDGET_MS) high = false;
+    if (msPerMpx * FIRST_DESIGN_MPX * 0.25 > TIME_BUDGET_MS) samples = 2;
+    if (msPerMpx * FIRST_DESIGN_MPX * 0.125 > 4 * TIME_BUDGET_MS) {
+      quality = { scale: 0.5, samples: 1, plain: true };
+      return quality;
+    }
+    if (typeof window !== "undefined" && "__woodMaps" in window) {
+      (window as unknown as { __woodProbe?: number }).__woodProbe = Math.round(msPerMpx);
+    }
+  }
   if (forced === "high") high = true;
   if (forced === "low") high = false;
-  quality = { scale: high ? 1 : 0.5, samples: 4 };
+  quality = { scale: high ? 1 : 0.5, samples, plain: false };
   return quality;
 }
 
@@ -687,7 +769,10 @@ function draw(gl: THREE.WebGLRenderer, material: THREE.Material, target: THREE.W
   gl.autoClear = false;
   gl.xr.enabled = false;
   const mips = target.textures.map((t) => t.generateMipmaps);
-  const band = 256;
+  // Small bands, each sent to the GPU on its own: a driver resets the GPU (and the page loses its
+  // WebGL context) when one piece of work runs for about two seconds.
+  const band = Math.max(16, Math.min(64, Math.floor(262144 / target.width)));
+  const ctx = gl.getContext();
   for (let y = 0; y < target.height; y += band) {
     const last = y + band >= target.height;
     target.textures.forEach((t, i) => (t.generateMipmaps = last && mips[i]));
@@ -695,6 +780,7 @@ function draw(gl: THREE.WebGLRenderer, material: THREE.Material, target: THREE.W
     target.scissorTest = true;
     gl.setRenderTarget(target);
     gl.render(q.scene, q.cam);
+    ctx.flush();
   }
   target.scissorTest = false;
   gl.setRenderTarget(prevTarget);
@@ -702,20 +788,21 @@ function draw(gl: THREE.WebGLRenderer, material: THREE.Material, target: THREE.W
   gl.xr.enabled = prevXr;
 }
 
-function generate(gl: THREE.WebGLRenderer, species: string, form: WoodForm, mode: "face" | "end") {
+function woodShader(
+  species: string,
+  form: WoodForm,
+  mode: "face" | "end",
+  sizeMm: THREE.Vector2,
+  w: number,
+  h: number,
+  samples: number,
+) {
   const look = lookFor(species);
   const lay = layout(species, form);
-  const q = pickQuality(gl);
-  const W = WIDTH_M[form] * 1000;
   const L = TEX_LENGTH_M * 1000;
-  const sizeMm = mode === "face" ? new THREE.Vector2(L, W) : new THREE.Vector2(W, END_V_M * 1000);
-  const mmPerPx = 0.390625 / q.scale;
-  const w = Math.round(sizeMm.x / mmPerPx);
-  const h = Math.round(sizeMm.y / mmPerPx);
-
   const pad = <T,>(arr: T[], fill: () => T, n: number) => [...arr, ...Array.from({ length: n - arr.length }, fill)];
   const v4 = () => new THREE.Vector4();
-  const material = new THREE.RawShaderMaterial({
+  return new THREE.RawShaderMaterial({
     glslVersion: THREE.GLSL3,
     vertexShader: VERT,
     fragmentShader: WOOD,
@@ -725,7 +812,7 @@ function generate(gl: THREE.WebGLRenderer, species: string, form: WoodForm, mode
       uMode: { value: mode === "face" ? 0 : 1 },
       uSizeMm: { value: sizeMm },
       uRes: { value: new THREE.Vector2(w, h) },
-      uSamples: { value: q.samples },
+      uSamples: { value: samples },
       uFaceZ: { value: form === "solid" ? SOLID_FACE_Z_MM : PANEL_FACE_Z_MM },
       uFaceLen: { value: L },
       uGlue: { value: form === "panel" ? 1 : 0 },
@@ -749,6 +836,17 @@ function generate(gl: THREE.WebGLRenderer, species: string, form: WoodForm, mode
       uRough: { value: new THREE.Vector4(...look.rough) },
     },
   });
+}
+
+function generate(gl: THREE.WebGLRenderer, species: string, form: WoodForm, mode: "face" | "end") {
+  const q = pickQuality(gl);
+  const W = WIDTH_M[form] * 1000;
+  const L = TEX_LENGTH_M * 1000;
+  const sizeMm = mode === "face" ? new THREE.Vector2(L, W) : new THREE.Vector2(W, END_V_M * 1000);
+  const mmPerPx = 0.390625 / q.scale;
+  const w = Math.round(sizeMm.x / mmPerPx);
+  const h = Math.round(sizeMm.y / mmPerPx);
+  const material = woodShader(species, form, mode, sizeMm, w, h, q.samples);
 
   // Pass 1: colour and packed height/roughness together into a scratch target.
   const src = new THREE.WebGLRenderTarget(w, h, {
@@ -806,9 +904,34 @@ function generate(gl: THREE.WebGLRenderer, species: string, form: WoodForm, mode
 
 const cache = new Map<string, WoodMaps>();
 
+/** One flat colour per species, with a flat normal map: for GPUs that cannot generate the wood. */
+function plainMaps(species: string): WoodMaps {
+  const solid = (hex: string, colorSpace: THREE.ColorSpace) => {
+    const c = new THREE.Color(hex);
+    const t = new THREE.DataTexture(
+      new Uint8Array([Math.round(c.r * 255), Math.round(c.g * 255), Math.round(c.b * 255), 255]), 1, 1,
+    );
+    t.colorSpace = colorSpace;
+    t.needsUpdate = true;
+    return t;
+  };
+  const look = lookFor(species);
+  const normal = () => {
+    const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, Math.round(look.rough[0] * 255)]), 1, 1);
+    t.needsUpdate = true;
+    return t;
+  };
+  const face = SPECIES_SWATCH[species] ?? look.early;
+  return { face: solid(face, THREE.SRGBColorSpace), faceNormal: normal(), end: solid(look.late, THREE.SRGBColorSpace), endNormal: normal() };
+}
+
 export function woodMaps(species: string, form: WoodForm, gl: THREE.WebGLRenderer): WoodMaps {
   const key = `${species}|${form}`;
   let m = cache.get(key);
+  if (!m && pickQuality(gl).plain) {
+    m = plainMaps(species);
+    cache.set(key, m);
+  }
   if (!m) {
     const t0 = performance.now();
     const face = generate(gl, species, form, "face");
