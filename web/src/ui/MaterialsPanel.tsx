@@ -1,10 +1,53 @@
 import { money } from "../exporters";
 import { SPECIES_SWATCH } from "../three/wood";
-import type { CatalogInfo, DesignResult, DesignSpec, GoodResult, OptionInfo } from "../types";
+import type { CatalogInfo, DesignResult, DesignSpec, GoodResult, OptionInfo, Piece } from "../types";
 import { IconCopy, IconDownload, IconTree, IconWarn } from "./icons";
 
-const ROLE_LABEL: Record<string, string> = { top: "Top", legs: "Legs", aprons: "Aprons" };
+const ROLE_LABEL: Record<string, string> = {
+  top: "Top", legs: "Legs", aprons: "Aprons", ends: "End panels", rail: "Rail", sides: "Sides", shelves: "Shelves",
+  rails: "Back rails",
+};
 const KIND_LABEL: Record<string, string> = { wood: "Solid wood", hardware: "Hardware", finish: "Finish" };
+
+export function roleLabel(role: string, option: OptionInfo) {
+  if (role === "top") return option.surface.label;
+  if (role === "rail" && option.product === "bench") return "Stretcher";
+  return ROLE_LABEL[role] ?? role;
+}
+
+/** Scaled drawing of one bought board and the parts cut from it. */
+function CutDiagram({ piece }: { piece: Piece }) {
+  const [bl, bw] = piece.size_mm;
+  if (!bl || !bw || !piece.strips.length) return null;
+  const W = 300;
+  const scale = W / bl;
+  const H = Math.max(18, bw * scale);
+  return (
+    <svg className="cut-svg" viewBox={`0 0 ${W} ${H}`} width="100%" preserveAspectRatio="xMinYMin meet" role="img"
+      aria-label={`Cut plan for ${piece.name}`}>
+      <rect x="0" y="0" width={W} height={H} className="cut-board" />
+      {piece.strips.flatMap((s) =>
+        s.parts.map((p) => {
+          const x = p.x * scale;
+          const y = p.y * (H / bw);
+          const w = p.l * scale;
+          const h = p.w * (H / bw);
+          return (
+            <g key={p.id}>
+              <rect x={x} y={y} width={w} height={h} className="cut-piece" />
+              {w > 16 && h > 9 && (
+                <text x={x + w / 2} y={y + h / 2} dominantBaseline="central" textAnchor="middle" className="cut-label"
+                  style={{ fontSize: Math.min(11, h * 0.7) }}>
+                  {p.label}
+                </text>
+              )}
+            </g>
+          );
+        }),
+      )}
+    </svg>
+  );
+}
 
 export function MaterialsPanel({
   catalog, option, result, good, spec, update, onCsv, onCopyCuts,
@@ -45,7 +88,7 @@ export function MaterialsPanel({
                   {t.ok ? (
                     <span className="price">{money(t.total, p?.currency ?? "CHF")}</span>
                   ) : (
-                    <span className="price muted">n/a</span>
+                    <span className="price muted">{t.checks_ok ? "n/a" : "fails"}</span>
                   )}
                 </div>
                 <div className="card-sub">{t.pitch}</div>
@@ -58,7 +101,7 @@ export function MaterialsPanel({
                             className="swatch"
                             style={{ background: SPECIES_SWATCH[speciesFromText(m, catalog)] ?? "#ccc" }}
                           />
-                          <span>{ROLE_LABEL[role] ?? role}</span>
+                          <span>{roleLabel(role, option)}</span>
                           <span className="muted">{m}</span>
                         </li>
                       ))}
@@ -79,7 +122,12 @@ export function MaterialsPanel({
                     )}
                   </>
                 ) : (
-                  <div className="reason">{t.reason}</div>
+                  <div className="reason">
+                    {t.reason}
+                    {Object.keys(t.materials).length > 0 && (
+                      <span className="muted"> · {Array.from(new Set(Object.values(t.materials))).join(", ")}</span>
+                    )}
+                  </div>
                 )}
               </button>
             );
@@ -90,11 +138,11 @@ export function MaterialsPanel({
       <section>
         <h3>Fine-tune the wood</h3>
         <div className="role-grid">
-          {option.roles.map((role) => {
+          {Object.keys(option.roles).map((role) => {
             const tierDefault = good?.materials[role]?.species_name;
             return (
               <div className="field" key={role}>
-                <label>{ROLE_LABEL[role] ?? role}</label>
+                <label>{roleLabel(role, option)}</label>
                 <select
                   value={overrides[role] ?? ""}
                   onChange={(e) => {
@@ -128,6 +176,12 @@ export function MaterialsPanel({
                 <IconDownload width={15} height={15} /> CSV
               </button>
             </div>
+            {p.shops.length > 1 && (
+              <p className="fine">
+                From {p.shops.length} shops:{" "}
+                {p.shops.map((sh) => `${sh} ${money(p.by_shop[sh] ?? 0, p.currency)}`).join(" · ")}. {p.notes[p.notes.length - 1]}
+              </p>
+            )}
             {(["wood", "hardware", "finish"] as const).map((kind) => {
               const lines = p.lines.filter((l) => l.kind === kind);
               if (!lines.length) return null;
@@ -148,6 +202,7 @@ export function MaterialsPanel({
                         <small>
                           {l.uses}
                           {l.sku ? ` · Art. ${l.sku}` : ""}
+                          {l.shop && l.shop !== p.shop ? <b className="shop-tag"> · {l.shop}</b> : null}
                           {l.note ? ` · ${l.note}` : ""}
                         </small>
                       </span>
@@ -168,7 +223,8 @@ export function MaterialsPanel({
               </p>
             )}
             <p className="fine">
-              Indicative shelf prices from {p.shop}, {new Date(p.retrieved).toLocaleDateString()}. Check in store before buying.
+              Indicative shelf prices from {p.shops.join(" and ")}, {new Date(p.retrieved).toLocaleDateString()}. Hardware
+              comes in whole packs. Check in store before buying.
             </p>
           </section>
 
@@ -179,17 +235,21 @@ export function MaterialsPanel({
                 <IconCopy width={15} height={15} /> Copy
               </button>
             </div>
-            <p className="fine">{p.cuts} straight cuts. Hand this to the cutting service.</p>
+            <p className="fine">
+              {p.cuts} straight cuts. Hand this to the cutting service; boards are drawn to scale with the grain running
+              left to right.
+            </p>
             {p.pieces.map((pc, i) => (
               <div className="cut" key={i}>
                 <div className="cut-src">{pc.name}</div>
+                <CutDiagram piece={pc} />
                 <div className="cut-parts">
                   {pc.parts.map((id) => {
                     const part = good.parts.find((x) => x.id === id)!;
                     return (
                       <span key={id} className="cut-part">
                         <b>{part.label}</b>{" "}
-                        {part.role === "top"
+                        {pc.strips.length
                           ? `${Math.round(part.length_mm)} × ${Math.round(part.width_mm)}`
                           : Math.round(part.length_mm)}{" "}
                         mm
@@ -199,6 +259,11 @@ export function MaterialsPanel({
                   <span className="cut-off">{pc.offcut}</span>
                 </div>
               </div>
+            ))}
+            {p.notes.slice(1).filter((n) => !n.includes("does not stock")).map((n) => (
+              <p className="fine warn" key={n}>
+                <IconWarn width={14} height={14} /> {n}
+              </p>
             ))}
           </section>
         </>

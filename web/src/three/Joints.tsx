@@ -1,0 +1,240 @@
+import { useFrame } from "@react-three/fiber";
+import { useMemo, useRef, type MutableRefObject, type ReactNode } from "react";
+import * as THREE from "three";
+import type { JointData, PartData } from "../types";
+import { M, toThree, type LiveState } from "./Model";
+
+/**
+ * Fittings drawn at their real size. Sizes come from the connection's catalog params, the joint's
+ * own params and the parts it joins; nothing here is a part size of its own.
+ */
+
+const steel = new THREE.MeshStandardMaterial({ color: "#c9ced3", metalness: 0.75, roughness: 0.32, envMapIntensity: 1.1 });
+const darkSteel = new THREE.MeshStandardMaterial({ color: "#5d636a", metalness: 0.6, roughness: 0.45 });
+const brass = new THREE.MeshStandardMaterial({ color: "#c8a45c", metalness: 0.7, roughness: 0.35 });
+const dowelWood = new THREE.MeshStandardMaterial({ color: "#d9bd8c", roughness: 0.8 });
+const felt = new THREE.MeshStandardMaterial({ color: "#6a625a", roughness: 1 });
+
+const UP = new THREE.Vector3(0, 1, 0);
+const num = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
+const nums = (v: unknown): number[] => (Array.isArray(v) ? v.filter((x): x is number => typeof x === "number") : []);
+/** An API-frame vector (mm, z up) as a three.js offset in metres. */
+const off = (x: number, y: number, z: number) => new THREE.Vector3(x * M, z * M, -y * M);
+/** Thread size from a component id such as hanger-bolt-m8 (mm). */
+const metric = (component: string | undefined, fallback: number) => {
+  const m = component?.match(/-m(\d+)/);
+  return m ? Number(m[1]) : fallback;
+};
+
+/** A cylinder between two points. */
+function Rod({ a, b, r, mat, seg = 14 }: { a: THREE.Vector3; b: THREE.Vector3; r: number; mat: THREE.Material; seg?: number }) {
+  const d = b.clone().sub(a);
+  const len = d.length();
+  if (len < 1e-6) return null;
+  const q = new THREE.Quaternion().setFromUnitVectors(UP, d.normalize());
+  return (
+    <mesh material={mat} position={a.clone().add(b).multiplyScalar(0.5)} quaternion={q} castShadow>
+      <cylinderGeometry args={[r, r, len, seg]} />
+    </mesh>
+  );
+}
+
+/** Rotation whose local X is `x` and local Y is world up (x is horizontal). */
+function basis(x: THREE.Vector3): THREE.Quaternion {
+  const X = x.clone().setY(0).normalize();
+  const Z = new THREE.Vector3().crossVectors(X, UP).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, UP, Z));
+}
+
+/** Boxes and rods in a local frame; positions in metres. */
+function Local({ q, children }: { q: THREE.Quaternion; children: ReactNode }) {
+  return <group quaternion={q}>{children}</group>;
+}
+
+function Box({ at, size, mat }: { at: [number, number, number]; size: [number, number, number]; mat: THREE.Material }) {
+  return (
+    <mesh material={mat} position={at} castShadow>
+      <boxGeometry args={size} />
+    </mesh>
+  );
+}
+
+/** A screw head: a short cylinder along local `axis`. */
+function Head({ at, axis, r = 0.0035 }: { at: THREE.Vector3; axis: THREE.Vector3; r?: number }) {
+  return <Rod a={at} b={at.clone().addScaledVector(axis, 0.0012)} r={r} mat={darkSteel} seg={10} />;
+}
+
+/** Slotted angle or anchor angle: an L of two flanges, `a` along local X, `b` down, `w` wide. */
+function Angle({ a, b, w, slot, flangeOut }: { a: number; b: number; w: number; slot: boolean; flangeOut: 1 | -1 }) {
+  const t = 0.0016;
+  const s = flangeOut; // +1: horizontal flange runs along +X (under a top); -1: back from a wall at X = 0
+  return (
+    <>
+      <Box at={[(s * a) / 2, -t / 2, 0]} size={[a, t, w]} mat={steel} />
+      <Box at={[(s * t) / 2, -b / 2, 0]} size={[t, b, w]} mat={steel} />
+      {slot && <Box at={[s * a * 0.62, -t - 0.0001, 0]} size={[a * 0.42, 0.0004, w * 0.16]} mat={darkSteel} />}
+      <Head at={new THREE.Vector3(s * a * 0.3, -t, w * 0.25)} axis={new THREE.Vector3(0, -1, 0)} />
+      <Head at={new THREE.Vector3(s * t, -b * 0.55, -w * 0.25)} axis={new THREE.Vector3(s, 0, 0)} />
+    </>
+  );
+}
+
+function body(j: JointData, parts: Map<string, PartData>, params: Record<string, unknown>): ReactNode {
+  const d3 = toThree(j.direction).normalize();
+  const P = j.position;
+  const [pa, pb] = j.parts.map((id) => parts.get(id));
+  const hw = (prefix: string) => j.hardware.find((h) => h.component.startsWith(prefix));
+
+  switch (j.connection) {
+    case "CN-02": {
+      // Wooden dowels across the joint line, half in each part.
+      const dd = num(params.dowel_d_mm, 8) * M;
+      const len = num(params.dowel_len_mm, 35) * M;
+      const at: THREE.Vector3[] = [];
+      if (pb && nums(j.params.dowels_from_front_mm).length) {
+        for (const f of nums(j.params.dowels_from_front_mm)) at.push(off(0, pb.center[1] - pb.size[1] / 2 + f - P[1], 0));
+      } else if (pb && nums(j.params.dowels_from_top_mm).length) {
+        const top = pb.center[2] + pb.size[2] / 2;
+        for (const f of nums(j.params.dowels_from_top_mm)) at.push(off(0, 0, top - f - P[2]));
+      } else at.push(new THREE.Vector3());
+      return at.map((c, i) => (
+        <Rod key={i} a={c.clone().addScaledVector(d3, -len / 2)} b={c.clone().addScaledVector(d3, len / 2)} r={dd / 2} mat={dowelWood} />
+      ));
+    }
+    case "CN-05": {
+      // Connector bolt through the end panel into the rail's end, caught by a cross dowel.
+      const boltD = metric(hw("connector-bolt")?.component, 6) * M;
+      const len = num(params.bolt_len_mm, 100) * M;
+      const crossR = (num(params.cross_bore_mm, 10) / 2) * M;
+      const crossAt = num(params.cross_from_end_mm, 55) * M;
+      const panelT = pa ? Math.abs(pa.size[0] * j.direction[0]) + Math.abs(pa.size[1] * j.direction[1]) : 20;
+      const railT = pb ? Math.abs(pb.size[1] * j.direction[0]) + Math.abs(pb.size[0] * j.direction[1]) : 20;
+      const across = new THREE.Vector3().crossVectors(d3, UP).normalize();
+      const by = num(j.params.bolt_y, P[1]);
+      return nums(j.params.bolts_z).map((bz, i) => {
+        const c = off(0, by - P[1], bz - P[2]);
+        const outer = c.clone().addScaledVector(d3, -panelT * M);
+        const cross = c.clone().addScaledVector(d3, crossAt);
+        return (
+          <group key={i}>
+            <Rod a={outer} b={outer.clone().addScaledVector(d3, len)} r={boltD / 2} mat={steel} />
+            <Rod a={outer.clone().addScaledVector(d3, -0.0018)} b={outer} r={boltD * 1.25} mat={darkSteel} seg={20} />
+            <Rod
+              a={cross.clone().addScaledVector(across, (-railT / 2) * M)}
+              b={cross.clone().addScaledVector(across, (railT / 2) * M)}
+              r={crossR}
+              mat={brass}
+            />
+          </group>
+        );
+      });
+    }
+    case "CN-07": {
+      // Corner bracket in the apron kerfs, hanger bolt into the leg, washer and cap nut inside.
+      const ends = (j.params.ends as number[][] | undefined) ?? [];
+      if (ends.length !== 2) return null;
+      const A = off(ends[0][0] - P[0], ends[0][1] - P[1], 0);
+      const B = off(ends[1][0] - P[0], ends[1][1] - P[1], 0);
+      const h = (pb ? pb.size[2] : 60) * 0.6 * M;
+      const span = A.distanceTo(B);
+      const q = basis(B.clone().sub(A));
+      const mid = A.clone().add(B).multiplyScalar(0.5);
+      const boltR = (metric(hw("hanger-bolt")?.component, 8) / 2) * M;
+      const reach = num(params.bracket_reach_mm, 50) * M;
+      return (
+        <>
+          <group position={mid} quaternion={q}>
+            <Box at={[0, 0, 0]} size={[span, h, 0.0025]} mat={steel} />
+          </group>
+          <Rod a={mid.clone().addScaledVector(d3, -0.012)} b={mid.clone().addScaledVector(d3, reach * 1.4)} r={boltR} mat={steel} />
+          <Rod a={mid.clone().addScaledVector(d3, -0.003)} b={mid.clone().addScaledVector(d3, -0.0015)} r={boltR * 2.1} mat={steel} seg={18} />
+          <Rod a={mid.clone().addScaledVector(d3, -0.013)} b={mid.clone().addScaledVector(d3, -0.003)} r={boltR * 1.6} mat={darkSteel} seg={6} />
+        </>
+      );
+    }
+    case "CN-08": {
+      // Mounting plate under the top; the leg's hanger bolt screws into its threaded collar.
+      const [pl, pw] = nums(params.plate_size_mm).length === 2 ? nums(params.plate_size_mm) : [140, 80];
+      const pt = num(params.plate_thickness_mm, 3) * M;
+      const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+      return (
+        <>
+          <Box at={[0, -pt / 2, 0]} size={[pl * M, pt, pw * M]} mat={steel} />
+          <Rod a={new THREE.Vector3(0, -pt, 0)} b={new THREE.Vector3(0, -pt - 0.009, 0)} r={0.0085} mat={steel} seg={6} />
+          {corners.map(([sx, sz], i) => (
+            <Head key={i} at={new THREE.Vector3(sx * pl * M * 0.38, -pt, sz * pw * M * 0.32)} axis={new THREE.Vector3(0, -1, 0)} />
+          ))}
+        </>
+      );
+    }
+    case "CN-11": {
+      const [a, b, w] = nums(params.angle_size_mm).length === 3 ? nums(params.angle_size_mm) : [32, 32, 40];
+      return (
+        <Local q={basis(d3)}>
+          <Angle a={a * M} b={b * M} w={w * M} slot flangeOut={1} />
+        </Local>
+      );
+    }
+    case "CN-19": {
+      const r = (num(params.glide_diameter_mm, 24) / 2) * M;
+      return <Rod a={new THREE.Vector3(0, 0, 0)} b={new THREE.Vector3(0, 0.003, 0)} r={r} mat={felt} seg={24} />;
+    }
+    case "CN-20": {
+      const r = (num(params.hole_d_mm, 5) / 2) * M;
+      const depth = num(params.hole_depth_mm, 12) * M;
+      const len = num(params.pin_len_mm, 24) * M;
+      return <Rod a={d3.clone().multiplyScalar(-depth)} b={d3.clone().multiplyScalar(len - depth)} r={r} mat={steel} seg={10} />;
+    }
+    case "CN-21": {
+      const [a, b, w] = nums(params.angle_size_mm).length === 3 ? nums(params.angle_size_mm) : [32, 32, 40];
+      return (
+        <Local q={basis(d3)}>
+          <Angle a={a * M} b={b * M} w={w * M} slot={false} flangeOut={-1} />
+        </Local>
+      );
+    }
+    default:
+      return (
+        <mesh material={steel}>
+          <sphereGeometry args={[0.006, 12, 8]} />
+        </mesh>
+      );
+  }
+}
+
+export function JointGlyph({
+  joint, parts, live, params,
+}: {
+  joint: JointData;
+  parts: Map<string, PartData>;
+  live: MutableRefObject<LiveState>;
+  params: Record<string, unknown>;
+}) {
+  const ref = useRef<THREE.Group>(null);
+  const base = useMemo(() => toThree(joint.position), [joint.position.join(",")]); // eslint-disable-line
+  const ex = useMemo(() => toThree(joint.explode), [joint.explode.join(",")]); // eslint-disable-line
+  const content = useMemo(
+    () => body(joint, parts, params),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [joint, parts, params],
+  );
+  useFrame(() => {
+    if (!ref.current) return;
+    let f = 0;
+    let n = 0;
+    for (const id of joint.parts) {
+      const v = live.current.factor.get(id);
+      if (v !== undefined) {
+        f += v;
+        n++;
+      }
+    }
+    const k = n ? f / n : (live.current.factor.get("*") ?? 0);
+    ref.current.position.copy(base).addScaledVector(ex, k);
+  });
+  return (
+    <group ref={ref} position={base}>
+      {content}
+    </group>
+  );
+}

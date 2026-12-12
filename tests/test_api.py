@@ -23,12 +23,17 @@ def test_catalog_lists_products_options_tiers_and_size_marks(client):
     assert bench["heights"]["2"]["height_mm"] == 310 and bench["surface"]["label"] == "Seat"
     shelf = next(o for o in j["options"] if o["id"] == "SH-A")
     assert shelf["labels"]["length_mm"] == "Width" and "shelves" in shelf["controls"]
+    # The 3D view sizes its fittings from the catalog, not from numbers in the frontend.
+    assert j["connections"]["CN-11"]["params"]["angle_size_mm"] == [32, 32, 40]
+    assert "holes" not in j["connections"]["CN-02"]["params"]
 
 
 def test_design_returns_model_shopping_list_and_manual(client):
     j = client.post("/api/design", json={"option": "PT-A"}).json()
     assert j["ok"]
     assert len(j["parts"]) == 9
+    # Glued boards and planed timber look different in 3D: the part says which it is.
+    assert {p["stock_category"] for p in j["parts"]} == {"Board", "Timber"}
     assert j["purchase"]["currency"] == "CHF"
     assert j["purchase"]["totals"]["total"] > 0
     assert len(j["steps"]) >= 6
@@ -45,7 +50,7 @@ def test_failing_design_returns_preview_and_checks_but_no_outputs(client):
 def test_shelf_design(client):
     j = client.post("/api/design", json={"option": "SH-A", "height_mm": 1800, "shelves": 6}).json()
     assert j["ok"], j["errors"]
-    assert j["title"] == "Shelf Open" and j["dimensions"]["height_mm"] == 1800
+    assert j["title"] == "Open shelf" and j["dimensions"]["height_mm"] == 1800
     assert any(p["strips"] for p in j["purchase"]["pieces"])
 
 

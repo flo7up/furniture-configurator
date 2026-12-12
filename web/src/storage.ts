@@ -133,7 +133,7 @@ export function download(filename: string, content: string | Blob, type = "appli
 }
 
 export function slug(name: string): string {
-  return (name || "play-table").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "play-table";
+  return (name || "design").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "design";
 }
 
 export function designFile(name: string, spec: DesignSpec): string {
@@ -147,7 +147,7 @@ export function designFile(name: string, spec: DesignSpec): string {
 export async function readDesignFile(file: File): Promise<{ name: string; spec: DesignSpec }> {
   const data = JSON.parse(await file.text());
   if (data?.format !== FILE_FORMAT || typeof data?.spec?.option !== "string") {
-    throw new Error("This file is not a saved play-table design.");
+    throw new Error("This file is not a saved design from this designer.");
   }
   return { name: String(data.name ?? ""), spec: data.spec as DesignSpec };
 }

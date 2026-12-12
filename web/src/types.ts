@@ -8,6 +8,9 @@ export interface DesignSpec {
   size_mark?: number | null;
   length_mm?: number | null;
   width_mm?: number | null;
+  height_mm?: number | null;
+  shelves?: number | null;
+  sit_on?: boolean;
   tier?: string | null;
   species?: Record<string, string>;
   leg_section_mm?: number | null;
@@ -15,8 +18,21 @@ export interface DesignSpec {
   shop?: string;
 }
 
+export type Control =
+  | "size_mark" | "length_mm" | "width_mm" | "height_mm" | "shelves" | "leg_section_mm" | "leg_inset_mm" | "sit_on";
+
+export interface Preset {
+  label: string;
+  length_mm?: number;
+  width_mm?: number;
+  height_mm?: number;
+  shelves?: number;
+  leg_inset_mm?: number;
+}
+
 export interface OptionInfo {
   id: string;
+  product: string;
   name: string;
   tagline: string;
   concept: string;
@@ -24,10 +40,27 @@ export interface OptionInfo {
   cons: string;
   tool_tier: string;
   structure: { id: string; pattern: string };
-  defaults: { size_mark: number; length_mm: number; width_mm: number; tier: string; leg_inset_mm: number };
+  defaults: {
+    size_mark?: number; length_mm: number; width_mm: number; height_mm?: number; shelves?: number;
+    tier: string; leg_inset_mm: number;
+  };
   limits: Record<string, [number, number]>;
   size_marks: number[];
-  roles: string[];
+  heights: Record<string, { seat_height_mm: number; table_height_mm: number; height_mm: number; label: string }>;
+  height_from: "table" | "seat" | "free";
+  surface: { label: string; mark: string };
+  controls: Control[];
+  presets: Preset[];
+  labels: Record<string, string>;
+  roles: Record<string, { kind: string | null; tier_role: string }>;
+}
+
+export interface ProductInfo {
+  id: string;
+  name: string;
+  noun: string;
+  blurb: string;
+  options: string[];
 }
 
 export interface SizeMark {
@@ -53,11 +86,13 @@ export interface SpeciesInfo {
 }
 
 export interface CatalogInfo {
+  products: ProductInfo[];
   options: OptionInfo[];
   size_marks: SizeMark[];
   tiers: TierInfo[];
   species: SpeciesInfo[];
-  shops: { id: string; shop: string; currency: string; retrieved: string }[];
+  shops: { id: string; shop: string; currency: string; retrieved: string; hardware_only: boolean }[];
+  connections: Record<string, { name: string; params: Record<string, unknown> }>;
   rules: Record<string, string>;
 }
 
@@ -65,9 +100,11 @@ export interface PartData {
   id: string;
   label: string;
   role: string;
+  kind?: string;
   name: string;
   stock: string;
   stock_item: string;
+  stock_category?: string;
   species: string;
   species_name: string;
   length_mm: number;
@@ -87,7 +124,7 @@ export interface JointData {
   position: Vec3;
   direction: Vec3;
   explode: Vec3;
-  hardware: { component: string; label: string; stock: string; qty: number }[];
+  hardware: { component: string; label: string; stock: string; qty: number; length_mm?: number | null }[];
   params: Record<string, unknown>;
 }
 
@@ -102,6 +139,7 @@ export interface BuyLine {
   url: string;
   uses: string;
   note: string;
+  shop: string;
 }
 
 export interface TierQuote {
@@ -114,6 +152,24 @@ export interface TierQuote {
   hardwood_share: number;
   reason: string;
   fallbacks: string[];
+  checks_ok: boolean;
+  failed: string[];
+  warnings: string[];
+}
+
+export type CheckStatus = "pass" | "warn" | "fail" | "info";
+
+export interface CheckResult {
+  rule: string;
+  title: string;
+  status: CheckStatus;
+  summary: string;
+  measured: string;
+  limit: string;
+  basis: string;
+  source: string;
+  fix: string;
+  focus: string[];
 }
 
 export interface Step {
@@ -146,13 +202,46 @@ export interface MaterialInfo {
   thickness_mm: number;
 }
 
+export interface CutStrip {
+  length_mm: number;
+  parts: { id: string; label: string; x: number; y: number; l: number; w: number }[];
+}
+
+export interface Piece {
+  sku: string;
+  name: string;
+  size_mm: number[];
+  parts: string[];
+  labels: string[];
+  cuts: number;
+  offcut: string;
+  strips: CutStrip[];
+}
+
+export interface Purchase {
+  shop: string;
+  currency: string;
+  retrieved: string;
+  lines: BuyLine[];
+  pieces: Piece[];
+  cuts: number;
+  totals: Record<string, number>;
+  unpriced: string[];
+  notes: string[];
+  shops: string[];
+  by_shop: Record<string, number>;
+}
+
 export interface DesignResult {
   spec: Required<Omit<DesignSpec, "species">> & { species: Record<string, string> };
   ok: boolean;
   errors: string[];
   tiers: TierQuote[];
   leg_sections: number[];
+  checks: CheckResult[];
   title?: string;
+  product?: string;
+  preview?: boolean;
   structure?: string;
   dimensions?: { length_mm: number; width_mm: number; height_mm: number };
   seat_height_mm?: number;
@@ -162,23 +251,21 @@ export interface DesignResult {
   joints?: JointData[];
   measurements?: Measurement[];
   notes?: string[];
-  purchase?: {
-    shop: string;
-    currency: string;
-    retrieved: string;
-    lines: BuyLine[];
-    pieces: { sku: string; name: string; parts: string[]; labels: string[]; cuts: number; offcut: string }[];
-    cuts: number;
-    totals: Record<string, number>;
-    unpriced: string[];
-    notes: string[];
-  };
+  purchase?: Purchase;
   steps?: Step[];
 }
 
+/** A result with geometry: buildable, or a preview of a design that fails a check. */
+export type ModelResult = DesignResult &
+  Required<Pick<DesignResult, "parts" | "joints" | "dimensions" | "materials" | "measurements" | "title" | "product">>;
+
 /** A successful result: everything the viewer and panels need is present. */
-export type GoodResult = DesignResult & Required<Pick<DesignResult, "parts" | "joints" | "purchase" | "steps" | "dimensions" | "materials" | "measurements">>;
+export type GoodResult = ModelResult & Required<Pick<DesignResult, "purchase" | "steps">>;
+
+export function hasModel(r: DesignResult | null): r is ModelResult {
+  return !!r && !!r.parts && !!r.joints && !!r.dimensions;
+}
 
 export function isGood(r: DesignResult | null): r is GoodResult {
-  return !!r && r.ok && !!r.parts && !!r.purchase && !!r.steps;
+  return !!r && r.ok && hasModel(r) && !!r.purchase && !!r.steps;
 }

@@ -1,5 +1,5 @@
-import type { CatalogInfo, DesignResult, DesignSpec, OptionInfo } from "../types";
-import { TablePictogram } from "./icons";
+import type { CatalogInfo, Control, DesignResult, DesignSpec, OptionInfo, Preset } from "../types";
+import { ProductPictogram, StructurePictogram } from "./icons";
 
 export const MARK_COLOURS: Record<string, string> = {
   White: "#f4f4f2", Orange: "#f08a24", Violet: "#8c5cc4", Yellow: "#e9c43a",
@@ -10,9 +10,12 @@ const TOOL_TIER: Record<string, string> = { T0: "Drill only", T1: "Drill + saw",
 
 export interface Values {
   option: string;
-  size_mark: number;
+  size_mark: number | null;
   length_mm: number;
   width_mm: number;
+  height_mm: number | null;
+  shelves: number | null;
+  sit_on: boolean;
   tier: string;
   leg_section_mm: number | null;
   leg_inset_mm: number;
@@ -36,13 +39,14 @@ function Slider({
             min={min}
             max={max}
             step={step}
+            aria-label={label}
             onChange={(e) => {
               const v = Number(e.target.value);
               if (Number.isFinite(v)) onChange(v);
             }}
             onBlur={(e) => onChange(Math.min(max, Math.max(min, Math.round(Number(e.target.value) / step) * step)))}
           />
-          <span>{unit}</span>
+          {unit && <span>{unit}</span>}
         </div>
       </div>
       <input
@@ -51,6 +55,7 @@ function Slider({
         max={max}
         step={step}
         value={value}
+        aria-label={`${label} slider`}
         onChange={(e) => onChange(Number(e.target.value))}
         style={{ ["--p" as string]: `${((value - min) / (max - min)) * 100}%` }}
       />
@@ -63,8 +68,22 @@ function Slider({
   );
 }
 
+function presetMatches(p: Preset, v: Values) {
+  return (
+    (p.length_mm === undefined || p.length_mm === v.length_mm) &&
+    (p.width_mm === undefined || p.width_mm === v.width_mm) &&
+    (p.height_mm === undefined || p.height_mm === v.height_mm) &&
+    (p.shelves === undefined || p.shelves === v.shelves)
+  );
+}
+
+function presetText(p: Preset) {
+  const parts = [p.length_mm, p.width_mm, p.height_mm].filter((x) => x !== undefined);
+  return parts.join("×");
+}
+
 export function DesignPanel({
-  catalog, option, values, result, update, setOption,
+  catalog, option, values, result, update, setOption, setProduct,
 }: {
   catalog: CatalogInfo;
   option: OptionInfo;
@@ -72,123 +91,206 @@ export function DesignPanel({
   result: DesignResult | null;
   update: (patch: Partial<DesignSpec>) => void;
   setOption: (id: string) => void;
+  setProduct: (id: string) => void;
 }) {
+  const has = (c: Control) => option.controls.includes(c);
   const marks = catalog.size_marks.filter((m) => option.size_marks.includes(m.size_mark));
   const lim = option.limits;
-  const presets = [
-    { label: "Compact", l: 600, w: 450 },
-    { label: "Standard", l: 800, w: 600 },
-    { label: "Long", l: 1000, w: 600 },
-    { label: "Large", l: 1200, w: 700 },
-  ].filter((p) => p.l >= lim.length_mm[0] && p.l <= lim.length_mm[1] && p.w >= lim.width_mm[0] && p.w <= lim.width_mm[1]);
+  const product = catalog.products.find((p) => p.id === option.product);
+  const styles = catalog.options.filter((o) => o.product === option.product);
   const sections = result?.leg_sections ?? [];
-  const measurements = result?.ok ? result.measurements ?? [] : [];
+  const measurements = result?.measurements ?? [];
+  const label = (k: string) => option.labels[k] ?? k;
+  const slab = option.structure.id === "ST-03";
+  const ageTitle = option.product === "desk" ? "Who it is for" : option.product === "bench" ? "Child's age (seat height)" : "Child's age";
 
   return (
     <div className="panel-body">
       <section>
-        <h3>Style</h3>
-        <div className="cards two">
-          {catalog.options.map((o) => (
+        <h3>What are you building?</h3>
+        <div className="cards products">
+          {catalog.products.map((p) => (
             <button
-              key={o.id}
-              className={"card option" + (o.id === option.id ? " active" : "")}
-              onClick={() => setOption(o.id)}
+              key={p.id}
+              className={"card product" + (p.id === option.product ? " active" : "")}
+              onClick={() => setProduct(p.id)}
+              aria-pressed={p.id === option.product}
             >
-              <TablePictogram structure={o.structure.id} />
-              <div className="card-title">{o.name}</div>
-              <div className="card-sub">{o.tagline}</div>
-              <div className="badges">
-                <span className="badge">{TOOL_TIER[o.tool_tier] ?? o.tool_tier}</span>
-                <span className="badge ghost">{o.id}</span>
-              </div>
+              <ProductPictogram product={p.id} />
+              <div className="card-title">{p.name}</div>
             </button>
           ))}
         </div>
-        <p className="fine">
-          <b>+</b> {option.pros}. <b>−</b> {option.cons}.
-        </p>
+        {product && <p className="fine">{product.blurb}.</p>}
       </section>
 
-      <section>
-        <h3>Child's age</h3>
-        <div className="marks">
-          {marks.map((m) => (
-            <button
-              key={m.size_mark}
-              className={"mark" + (m.size_mark === values.size_mark ? " active" : "")}
-              onClick={() => update({ size_mark: m.size_mark })}
-              title={`Size mark ${m.size_mark} (${m.colour})`}
-            >
-              <span className="dot" style={{ background: MARK_COLOURS[m.colour] ?? "#ccc" }} />
-              <span className="mark-age">{m.age_indication.replace(" years", "")}</span>
-              <span className="mark-sub">yrs</span>
-              <span className="mark-h">{m.table_height_mm} mm</span>
-            </button>
-          ))}
-        </div>
-        <p className="fine">
-          Table and seat heights follow the EN 1729-1 size marks (from secondary sources until the standard is bought).
-        </p>
-      </section>
+      {styles.length > 1 && (
+        <section>
+          <h3>Style</h3>
+          <div className="cards two">
+            {styles.map((o) => (
+              <button
+                key={o.id}
+                className={"card option" + (o.id === option.id ? " active" : "")}
+                onClick={() => setOption(o.id)}
+              >
+                <StructurePictogram structure={o.structure.id} product={o.product} />
+                <div className="card-title">{o.name}</div>
+                <div className="card-sub">{o.tagline}</div>
+                <div className="badges">
+                  <span className="badge">{TOOL_TIER[o.tool_tier] ?? o.tool_tier}</span>
+                  <span className="badge ghost">{o.id}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+          <p className="fine">
+            <b>+</b> {option.pros}. <b>−</b> {option.cons}.
+          </p>
+        </section>
+      )}
+      {styles.length === 1 && (
+        <section>
+          <p className="fine">
+            <b>{option.name}:</b> {option.tagline}. <b>+</b> {option.pros}. <b>−</b> {option.cons}.
+          </p>
+        </section>
+      )}
+
+      {has("size_mark") && marks.length > 0 && (
+        <section>
+          <h3>{ageTitle}</h3>
+          <div className="marks">
+            {marks.map((m) => {
+              const h = option.heights[String(m.size_mark)];
+              const age = h?.label || m.age_indication.replace(" years", "");
+              return (
+                <button
+                  key={m.size_mark}
+                  className={"mark" + (m.size_mark === values.size_mark ? " active" : "")}
+                  onClick={() => update({ size_mark: m.size_mark })}
+                  title={`Size mark ${m.size_mark} (${m.colour})`}
+                >
+                  <span className="dot" style={{ background: MARK_COLOURS[m.colour] ?? "#ccc" }} />
+                  <span className="mark-age">{age}</span>
+                  <span className="mark-sub">{h?.label ? "" : "yrs"}</span>
+                  <span className="mark-h">{h?.height_mm ?? m.table_height_mm} mm</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="fine">
+            {option.height_from === "seat" ? "Seat" : "Table"} heights follow the EN 1729-1 size marks (from secondary
+            sources until the standard is bought)
+            {Object.values(option.heights).some((h) => h.label) ? "; the adult desk uses 740 mm (NEN 527)." : "."}
+          </p>
+        </section>
+      )}
 
       <section>
-        <h3>Size of the top</h3>
-        <Slider
-          label="Length"
-          value={values.length_mm}
-          min={lim.length_mm[0]}
-          max={lim.length_mm[1]}
-          onChange={(v) => update({ length_mm: v })}
-          hint="grain runs this way"
-        />
-        <Slider
-          label="Depth"
-          value={values.width_mm}
-          min={lim.width_mm[0]}
-          max={lim.width_mm[1]}
-          onChange={(v) => update({ width_mm: v })}
-        />
-        <div className="presets">
-          {presets.map((p) => (
-            <button
-              key={p.label}
-              className={"chip" + (p.l === values.length_mm && p.w === values.width_mm ? " active" : "")}
-              onClick={() => update({ length_mm: p.l, width_mm: p.w })}
-            >
-              {p.label} <span>{p.l}×{p.w}</span>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section>
-        <h3>Legs</h3>
-        {sections.length > 0 && (
-          <div className="field">
-            <label>Leg thickness</label>
-            <div className="seg">
-              {sections.map((s) => {
-                const actual = result?.ok ? result.materials?.legs?.width_mm : null;
-                const active = (values.leg_section_mm ?? actual) === s;
-                return (
-                  <button key={s} className={active ? "active" : ""} onClick={() => update({ leg_section_mm: s })}>
-                    {s} × {s}
-                  </button>
-                );
-              })}
-            </div>
+        <h3>{option.product === "shelf" ? "Size" : `Size of the ${option.surface.label.toLowerCase()}`}</h3>
+        {has("length_mm") && (
+          <Slider
+            label={label("length_mm")}
+            value={values.length_mm}
+            min={lim.length_mm[0]}
+            max={lim.length_mm[1]}
+            onChange={(v) => update({ length_mm: v })}
+            hint={option.product === "shelf" ? "shelves span this way" : "grain runs this way"}
+          />
+        )}
+        {has("width_mm") && (
+          <Slider
+            label={label("width_mm")}
+            value={values.width_mm}
+            min={lim.width_mm[0]}
+            max={lim.width_mm[1]}
+            onChange={(v) => update({ width_mm: v })}
+          />
+        )}
+        {has("height_mm") && values.height_mm !== null && lim.height_mm && (
+          <Slider
+            label={label("height_mm")}
+            value={values.height_mm}
+            min={lim.height_mm[0]}
+            max={lim.height_mm[1]}
+            onChange={(v) => update({ height_mm: v })}
+          />
+        )}
+        {has("shelves") && values.shelves !== null && lim.shelves && (
+          <Slider
+            label={label("shelves")}
+            value={values.shelves}
+            min={lim.shelves[0]}
+            max={lim.shelves[1]}
+            step={1}
+            unit=""
+            hint="fixed top and bottom included"
+            onChange={(v) => update({ shelves: v })}
+          />
+        )}
+        {option.presets.length > 0 && (
+          <div className="presets">
+            {option.presets.map((p) => (
+              <button
+                key={p.label}
+                className={"chip" + (presetMatches(p, values) ? " active" : "")}
+                onClick={() => {
+                  const { label: _l, ...patch } = p;
+                  update(patch);
+                }}
+              >
+                {p.label} <span>{presetText(p)}</span>
+              </button>
+            ))}
           </div>
         )}
-        <Slider
-          label="Leg inset from the edge"
-          value={values.leg_inset_mm}
-          min={lim.leg_inset_mm?.[0] ?? 0}
-          max={lim.leg_inset_mm?.[1] ?? 100}
-          step={5}
-          onChange={(v) => update({ leg_inset_mm: v })}
-        />
       </section>
+
+      {(has("leg_section_mm") || has("leg_inset_mm")) && (
+        <section>
+          <h3>{slab ? "End panels" : "Legs"}</h3>
+          {has("leg_section_mm") && sections.length > 0 && (
+            <div className="field">
+              <label>Leg thickness</label>
+              <div className="seg">
+                {sections.map((s) => {
+                  const actual = result?.materials?.legs?.width_mm ?? null;
+                  const active = (values.leg_section_mm ?? actual) === s;
+                  return (
+                    <button key={s} className={active ? "active" : ""} onClick={() => update({ leg_section_mm: s })}>
+                      {s} × {s}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          {has("leg_inset_mm") && (
+            <Slider
+              label={slab ? "End panel inset from the ends" : "Leg inset from the edge"}
+              value={values.leg_inset_mm}
+              min={lim.leg_inset_mm?.[0] ?? 0}
+              max={lim.leg_inset_mm?.[1] ?? 100}
+              step={5}
+              onChange={(v) => update({ leg_inset_mm: v })}
+            />
+          )}
+        </section>
+      )}
+
+      {has("sit_on") && (
+        <section>
+          <label className="switch">
+            <input type="checkbox" checked={values.sit_on} onChange={(e) => update({ sit_on: e.target.checked })} />
+            <span className="switch-track" aria-hidden />
+            <span>
+              <b>Children may sit on the top</b>
+              <small>Also checks it as a seat: sitting down hard on the edge, and joints that may not carry a seat.</small>
+            </span>
+          </label>
+        </section>
+      )}
 
       {measurements.length > 0 && (
         <section>

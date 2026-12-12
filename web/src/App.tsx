@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fetchCatalog, fetchDesign } from "./api";
-import { money, shoppingCsv } from "./exporters";
+import { cutListText, money, shoppingCsv } from "./exporters";
 import {
   compactSpec, decodeHash, deleteDesign, designFile, download, encodeHash, listDesigns, loadDraft, newId,
   putDesign, readDesignFile, shareUrl, slug, storeDraft, type SavedDesign,
 } from "./storage";
-import type { ViewState } from "./three/TableModel";
-import { Viewer, type ViewerHandle } from "./three/Viewer";
-import { isGood, type CatalogInfo, type DesignResult, type DesignSpec, type GoodResult } from "./types";
+import { PRESETS, type CameraPreset } from "./three/camera";
+import type { ViewState } from "./three/Model";
+import { Viewer, type CameraCommand, type ViewerHandle } from "./three/Viewer";
+import {
+  hasModel, isGood, type CatalogInfo, type DesignResult, type DesignSpec, type ModelResult, type OptionInfo,
+} from "./types";
+import { checkVerdict, ChecksPanel, StatusIcon } from "./ui/ChecksPanel";
 import { DesignPanel, MARK_COLOURS, type Values } from "./ui/DesignPanel";
 import { DesignsDrawer } from "./ui/DesignsDrawer";
 import { GuidePanel } from "./ui/GuidePanel";
@@ -17,7 +21,7 @@ import {
 import { MaterialsPanel } from "./ui/MaterialsPanel";
 import { PrintManual } from "./ui/PrintManual";
 
-type Tab = "design" | "materials" | "guide";
+type Tab = "design" | "checks" | "materials" | "guide";
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 const frames = async (n: number) => {
@@ -32,6 +36,9 @@ function initialState(): { spec: DesignSpec; name: string; savedId: string | nul
   return { spec: { option: "PT-A" }, name: "", savedId: null };
 }
 
+const within = (o: OptionInfo, k: string, v: number | null | undefined) =>
+  v !== null && v !== undefined && !!o.limits[k] && v >= o.limits[k][0] && v <= o.limits[k][1];
+
 export default function App() {
   const init = useMemo(initialState, []);
   const [catalog, setCatalog] = useState<CatalogInfo | null>(null);
@@ -44,23 +51,34 @@ export default function App() {
     return d ? JSON.stringify(compactSpec(d.spec)) + d.name : "";
   });
   const [result, setResult] = useState<DesignResult | null>(null);
-  const [good, setGood] = useState<GoodResult | null>(null);
+  // The last result with geometry: kept on screen (greyed) while a design can't be built at all.
+  const [model, setModel] = useState<ModelResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<Tab>("design");
   const [step, setStep] = useState(0);
   const [exploded, setExploded] = useState(false);
   const [dims, setDims] = useState(true);
-  const [seat, setSeat] = useState(true);
+  const [pair, setPair] = useState(true);
   const [hovered, setHovered] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [checkFocus, setCheckFocus] = useState<string | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [designs, setDesigns] = useState<SavedDesign[]>(() => listDesigns());
   const [toast, setToast] = useState<string | null>(null);
-  const [resetKey, setResetKey] = useState(0);
+  const [cam, setCam] = useState<CameraCommand>({ preset: "persp", n: 0 });
   const [printing, setPrinting] = useState(false);
   const [capture, setCapture] = useState<{ step: number | null; instant: boolean } | null>(null);
   const [printData, setPrintData] = useState<{ cover: string; images: string[] } | null>(null);
   const viewer = useRef<ViewerHandle>(null);
+  const alertRef = useRef<HTMLDivElement>(null);
+  const [inset, setInset] = useState(0);
+  // Frame the model below a message that covers the top of the stage.
+  useLayoutEffect(() => {
+    const el = alertRef.current;
+    setInset(el ? Math.max(0, el.offsetTop + el.offsetHeight - 80) : 0);
+  });
+
+  const reframe = useCallback((preset?: CameraPreset) => setCam((c) => ({ preset: preset ?? c.preset, n: c.n + 1 })), []);
 
   useEffect(() => {
     fetchCatalog().then(setCatalog, (e) => setLoadError(String(e.message ?? e)));
@@ -75,7 +93,7 @@ export default function App() {
       fetchDesign(spec, ctrl.signal)
         .then((r) => {
           setResult(r);
-          if (isGood(r)) setGood(r);
+          if (hasModel(r)) setModel(r);
           setBusy(false);
         })
         .catch((e) => {
@@ -105,69 +123,105 @@ export default function App() {
   }, []);
 
   const option = catalog?.options.find((o) => o.id === spec.option) ?? catalog?.options[0];
+  const product = catalog?.products.find((p) => p.id === option?.product);
   const values: Values | null = useMemo(() => {
     if (!option) return null;
     const resolved = result && result.spec.option === option.id ? result.spec : null;
+    const d = option.defaults;
     return {
       option: option.id,
-      size_mark: spec.size_mark ?? resolved?.size_mark ?? option.defaults.size_mark,
-      length_mm: spec.length_mm ?? resolved?.length_mm ?? option.defaults.length_mm,
-      width_mm: spec.width_mm ?? resolved?.width_mm ?? option.defaults.width_mm,
-      tier: spec.tier ?? resolved?.tier ?? option.defaults.tier,
+      size_mark: option.size_marks.length ? (spec.size_mark ?? resolved?.size_mark ?? d.size_mark ?? null) : null,
+      length_mm: spec.length_mm ?? resolved?.length_mm ?? d.length_mm,
+      width_mm: spec.width_mm ?? resolved?.width_mm ?? d.width_mm,
+      height_mm: spec.height_mm ?? resolved?.height_mm ?? d.height_mm ?? null,
+      shelves: spec.shelves ?? resolved?.shelves ?? d.shelves ?? null,
+      sit_on: spec.sit_on ?? resolved?.sit_on ?? false,
+      tier: spec.tier ?? resolved?.tier ?? d.tier,
       leg_section_mm: spec.leg_section_mm ?? null,
-      leg_inset_mm: spec.leg_inset_mm ?? resolved?.leg_inset_mm ?? option.defaults.leg_inset_mm,
+      leg_inset_mm: spec.leg_inset_mm ?? resolved?.leg_inset_mm ?? d.leg_inset_mm,
       species: spec.species ?? {},
     };
   }, [option, spec, result]);
 
   const update = useCallback((patch: Partial<DesignSpec>) => setSpec((s) => ({ ...s, ...patch })), []);
 
+  const resetView = useCallback(() => {
+    setStep(0);
+    setSelected(null);
+    setCheckFocus(null);
+  }, []);
+
+  /** Another style of the same product: keep what still fits, take the new style's defaults otherwise. */
   const setOption = useCallback(
     (id: string) => {
       if (!catalog || !values) return;
       const o = catalog.options.find((x) => x.id === id)!;
-      const within = (v: number, k: string) => v >= o.limits[k][0] && v <= o.limits[k][1];
       setSpec({
         option: id,
-        size_mark: o.size_marks.includes(values.size_mark) ? values.size_mark : null,
-        length_mm: within(values.length_mm, "length_mm") ? values.length_mm : null,
-        width_mm: within(values.width_mm, "width_mm") ? values.width_mm : null,
+        size_mark: values.size_mark !== null && o.size_marks.includes(values.size_mark) ? values.size_mark : null,
+        length_mm: within(o, "length_mm", values.length_mm) ? values.length_mm : null,
+        width_mm: within(o, "width_mm", values.width_mm) ? values.width_mm : null,
+        height_mm: o.controls.includes("height_mm") && within(o, "height_mm", values.height_mm) ? values.height_mm : null,
+        shelves: o.controls.includes("shelves") && within(o, "shelves", values.shelves) ? values.shelves : null,
+        sit_on: o.controls.includes("sit_on") ? values.sit_on : undefined,
         tier: values.tier,
         species: {},
       });
-      setStep(0);
-      setSelected(null);
+      resetView();
+      reframe();
     },
-    [catalog, values],
+    [catalog, values, resetView, reframe],
   );
 
+  /** Another product: start from its first style with that style's defaults. */
+  const setProduct = useCallback(
+    (pid: string) => {
+      if (!catalog || pid === option?.product) return;
+      const first = catalog.options.find((o) => o.product === pid);
+      if (!first) return;
+      setSpec({ option: first.id });
+      resetView();
+      setExploded(false);
+      reframe("persp");
+    },
+    [catalog, option, resetView, reframe],
+  );
+
+  const good = isGood(result) ? result : null;
+  const current = hasModel(result) ? result : null;
+
   // ---- saving -------------------------------------------------------------------------------
-  const summaryOf = (r: GoodResult) =>
-    `${r.dimensions.length_mm} × ${r.dimensions.width_mm} mm · ${Object.values(r.materials)
-      .map((m) => m.species_name)
-      .filter((v, i, a) => a.indexOf(v) === i)
-      .join(" + ")}`;
+  const summaryOf = (r: ModelResult) =>
+    `${r.dimensions.length_mm} × ${r.dimensions.width_mm} × ${r.dimensions.height_mm} mm · ${Array.from(
+      new Set(Object.values(r.materials).map((m) => m.species_name)),
+    ).join(" + ")}`;
+
+  const defaultName = (r: ModelResult) =>
+    `${product?.name ?? "Design"} ${r.dimensions.length_mm}×${
+      option?.product === "shelf" ? r.dimensions.height_mm : r.dimensions.width_mm
+    }`;
 
   const save = useCallback(() => {
-    if (!good) return;
+    if (!current) return;
     const id = savedId ?? newId();
     const thumb = viewer.current?.snapshot(360, 240, 0.8);
     const entry: SavedDesign = {
       id,
-      name: name.trim() || `Play table ${good.dimensions.length_mm}×${good.dimensions.width_mm}`,
+      name: name.trim() || defaultName(current),
       spec: compactSpec(spec),
       savedAt: new Date().toISOString(),
       thumb,
-      total: good.purchase.totals.total,
-      currency: good.purchase.currency,
-      summary: summaryOf(good),
+      total: good?.purchase.totals.total,
+      currency: good?.purchase.currency,
+      summary: summaryOf(current) + (good ? "" : " · fails a check"),
     };
     setDesigns(putDesign(entry));
     setSavedId(id);
     setName(entry.name);
     setSavedSnapshot(JSON.stringify(compactSpec(spec)) + entry.name);
     flash(savedId ? "Changes saved" : "Saved to My designs");
-  }, [good, savedId, name, spec, flash]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current, good, savedId, name, spec, flash]);
 
   const dirty = savedId !== null && savedSnapshot !== "" && savedSnapshot !== JSON.stringify(compactSpec(spec)) + name;
 
@@ -198,45 +252,31 @@ export default function App() {
     setSavedId(d.id);
     setSavedSnapshot(JSON.stringify(compactSpec(d.spec)) + d.name);
     setDrawer(false);
-    setStep(0);
-    setResetKey((k) => k + 1);
+    resetView();
+    reframe("persp");
   };
 
   // ---- exports --------------------------------------------------------------------------------
   const onCsv = () => {
-    if (good) download(`${slug(name)}-shopping-list.csv`, shoppingCsv(good, name), "text/csv;charset=utf-8");
+    if (good) download(`${slug(name || good.title)}-shopping-list.csv`, shoppingCsv(good, name), "text/csv;charset=utf-8");
   };
   const onCopyCuts = async () => {
     if (!good) return;
-    const text = good.purchase.pieces
-      .map(
-        (pc) =>
-          `${pc.name}:\n` +
-          pc.parts
-            .map((id) => {
-              const x = good.parts.find((p) => p.id === id)!;
-              return x.role === "top"
-                ? `  ${x.label}  ${Math.round(x.length_mm)} x ${Math.round(x.width_mm)} mm`
-                : `  ${x.label}  ${Math.round(x.length_mm)} mm`;
-            })
-            .join("\n"),
-      )
-      .join("\n");
-    await navigator.clipboard.writeText(text).catch(() => undefined);
+    await navigator.clipboard.writeText(cutListText(good)).catch(() => undefined);
     flash("Cut list copied");
   };
 
   const printManual = async () => {
     if (!good || printing) return;
     setPrinting(true);
-    setResetKey((k) => k + 1);
     setCapture({ step: null, instant: true });
+    reframe("persp");
     await frames(6);
     const cover = viewer.current?.snapshot(1400, 900) ?? "";
     const images: string[] = [];
     for (let i = 0; i < good.steps.length; i++) {
       setCapture({ step: i, instant: true });
-      await frames(5);
+      await frames(6);
       images.push(viewer.current?.snapshot(1000, 700) ?? "");
     }
     setCapture(null);
@@ -251,29 +291,41 @@ export default function App() {
     return () => window.removeEventListener("afterprint", after);
   }, []);
 
+  // ---- checks ----------------------------------------------------------------------------------
+  const checks = useMemo(() => result?.checks ?? [], [result]);
+  const failing = useMemo(() => checks.filter((c) => c.status === "fail"), [checks]);
+  const verdict = checks.length ? checkVerdict(checks) : null;
+  const warnings = checks.filter((c) => c.status === "warn").length;
+  const focusedCheck = tab === "checks" && checkFocus ? checks.find((c) => c.rule + c.title === checkFocus) : undefined;
+
   // ---- 3D view state --------------------------------------------------------------------------
+  const guideStep = capture ? capture.step : tab === "guide" && good ? step : null;
   const view: ViewState = useMemo(() => {
-    const guideStep = capture ? capture.step : tab === "guide" ? step : null;
     const st = good && guideStep !== null ? good.steps[guideStep] : null;
+    const instant = !!capture?.instant;
     if (st) {
       return {
         explode: st.explode,
-        instant: !!capture?.instant,
+        instant,
         show: new Set(st.show),
         focus: new Set(st.focus),
+        fail: new Set<string>(),
         joints: new Set(st.joints),
         labels: true,
       };
     }
+    const fail = new Set(capture ? [] : failing.flatMap((c) => c.focus));
     return {
       explode: capture ? 0 : exploded ? 1 : 0,
-      instant: !!capture?.instant,
+      instant,
       show: null,
-      focus: selected ? new Set([selected]) : new Set(),
+      focus: selected ? new Set([selected]) : new Set(focusedCheck?.focus ?? []),
+      fail,
       joints: null,
-      labels: false,
+      labels: !!focusedCheck && focusedCheck.focus.length > 0,
     };
-  }, [good, tab, step, exploded, selected, capture]);
+  }, [good, guideStep, exploded, selected, capture, failing, focusedCheck]);
+  const frameKey = `${guideStep ?? "-"}|${view.explode}`;
 
   if (loadError && !catalog) {
     return (
@@ -288,9 +340,18 @@ export default function App() {
   }
   if (!catalog || !option || !values) return <div className="boot">Loading the catalog…</div>;
 
-  const failed = result && !result.ok;
+  const blocked = !!result && !result.ok;
   const mark = catalog.size_marks.find((m) => m.size_mark === values.size_mark);
   const total = good?.purchase.totals.total;
+  const okTiers = result?.tiers.filter((t) => t.ok) ?? [];
+  const pairable = option.product !== "shelf";
+  const pairTitle = option.product === "bench" ? "Matching table height" : "Matching seat height";
+  const tabs: [Tab, string][] = [
+    ["design", "Design"],
+    ["checks", "Checks"],
+    ["materials", "Wood & price"],
+    ["guide", "Build guide"],
+  ];
 
   return (
     <div className="app">
@@ -302,14 +363,14 @@ export default function App() {
             <rect x="22" y="13" width="4" height="14" rx="1.5" fill="#9c6c3c" />
           </svg>
           <div>
-            <div className="brand-name">Play table</div>
-            <div className="brand-sub">Solid wood · build it yourself</div>
+            <div className="brand-name">Solid wood designer</div>
+            <div className="brand-sub">Design it · check it · build it yourself</div>
           </div>
         </div>
         <input
           className="name"
           value={name}
-          placeholder="Name this design"
+          placeholder={current ? defaultName(current) : "Name this design"}
           onChange={(e) => setName(e.target.value)}
           aria-label="Design name"
         />
@@ -321,7 +382,7 @@ export default function App() {
           <button className="btn ghost" onClick={share} aria-label="Share">
             <IconShare /> <span className="btn-label">Share</span>
           </button>
-          <button className="btn primary" onClick={save} disabled={!good} title="Ctrl/⌘ + S">
+          <button className="btn primary" onClick={save} disabled={!current} title="Ctrl/⌘ + S">
             {savedId && !dirty ? <IconCheck /> : <IconSave />}{" "}
             <span className="btn-label">{savedId ? (dirty ? "Save changes" : "Saved") : "Save"}</span>
           </button>
@@ -330,62 +391,109 @@ export default function App() {
 
       <main className="main">
         <div className="stage">
-          {good ? (
+          {model ? (
             <Viewer
               ref={viewer}
-              result={good}
+              result={model}
+              product={model.product}
+              connections={catalog.connections}
               view={view}
               dims={dims && !capture}
-              seat={seat && !capture}
+              pair={pair && !capture}
               hovered={hovered}
               selected={selected}
               onHover={setHovered}
               onSelect={setSelected}
-              stale={!!failed}
-              resetKey={resetKey}
+              stale={blocked && !current}
+              camera={cam}
+              frameKey={frameKey}
+              insetTop={inset}
             />
           ) : (
-            <div className="stage-empty">{failed ? "" : "Building your table…"}</div>
+            <div className="stage-empty">{blocked ? "" : `Building your ${product?.noun ?? "design"}…`}</div>
           )}
 
           <div className="stage-tools">
             <div className="seg">
               <button className={!exploded ? "active" : ""} onClick={() => setExploded(false)} disabled={tab === "guide"}>
-                <IconCube width={16} height={16} /> Assembled
+                <IconCube width={16} height={16} /> <span className="seg-label">Assembled</span>
               </button>
               <button className={exploded ? "active" : ""} onClick={() => setExploded(true)} disabled={tab === "guide"}>
-                <IconExplode width={16} height={16} /> Exploded
+                <IconExplode width={16} height={16} /> <span className="seg-label">Exploded</span>
               </button>
             </div>
-            <button className={"toggle" + (dims ? " on" : "")} onClick={() => setDims(!dims)} title="Dimensions">
+            <button className={"toggle" + (dims ? " on" : "")} onClick={() => setDims(!dims)} title="Dimensions" aria-pressed={dims}>
               <IconRuler width={16} height={16} />
             </button>
-            <button className={"toggle" + (seat ? " on" : "")} onClick={() => setSeat(!seat)} title="Matching seat height">
-              <IconChair width={16} height={16} />
-            </button>
-            <button className="toggle" onClick={() => setResetKey((k) => k + 1)} title="Reset view">
+            {pairable && (
+              <button className={"toggle" + (pair ? " on" : "")} onClick={() => setPair(!pair)} title={pairTitle} aria-pressed={pair}>
+                <IconChair width={16} height={16} />
+              </button>
+            )}
+          </div>
+
+          <div className="stage-cams" role="group" aria-label="Camera">
+            <div className="seg small">
+              {PRESETS.map((p) => (
+                <button key={p.id} className={cam.preset === p.id ? "active" : ""} onClick={() => reframe(p.id)}>
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <button className="toggle" onClick={() => reframe()} title="Fit to view">
               <IconReset width={16} height={16} />
             </button>
           </div>
 
-          {failed && (
-            <div className="stage-alert">
+          {blocked && failing.length > 0 && (
+            <div className="stage-alert fail" ref={alertRef}>
+              <IconWarn />
+              <div>
+                <b>
+                  Not safe to build like this: {failing.map((c) => c.title.toLowerCase()).join(", ")}
+                </b>
+                {failing.map((c) => (
+                  <p key={c.rule + c.title}>
+                    {c.summary}
+                    {c.fix && <span className="alert-fix"> {c.fix}</span>}
+                  </p>
+                ))}
+                <p className="alert-actions">
+                  {okTiers.length > 0 && (
+                    <>
+                      Passes in:{" "}
+                      {okTiers.map((t) => (
+                        <button key={t.id} className="link" onClick={() => update({ tier: t.id, species: {} })}>
+                          {t.label} ({money(t.total, good?.purchase.currency ?? "CHF")})
+                        </button>
+                      ))}
+                    </>
+                  )}
+                  {tab !== "checks" && (
+                    <button className="link" onClick={() => setTab("checks")}>
+                      See all checks
+                    </button>
+                  )}
+                </p>
+              </div>
+            </div>
+          )}
+          {blocked && failing.length === 0 && (
+            <div className="stage-alert" ref={alertRef}>
               <IconWarn />
               <div>
                 <b>This combination can't be built from standard parts.</b>
                 {result!.errors.map((e, i) => (
                   <p key={i}>{e}</p>
                 ))}
-                {result!.tiers.some((t) => t.ok) && (
+                {okTiers.length > 0 && (
                   <p>
                     Works in:{" "}
-                    {result!.tiers
-                      .filter((t) => t.ok)
-                      .map((t) => (
-                        <button key={t.id} className="link" onClick={() => update({ tier: t.id, species: {} })}>
-                          {t.label} ({money(t.total, good?.purchase.currency)})
-                        </button>
-                      ))}
+                    {okTiers.map((t) => (
+                      <button key={t.id} className="link" onClick={() => update({ tier: t.id, species: {} })}>
+                        {t.label} ({money(t.total, "CHF")})
+                      </button>
+                    ))}
                   </p>
                 )}
               </div>
@@ -410,16 +518,32 @@ export default function App() {
             </div>
           )}
 
-          {good && tab !== "guide" && (
+          {current && tab !== "guide" && (
             <div className="stage-summary">
-              <span className="dot" style={{ background: MARK_COLOURS[mark?.colour ?? ""] ?? "#ccc" }} />
+              {mark && <span className="dot" style={{ background: MARK_COLOURS[mark.colour] ?? "#ccc" }} />}
               <span>
-                {good.dimensions.length_mm} × {good.dimensions.width_mm} × {good.dimensions.height_mm} mm
+                {current.dimensions.length_mm} × {current.dimensions.width_mm} × {current.dimensions.height_mm} mm
               </span>
               <span className="sep" />
-              <span>{Array.from(new Set(Object.values(good.materials).map((m) => m.species_name))).join(" + ")}</span>
-              <span className="sep" />
-              <b>{money(total, good.purchase.currency)}</b>
+              <span className="summary-wood">
+                {Array.from(new Set(Object.values(current.materials).map((m) => m.species_name))).join(" + ")}
+              </span>
+              {total !== undefined && (
+                <>
+                  <span className="sep" />
+                  <b>{money(total, good?.purchase.currency)}</b>
+                </>
+              )}
+              {verdict && (
+                <button className={"check-chip " + verdict.status} onClick={() => setTab("checks")} title="Open the checks">
+                  <StatusIcon status={verdict.status} size={14} />
+                  <span>
+                    {verdict.status === "fail"
+                      ? verdict.text
+                      : `Checks passed${warnings ? ` · ${warnings} to watch` : ""}`}
+                  </span>
+                </button>
+              )}
               {busy && <span className="spinner" aria-label="Updating" />}
             </div>
           )}
@@ -428,29 +552,37 @@ export default function App() {
 
         <aside className="side">
           <nav className="tabs" role="tablist">
-            {(
-              [
-                ["design", "Design"],
-                ["materials", "Wood & price"],
-                ["guide", "Build guide"],
-              ] as [Tab, string][]
-            ).map(([id, label]) => (
+            {tabs.map(([id, label]) => (
               <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "active" : ""} onClick={() => setTab(id)}>
                 {label}
+                {id === "checks" && verdict && (
+                  <span className={"tab-dot " + verdict.status} aria-label={verdict.text} />
+                )}
                 {id === "materials" && total !== undefined && <span className="tab-badge">{Math.round(total)}</span>}
               </button>
             ))}
           </nav>
           <div className="side-scroll">
             {tab === "design" && (
-              <DesignPanel catalog={catalog} option={option} values={values} result={result} update={update} setOption={setOption} />
+              <DesignPanel
+                catalog={catalog}
+                option={option}
+                values={values}
+                result={result}
+                update={update}
+                setOption={setOption}
+                setProduct={setProduct}
+              />
+            )}
+            {tab === "checks" && (
+              <ChecksPanel catalog={catalog} result={result} focus={checkFocus} setFocus={setCheckFocus} />
             )}
             {tab === "materials" && (
               <MaterialsPanel
                 catalog={catalog}
                 option={option}
                 result={result}
-                good={failed ? null : good}
+                good={good}
                 spec={spec}
                 update={update}
                 onCsv={onCsv}
@@ -458,11 +590,15 @@ export default function App() {
               />
             )}
             {tab === "guide" &&
-              (good && !failed ? (
+              (good ? (
                 <GuidePanel catalog={catalog} good={good} step={step} setStep={setStep} onPrint={printManual} printing={printing} />
               ) : (
                 <div className="panel-body">
-                  <p className="fine">Fix the design first: a guide is only written for designs that can be built.</p>
+                  <p className="fine">
+                    {failing.length
+                      ? "This design fails a check, so there is no build guide yet. The Checks tab says what to change."
+                      : "Fix the design first: a guide is only written for designs that can be built."}
+                  </p>
                 </div>
               ))}
           </div>
@@ -490,7 +626,8 @@ export default function App() {
               setName(d.name);
               setSavedId(null);
               setDrawer(false);
-              setResetKey((k) => k + 1);
+              resetView();
+              reframe("persp");
               flash(`Imported “${d.name || "design"}”. Press Save to keep it.`);
             } catch (e) {
               flash(String((e as Error).message));
@@ -501,7 +638,7 @@ export default function App() {
       )}
       {toast && <div className="toast">{toast}</div>}
       {printData && good && (
-        <PrintManual catalog={catalog} good={good} name={name} cover={printData.cover} images={printData.images} />
+        <PrintManual catalog={catalog} option={option} good={good} name={name} cover={printData.cover} images={printData.images} />
       )}
     </div>
   );

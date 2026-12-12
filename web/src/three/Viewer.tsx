@@ -1,124 +1,134 @@
-import { ContactShadows, Edges, Environment, Lightformer, Line, OrbitControls } from "@react-three/drei";
+import { ContactShadows, Edges, Environment, Lightformer, OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, type MutableRefObject } from "react";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import type { GoodResult } from "../types";
-import { TableModel, type ViewState } from "./TableModel";
+import type { CatalogInfo, ModelResult } from "../types";
+import { easeInOutCubic, fitDistance, PRESET_DIRS, type CameraPreset } from "./camera";
+import { dimMid, Dimensions, dimSpecs } from "./Dimensions";
+import { extents, M, Model, toThree, type LiveState, type ViewState } from "./Model";
+
+/** `?debug` in the address exposes the scene to test scripts (camera moves, texture dumps). */
+const DEBUG = typeof location !== "undefined" && new URLSearchParams(location.search).has("debug");
 
 export interface ViewerHandle {
   /** JPEG data URL of the current view, scaled to fit width x height. */
   snapshot: (width: number, height: number, quality?: number) => string;
 }
 
+export interface CameraCommand {
+  preset: CameraPreset;
+  n: number; // bump to apply the preset again
+}
+
 interface Props {
-  result: GoodResult;
+  result: ModelResult;
+  product: string;
+  connections: CatalogInfo["connections"];
   view: ViewState;
   dims: boolean;
-  seat: boolean;
+  pair: boolean;
   hovered: string | null;
   selected: string | null;
   onHover: (id: string | null) => void;
   onSelect: (id: string | null) => void;
   stale: boolean;
-  resetKey: number;
+  camera: CameraCommand;
+  /** Changes when the camera should re-frame the model, keeping its direction (explode, guide step). */
+  frameKey: string;
+  /** Pixels at the top of the stage covered by a message; the model is framed below it. */
+  insetTop?: number;
 }
 
-const M = 0.001;
+// ---- matching furniture, drawn as translucent ghosts ----------------------------------------------
 
-interface DimSpec {
-  key: string;
-  from: THREE.Vector3;
-  to: THREE.Vector3;
-  offset: THREE.Vector3;
+const ghostMat = new THREE.MeshStandardMaterial({
+  color: "#7fa08f", transparent: true, opacity: 0.2, depthWrite: false, roughness: 1,
+});
+
+interface Ghost {
+  kind: "stool" | "table";
+  origin: [number, number, number];
+  height: number;
+  size: [number, number]; // x, z in metres
   label: string;
 }
 
-/** Overall length, depth and height as dimension lines (labels are drawn by the label layer). */
-function dimSpecs(r: GoodResult): DimSpec[] {
+function ghostFor(r: ModelResult, product: string): Ghost | null {
   const L = r.dimensions.length_mm * M;
   const W = r.dimensions.width_mm * M;
-  const H = r.dimensions.height_mm * M;
-  const g = 0.002;
-  return [
-    {
-      key: "len",
-      from: new THREE.Vector3(-L / 2, g, W / 2),
-      to: new THREE.Vector3(L / 2, g, W / 2),
-      offset: new THREE.Vector3(0, 0, 0.13),
-      label: `${r.dimensions.length_mm} mm`,
-    },
-    {
-      key: "wid",
-      from: new THREE.Vector3(L / 2, g, W / 2),
-      to: new THREE.Vector3(L / 2, g, -W / 2),
-      offset: new THREE.Vector3(0.13, 0, 0),
-      label: `${r.dimensions.width_mm} mm`,
-    },
-    {
-      key: "hgt",
-      from: new THREE.Vector3(L / 2, 0, -W / 2),
-      to: new THREE.Vector3(L / 2, H, -W / 2),
-      offset: new THREE.Vector3(0.13, 0, 0),
-      label: `${r.dimensions.height_mm} mm`,
-    },
-  ];
+  if (product === "bench") {
+    const table = r.measurements.find((m) => m.id === "table_height");
+    if (!table) return null;
+    const tl = Math.max(0.8, L);
+    const tw = 0.6;
+    return {
+      kind: "table", origin: [0, 0, -(W / 2 + 0.06 + tw / 2)], height: table.value_mm * M, size: [tl, tw],
+      label: `Table ${Math.round(table.value_mm)} mm`,
+    };
+  }
+  if (product === "shelf" || !r.seat_height_mm) return null;
+  const s = 0.28;
+  return {
+    kind: "stool", origin: [-L / 2 - 0.32, 0, W * 0.12], height: r.seat_height_mm * M, size: [s, s],
+    label: `Seat ${r.seat_height_mm} mm`,
+  };
 }
 
-function dimMid(d: DimSpec): THREE.Vector3 {
-  return d.from.clone().add(d.to).multiplyScalar(0.5).add(d.offset);
-}
-
-function Dimension({ from, to, offset }: DimSpec) {
-  const a = from.clone().add(offset);
-  const b = to.clone().add(offset);
-  const tick = offset.clone().normalize().multiplyScalar(0.02);
+function GhostFurniture({ g }: { g: Ghost }) {
+  const t = g.kind === "table" ? 0.024 : 0.022;
+  const leg = g.kind === "table" ? 0.04 : 0.028;
+  const [sx, sz] = g.size;
+  const inset = g.kind === "table" ? 0.05 : 0.03;
+  const legs: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
   return (
-    <group>
-      <Line points={[from, a]} color="#8b8f8a" lineWidth={0.8} dashed dashSize={0.01} gapSize={0.008} />
-      <Line points={[to, b]} color="#8b8f8a" lineWidth={0.8} dashed dashSize={0.01} gapSize={0.008} />
-      <Line points={[a, b]} color="#3d4540" lineWidth={1.2} />
-      <Line points={[a.clone().sub(tick), a.clone().add(tick)]} color="#3d4540" lineWidth={1.2} />
-      <Line points={[b.clone().sub(tick), b.clone().add(tick)]} color="#3d4540" lineWidth={1.2} />
-    </group>
-  );
-}
-
-function Dimensions({ r }: { r: GoodResult }) {
-  return (
-    <group>
-      {dimSpecs(r).map((d) => (
-        <Dimension {...d} key={d.key} />
+    <group position={g.origin}>
+      <mesh material={ghostMat} position={[0, g.height - t / 2, 0]}>
+        <boxGeometry args={[sx, t, sz]} />
+        <Edges color="#5e8572" />
+      </mesh>
+      {legs.map(([ax, az], i) => (
+        <mesh key={i} material={ghostMat} position={[ax * (sx / 2 - inset), (g.height - t) / 2, az * (sz / 2 - inset)]}>
+          <boxGeometry args={[leg, g.height - t, leg]} />
+          <Edges color="#5e8572" />
+        </mesh>
       ))}
     </group>
   );
 }
 
-const SEAT_SIZE = 0.28;
+// ---- labels projected onto an HTML layer -----------------------------------------------------------
 
-function seatOrigin(r: GoodResult): [number, number, number] {
-  return [-(r.dimensions.length_mm * M) / 2 - 0.3, 0, r.dimensions.width_mm * M * 0.12];
-}
-
-/** A screen-space label pinned to a point in the scene. */
 export interface SceneLabel {
   key: string;
-  pos: THREE.Vector3;
-  text: string;
+  pos?: THREE.Vector3;
+  part?: string; // follow a part as it moves
   cls: string;
+  content: React.ReactNode;
 }
 
 /**
  * Projects labels onto the overlay every frame. Plain DOM nodes positioned from here, rather than
  * one React root per label, so labels survive the canvas suspending and remounting its children.
  */
-function LabelProjector({ labels, nodes }: { labels: SceneLabel[]; nodes: React.MutableRefObject<Map<string, HTMLDivElement>> }) {
+function LabelProjector({
+  labels, nodes, live,
+}: {
+  labels: SceneLabel[];
+  nodes: MutableRefObject<Map<string, HTMLDivElement>>;
+  live: MutableRefObject<LiveState>;
+}) {
   const v = useMemo(() => new THREE.Vector3(), []);
   useFrame(({ camera, size }) => {
+    camera.updateMatrixWorld(); // the camera may have moved earlier in this frame
     for (const l of labels) {
       const el = nodes.current.get(l.key);
       if (!el) continue;
-      v.copy(l.pos).project(camera);
+      const p = l.part ? live.current.position.get(l.part) : l.pos;
+      if (!p) continue;
+      v.copy(p);
+      if (l.part) v.y += live.current.lift;
+      v.project(camera);
       const behind = v.z > 1 || v.z < -1;
       const x = ((v.x + 1) / 2) * size.width;
       const y = ((1 - v.y) / 2) * size.height;
@@ -129,69 +139,145 @@ function LabelProjector({ labels, nodes }: { labels: SceneLabel[]; nodes: React.
   return null;
 }
 
-const ghostMat = new THREE.MeshStandardMaterial({
-  color: "#7fa08f", transparent: true, opacity: 0.22, depthWrite: false, roughness: 1,
-});
+// ---- camera ------------------------------------------------------------------------------------------
 
-/** A translucent stool at the matching seat height (same size mark), in front of the table. */
-function SeatGhost({ r }: { r: GoodResult }) {
-  const h = (r.seat_height_mm ?? 300) * M;
-  const seat = SEAT_SIZE;
-  const t = 0.022;
-  const leg = 0.028;
-  const legs: [number, number][] = [
-    [-1, -1], [1, -1], [1, 1], [-1, 1],
-  ];
-  return (
-    <group position={seatOrigin(r)}>
-      <mesh material={ghostMat} position={[0, h - t / 2, 0]}>
-        <boxGeometry args={[seat, t, seat]} />
-        <Edges color="#5e8572" />
-      </mesh>
-      {legs.map(([sx, sz], i) => (
-        <mesh key={i} material={ghostMat} position={[sx * (seat / 2 - 0.03), (h - t) / 2, sz * (seat / 2 - 0.03)]}>
-          <boxGeometry args={[leg, h - t, leg]} />
-          <Edges color="#5e8572" />
-        </mesh>
-      ))}
-    </group>
-  );
+interface Move {
+  fromPos: THREE.Vector3;
+  fromTarget: THREE.Vector3;
+  toPos: THREE.Vector3;
+  toTarget: THREE.Vector3;
+  t: number;
+  dur: number;
 }
 
-function CameraRig({ r, controls, resetKey }: { r: GoodResult; controls: React.RefObject<OrbitControlsImpl | null>; resetKey: number }) {
-  const camera = useThree((s) => s.camera);
+/**
+ * Frames the model: presets fly the camera round on an arc; exploding or changing the guide step
+ * re-frames along the current direction; size changes only move it when the model no longer fits
+ * or has become small. Any drag by the user cancels a move in progress.
+ */
+function CameraDirector({
+  bounds, command, frameKey, instant, insetTop,
+}: {
+  bounds: THREE.Box3;
+  command: CameraCommand;
+  frameKey: string;
+  instant: boolean;
+  insetTop: number;
+}) {
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  const controls = useThree((s) => s.controls) as unknown as OrbitControlsImpl | null;
+  const size = useThree((s) => s.size);
   const invalidate = useThree((s) => s.invalidate);
-  const aspect = useThree((s) => s.size.width / Math.max(1, s.size.height));
-  const option = r.spec.option;
-  const H = r.dimensions.height_mm * M;
-  const span = Math.max(r.dimensions.length_mm, r.dimensions.width_mm) * M;
-  const narrow = aspect < 1.25;
-  useEffect(() => {
-    // Step back on narrow (phone) viewports so the whole table and the seat stay in view.
-    const fit = narrow ? Math.min(2, Math.pow(1.25 / aspect, 0.85)) : 1;
-    const k = Math.max(0.9, span / 0.8) * 1.32 * fit;
-    camera.position.set(1.2 * k, 0.78 * k + H * 0.5, 1.6 * k);
-    const c = controls.current;
-    if (c) {
-      c.target.set(0, H * 0.42, 0);
-      c.update();
+  const move = useRef<Move | null>(null);
+  const placed = useRef(false);
+
+  const go = (dir: THREE.Vector3 | null, jump: boolean, soft = false) => {
+    if (!controls) return;
+    const aspect = size.width / Math.max(1, size.height);
+    const target = bounds.getCenter(new THREE.Vector3());
+    const current = camera.position.clone().sub(controls.target);
+    const d = (dir ?? current.clone().normalize()).clone();
+    const vScale = Math.max(0.4, (size.height - insetTop) / Math.max(1, size.height));
+    const dist = fitDistance(bounds, target, d, camera.fov, aspect, 0.78, vScale);
+    if (soft) {
+      const now = current.length();
+      const moved = controls.target.distanceTo(target);
+      if (now >= dist * 0.97 && now <= dist * 1.7 && moved < 0.08) return;
     }
-    invalidate();
-    // Only re-frame when the option changes or a reset is requested, not on every slider move.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [option, resetKey, narrow]);
-  useEffect(() => {
-    const c = controls.current;
-    if (c) {
-      c.target.y = H * 0.42;
-      c.update();
+    const toPos = target.clone().addScaledVector(d, dist);
+    if (jump) {
+      move.current = null;
+      camera.position.copy(toPos);
+      controls.target.copy(target);
+      controls.update();
       invalidate();
+      return;
     }
-  }, [H, controls, invalidate]);
+    move.current = {
+      fromPos: camera.position.clone(), fromTarget: controls.target.clone(), toPos, toTarget: target, t: 0,
+      dur: dir ? 0.85 : 0.6,
+    };
+    invalidate();
+  };
+  const goRef = useRef(go);
+  goRef.current = go;
+
+  // Presets and resets.
+  useEffect(() => {
+    if (!controls) return;
+    goRef.current(PRESET_DIRS[command.preset], !placed.current || instant);
+    placed.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [command.n, command.preset, controls]);
+
+  // Explode and guide steps: re-frame along the current direction.
+  const lastKey = useRef(frameKey);
+  useEffect(() => {
+    if (lastKey.current === frameKey) return;
+    lastKey.current = frameKey;
+    goRef.current(null, instant);
+  }, [frameKey, instant]);
+
+  // Size changes: only when the model no longer fits, after the sliders settle.
+  useEffect(() => {
+    if (!placed.current) return;
+    const t = window.setTimeout(() => goRef.current(null, false, true), 380);
+    return () => window.clearTimeout(t);
+  }, [bounds, insetTop]);
+
+  // Shift the picture down by half the covered strip, easing in and out with the message.
+  const shift = useRef({ now: 0, w: 0, h: 0 });
+  useFrame((_, dt) => {
+    const sh = shift.current;
+    const goal = insetTop / 2;
+    const next = Math.abs(goal - sh.now) < 0.5 ? goal : sh.now + (goal - sh.now) * (1 - Math.exp(-Math.min(dt, 0.1) * 9));
+    if (next === sh.now && sh.w === size.width && sh.h === size.height) return;
+    sh.now = next;
+    sh.w = size.width;
+    sh.h = size.height;
+    if (next < 0.5) camera.clearViewOffset();
+    else camera.setViewOffset(size.width, size.height, 0, -next, size.width, size.height);
+    camera.updateProjectionMatrix();
+    invalidate();
+  });
+
+  useEffect(() => {
+    if (!controls) return;
+    const stop = () => (move.current = null);
+    controls.addEventListener("start", stop);
+    return () => controls.removeEventListener("start", stop);
+  }, [controls]);
+
+  const s1 = useMemo(() => new THREE.Spherical(), []);
+  const s2 = useMemo(() => new THREE.Spherical(), []);
+  useFrame((_, dt) => {
+    const m = move.current;
+    if (!m || !controls) return;
+    m.t = Math.min(1, m.t + Math.min(dt, 0.1) / m.dur);
+    const e = easeInOutCubic(m.t);
+    const target = m.fromTarget.clone().lerp(m.toTarget, e);
+    s1.setFromVector3(m.fromPos.clone().sub(m.fromTarget));
+    s2.setFromVector3(m.toPos.clone().sub(m.toTarget));
+    let dTheta = s2.theta - s1.theta;
+    if (dTheta > Math.PI) dTheta -= 2 * Math.PI;
+    if (dTheta < -Math.PI) dTheta += 2 * Math.PI;
+    const s = new THREE.Spherical(
+      s1.radius + (s2.radius - s1.radius) * e,
+      s1.phi + (s2.phi - s1.phi) * e,
+      s1.theta + dTheta * e,
+    );
+    camera.position.copy(target).add(new THREE.Vector3().setFromSpherical(s));
+    controls.target.copy(target);
+    controls.update();
+    if (m.t >= 1) move.current = null;
+    invalidate();
+  });
   return null;
 }
 
-function Snapshotter({ handle }: { handle: React.MutableRefObject<((w: number, h: number, q?: number) => string) | null> }) {
+// ---- snapshots for the printed manual and saved designs ------------------------------------------------
+
+function Snapshotter({ handle }: { handle: MutableRefObject<((w: number, h: number, q?: number) => string) | null> }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
@@ -203,7 +289,11 @@ function Snapshotter({ handle }: { handle: React.MutableRefObject<((w: number, h
     out.width = Math.round(src.width * scale);
     out.height = Math.round(src.height * scale);
     const ctx = out.getContext("2d")!;
-    ctx.fillStyle = "#efede8";
+    const g = ctx.createRadialGradient(out.width / 2, out.height * 0.35, 0, out.width / 2, out.height * 0.35, out.width * 0.75);
+    g.addColorStop(0, "#fbfaf7");
+    g.addColorStop(0.55, "#efede8");
+    g.addColorStop(1, "#e4e1da");
+    ctx.fillStyle = g;
     ctx.fillRect(0, 0, out.width, out.height);
     ctx.drawImage(src, 0, 0, out.width, out.height);
     return out.toDataURL("image/jpeg", q);
@@ -211,79 +301,257 @@ function Snapshotter({ handle }: { handle: React.MutableRefObject<((w: number, h
   return null;
 }
 
+// ---- stage: floor, wall, light -----------------------------------------------------------------------
+
+let floorTex: THREE.CanvasTexture | null = null;
+function floorAlpha(): THREE.CanvasTexture {
+  if (floorTex) return floorTex;
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const ctx = c.getContext("2d")!;
+  const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  g.addColorStop(0, "#fff");
+  g.addColorStop(0.45, "#bbb");
+  g.addColorStop(1, "#000");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  floorTex = new THREE.CanvasTexture(c);
+  return floorTex;
+}
+
+function Floor({ radius }: { radius: number }) {
+  return (
+    <>
+      <mesh rotation-x={-Math.PI / 2} position={[0, -0.0015, 0]}>
+        <circleGeometry args={[radius, 64]} />
+        <meshBasicMaterial color="#dcd7cc" alphaMap={floorAlpha()} transparent opacity={0.55} depthWrite={false} />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2} receiveShadow position={[0, -0.0005, 0]}>
+        <planeGeometry args={[radius * 2.4, radius * 2.4]} />
+        <shadowMaterial opacity={0.14} />
+      </mesh>
+    </>
+  );
+}
+
+let wallTex: THREE.CanvasTexture | null = null;
+/** Fades the wall out to the sides and the top, so it reads as a backdrop rather than a room. */
+function wallAlpha(): THREE.CanvasTexture {
+  if (wallTex) return wallTex;
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext("2d")!;
+  const h = ctx.createLinearGradient(0, 0, 256, 0);
+  h.addColorStop(0, "#000");
+  h.addColorStop(0.3, "#fff");
+  h.addColorStop(0.7, "#fff");
+  h.addColorStop(1, "#000");
+  ctx.fillStyle = h;
+  ctx.fillRect(0, 0, 256, 128);
+  ctx.globalCompositeOperation = "multiply";
+  const v = ctx.createLinearGradient(0, 0, 0, 128);
+  v.addColorStop(0, "#000");
+  v.addColorStop(0.45, "#fff");
+  v.addColorStop(1, "#fff");
+  ctx.fillStyle = v;
+  ctx.fillRect(0, 0, 256, 128);
+  wallTex = new THREE.CanvasTexture(c);
+  return wallTex;
+}
+
+/** The wall a shelf is anchored to. */
+function Wall({ z, width, height }: { z: number; width: number; height: number }) {
+  return (
+    <mesh position={[0, height / 2, z - 0.0008]} receiveShadow>
+      <planeGeometry args={[width, height]} />
+      <meshStandardMaterial
+        color="#f1eee8"
+        emissive="#f1eee8"
+        emissiveIntensity={0.32}
+        roughness={1}
+        alphaMap={wallAlpha()}
+        transparent
+        depthWrite={false}
+      />
+    </mesh>
+  );
+}
+
+function KeyLight({ reach }: { reach: number }) {
+  const r = Math.max(1.4, reach);
+  return (
+    <directionalLight
+      position={[1.7 * r * 0.6, 3.2 * r * 0.6, 2.1 * r * 0.6]}
+      intensity={2.0}
+      color="#fff6ea"
+      castShadow
+      shadow-mapSize={[2048, 2048]}
+      shadow-bias={-0.0003}
+      shadow-normalBias={0.015}
+      shadow-radius={7}
+      shadow-camera-left={-r}
+      shadow-camera-right={r}
+      shadow-camera-top={r}
+      shadow-camera-bottom={-r}
+      shadow-camera-near={0.1}
+      shadow-camera-far={r * 6}
+    />
+  );
+}
+
+// ---- viewer -----------------------------------------------------------------------------------------
+
 export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
-  { result, view, dims, seat, hovered, selected, onHover, onSelect, stale, resetKey },
+  {
+    result, product, connections, view, dims, pair, hovered, selected, onHover, onSelect, stale, camera, frameKey,
+    insetTop = 0,
+  },
   ref,
 ) {
-  const controls = useRef<OrbitControlsImpl | null>(null);
   const snap = useRef<((w: number, h: number, q?: number) => string) | null>(null);
   useImperativeHandle(ref, () => ({
     snapshot: (w, h, q) => snap.current?.(w, h, q) ?? "",
   }));
-  const shadowSpan = useMemo(() => Math.max(result.dimensions.length_mm, result.dimensions.width_mm) * M * 2.4, [result.dimensions]);
-  const showDims = dims && view.explode < 0.05;
-  const showSeat = seat && view.explode < 0.05 && view.show === null;
+  const live = useRef<LiveState>({ factor: new Map(), position: new Map(), lift: 0 });
+  const assembled = view.explode < 0.05;
+  const showDims = dims && assembled;
+  const ghost = useMemo(() => ghostFor(result, product), [result, product]);
+  const showGhost = pair && assembled && view.show === null && ghost !== null;
+  const specs = useMemo(() => (showDims ? dimSpecs(result, product) : []), [result, product, showDims]);
+
+  // What the camera frames: every part where it will be at the target explode, plus overlays.
+  const bounds = useMemo(() => {
+    const box = new THREE.Box3();
+    for (const p of result.parts) {
+      const c = toThree(p.center).addScaledVector(toThree(p.explode), view.explode);
+      box.union(new THREE.Box3().setFromCenterAndSize(c, extents(p)));
+    }
+    if (showDims) {
+      box.max.x += 0.2;
+      box.max.z += 0.2;
+    }
+    if (showGhost && ghost) {
+      const [x, , z] = ghost.origin;
+      box.union(
+        new THREE.Box3(
+          new THREE.Vector3(x - ghost.size[0] / 2, 0, z - ghost.size[1] / 2),
+          new THREE.Vector3(x + ghost.size[0] / 2, ghost.height, z + ghost.size[1] / 2),
+        ),
+      );
+    }
+    box.min.y = Math.min(box.min.y, 0);
+    return box;
+  }, [result.parts, view.explode, showDims, showGhost, ghost]);
+
+  const reach = useMemo(() => {
+    let r = 0;
+    for (let i = 0; i < 8; i++) {
+      const c = new THREE.Vector3(i & 1 ? bounds.max.x : bounds.min.x, i & 2 ? bounds.max.y : bounds.min.y, i & 4 ? bounds.max.z : bounds.min.z);
+      r = Math.max(r, c.length());
+    }
+    return r + 0.2;
+  }, [bounds]);
+
+  const partsById = useMemo(() => new Map(result.parts.map((p) => [p.id, p])), [result.parts]);
   const labels = useMemo<SceneLabel[]>(() => {
     const out: SceneLabel[] = [];
-    if (showDims) for (const d of dimSpecs(result)) out.push({ key: d.key, pos: dimMid(d), text: d.label, cls: "dim" });
-    if (showSeat) {
-      const [x, , z] = seatOrigin(result);
-      const h = (result.seat_height_mm ?? 300) * M;
-      out.push({ key: "seat", pos: new THREE.Vector3(x, h + 0.045, z), text: `Seat ${result.seat_height_mm} mm`, cls: "dim seat" });
+    for (const d of specs) {
+      out.push({ key: d.key, pos: dimMid(d), cls: d.accent ? "dim accent" : "dim", content: d.label });
+    }
+    if (showGhost && ghost) {
+      const [x, , z] = ghost.origin;
+      out.push({ key: "ghost", pos: new THREE.Vector3(x, ghost.height + 0.045, z), cls: "dim seat", content: ghost.label });
+    }
+    if (view.labels) {
+      for (const id of view.focus) {
+        if (id === hovered || !partsById.has(id)) continue;
+        out.push({ key: `tag-${id}`, part: id, cls: "tag", content: partsById.get(id)!.label });
+      }
+    }
+    const h = hovered ? partsById.get(hovered) : undefined;
+    if (h) {
+      out.push({
+        key: `tip-${h.id}`,
+        part: h.id,
+        cls: "tip",
+        content: (
+          <>
+            <b>{h.label}</b>
+            <span>{h.name}</span>
+            <span className="tip-sub">
+              {h.species_name} · {Math.round(h.length_mm)} × {Math.round(h.width_mm)} × {Math.round(h.thickness_mm)} mm ·{" "}
+              {h.stock}
+            </span>
+          </>
+        ),
+      });
     }
     return out;
-  }, [result, showDims, showSeat]);
+  }, [specs, showGhost, ghost, view.labels, view.focus, hovered, partsById]);
   const labelNodes = useRef(new Map<string, HTMLDivElement>());
+  const wallZ = product === "shelf" ? -(result.dimensions.width_mm * M) / 2 : null;
+  const span = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
 
   return (
     <div className={stale ? "viewer stale" : "viewer"}>
-    <Canvas
-      shadows={{ type: THREE.PCFShadowMap }}
-      dpr={[1, 2]}
-      gl={{ preserveDrawingBuffer: true, antialias: true, toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 0.95 }}
-      camera={{ fov: 32, near: 0.05, far: 40, position: [1.2, 1.1, 1.6] }}
-      onPointerMissed={() => onSelect(null)}
-      className="canvas"
-    >
-      <Snapshotter handle={snap} />
-      <CameraRig r={result} controls={controls} resetKey={resetKey} />
-      <hemisphereLight args={["#fffaf0", "#d8d2c6", 0.55]} />
-      <directionalLight
-        position={[1.8, 3.2, 2.2]}
-        intensity={2.1}
-        castShadow
-        shadow-mapSize={[2048, 2048]}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.02}
-        shadow-camera-left={-1.5}
-        shadow-camera-right={1.5}
-        shadow-camera-top={1.5}
-        shadow-camera-bottom={-1.5}
-      />
-      <Environment resolution={128} frames={1}>
-        <Lightformer intensity={1.6} position={[0, 4, 0]} rotation-x={Math.PI / 2} scale={[6, 6, 1]} />
-        <Lightformer intensity={0.8} position={[-4, 1.5, 2]} rotation-y={Math.PI / 3} scale={[4, 2, 1]} color="#fff3e0" />
-        <Lightformer intensity={0.6} position={[4, 1, -2]} rotation-y={-Math.PI / 3} scale={[4, 2, 1]} color="#eef4ff" />
-      </Environment>
-      <TableModel result={result} view={view} hovered={hovered} selected={selected} onHover={onHover} onSelect={(id) => onSelect(id)} />
-      {showDims && <Dimensions r={result} />}
-      {showSeat && <SeatGhost r={result} />}
-      <LabelProjector labels={labels} nodes={labelNodes} />
-      <mesh rotation-x={-Math.PI / 2} receiveShadow position={[0, -0.0005, 0]}>
-        <planeGeometry args={[12, 12]} />
-        <shadowMaterial opacity={0.16} />
-      </mesh>
-      <ContactShadows position={[0, 0.0005, 0]} scale={shadowSpan} blur={2.4} far={0.8} opacity={0.42} resolution={512} frames={Infinity} />
-      <OrbitControls
-        ref={controls}
-        makeDefault
-        enableDamping
-        dampingFactor={0.09}
-        minDistance={0.5}
-        maxDistance={6}
-        maxPolarAngle={Math.PI * 0.9}
-      />
-    </Canvas>
+      <Canvas
+        shadows={{ type: THREE.PCFShadowMap }}
+        dpr={[1, 2]}
+        gl={{ preserveDrawingBuffer: true, antialias: true, toneMapping: THREE.AgXToneMapping, toneMappingExposure: 1.12 }}
+        camera={{ fov: 32, near: 0.05, far: 60, position: [1.2, 1.1, 1.6] }}
+        onPointerMissed={() => onSelect(null)}
+        onCreated={(s) => DEBUG && Object.assign(window, { __fcDebug: s })}
+        className="canvas"
+      >
+        <Snapshotter handle={snap} />
+        <OrbitControls
+          makeDefault
+          enableDamping
+          dampingFactor={0.09}
+          minDistance={0.35}
+          maxDistance={9}
+          maxPolarAngle={Math.PI * 0.495}
+        />
+        <CameraDirector bounds={bounds} command={camera} frameKey={frameKey} instant={view.instant} insetTop={insetTop} />
+        <hemisphereLight args={["#fffaf0", "#d6cfc2", 0.5]} />
+        <KeyLight reach={reach} />
+        <Environment resolution={256} frames={1}>
+          <Lightformer intensity={1.5} position={[0, 5, 0]} rotation-x={Math.PI / 2} scale={[8, 8, 1]} />
+          <Lightformer intensity={1.1} position={[-4, 2, 3]} rotation-y={Math.PI / 4} scale={[5, 3, 1]} color="#fff1dc" />
+          <Lightformer intensity={0.7} position={[4, 1.5, -2]} rotation-y={-Math.PI / 3} scale={[4, 2, 1]} color="#edf3ff" />
+          <Lightformer intensity={0.5} position={[0, 1, 5]} scale={[8, 1.5, 1]} color="#fffaf2" />
+          <Lightformer form="ring" intensity={2} position={[3, 4, 4]} scale={1.2} color="#fff4e4" />
+        </Environment>
+        <Model
+          result={result}
+          view={view}
+          hovered={hovered}
+          selected={selected}
+          onHover={onHover}
+          onSelect={(id) => onSelect(id)}
+          live={live}
+          connections={connections}
+          guides={view.explode > 0.05}
+        />
+        {showDims && <Dimensions specs={specs} />}
+        {showGhost && ghost && <GhostFurniture g={ghost} />}
+        {wallZ !== null && (
+          <Wall z={wallZ} width={Math.max(4, result.dimensions.length_mm * M * 5)} height={Math.max(2.6, result.dimensions.height_mm * M * 1.8)} />
+        )}
+        <LabelProjector labels={labels} nodes={labelNodes} live={live} />
+        <Floor radius={Math.max(2.2, span * 1.6)} />
+        <ContactShadows
+          position={[0, 0.0006, 0]}
+          scale={Math.max(2, span * 2.2)}
+          blur={2.2}
+          far={0.9}
+          opacity={0.5}
+          resolution={512}
+          frames={Infinity}
+          color="#3b3026"
+        />
+      </Canvas>
       <div className="labels" aria-hidden="true">
         {labels.map((l) => (
           <div
@@ -295,7 +563,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
               else labelNodes.current.delete(l.key);
             }}
           >
-            {l.text}
+            {l.content}
           </div>
         ))}
       </div>

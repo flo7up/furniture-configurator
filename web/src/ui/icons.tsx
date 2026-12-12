@@ -63,17 +63,96 @@ export const IconDuplicate = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M14 11v6M11 14h6" /><path d="M16 8V4H4v12h4" /></svg>
 );
 
-/** Pictogram of a play-table option, drawn from its structure. */
-export function TablePictogram({ structure }: { structure: string }) {
+export const IconShield = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z" /><path d="M9 12l2 2 4-4" /></svg>
+);
+export const IconInfo = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5M12 8v.5" /></svg>
+);
+export const IconCross = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><circle cx="12" cy="12" r="8.5" /><path d="M9 9l6 6M15 9l-6 6" /></svg>
+);
+export const IconCamera = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M4 8h3l2-2.5h6L17 8h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+);
+
+const WOOD = "#c99a63";
+const WOOD_2 = "#b8854f";
+const WOOD_3 = "#a8743f";
+const STEEL = "#9aa0a6";
+
+/** Pictogram of a design option, drawn from its structure and product. */
+export function StructurePictogram({ structure, product }: { structure: string; product?: string }) {
+  const low = product === "bench";
+  const top = low ? 18 : 8;
+  if (structure === "ST-04") {
+    return (
+      <svg viewBox="0 0 64 40" width="64" height="40" aria-hidden>
+        <rect x="18" y="2" width="4" height="36" rx="1" fill={WOOD_3} />
+        <rect x="42" y="2" width="4" height="36" rx="1" fill={WOOD_3} />
+        {[2, 12, 22, 31].map((y) => (
+          <rect key={y} x="22" y={y} width="20" height="3" rx="0.8" fill={y === 2 || y === 31 ? WOOD_2 : WOOD} />
+        ))}
+      </svg>
+    );
+  }
+  if (structure === "ST-03") {
+    return (
+      <svg viewBox="0 0 64 40" width="64" height="40" aria-hidden>
+        <rect x="4" y={top} width="56" height="5" rx="1.5" fill={WOOD} />
+        <rect x="11" y={top + 5} width="6" height={37 - top - 5} rx="1" fill={WOOD_3} />
+        <rect x="47" y={top + 5} width="6" height={37 - top - 5} rx="1" fill={WOOD_3} />
+        <rect x="17" y={top + 5} width="30" height={low ? 4 : 7} rx="0.8" fill={WOOD_2} opacity="0.85" />
+      </svg>
+    );
+  }
   const frame = structure === "ST-01";
   return (
     <svg viewBox="0 0 64 40" width="64" height="40" aria-hidden>
-      <rect x="4" y="8" width="56" height="5" rx="1.5" fill="#c99a63" />
-      {frame && <rect x="10" y="13" width="44" height="5" rx="1" fill="#b8854f" />}
-      <rect x={frame ? 7 : 11} y="13" width={frame ? 6 : 4} height="24" rx="1.2" fill="#a8743f" />
-      <rect x={frame ? 51 : 49} y="13" width={frame ? 6 : 4} height="24" rx="1.2" fill="#a8743f" />
-      {!frame && <rect x="9" y="13" width="8" height="1.6" fill="#9aa0a6" />}
-      {!frame && <rect x="47" y="13" width="8" height="1.6" fill="#9aa0a6" />}
+      <rect x="4" y={top} width="56" height="5" rx="1.5" fill={WOOD} />
+      {frame && <rect x="10" y={top + 5} width="44" height="5" rx="1" fill={WOOD_2} />}
+      <rect x={frame ? 7 : 11} y={top + 5} width={frame ? 6 : 4} height={37 - top - 5} rx="1.2" fill={WOOD_3} />
+      <rect x={frame ? 51 : 49} y={top + 5} width={frame ? 6 : 4} height={37 - top - 5} rx="1.2" fill={WOOD_3} />
+      {!frame && <rect x="9" y={top + 5} width="8" height="1.6" fill={STEEL} />}
+      {!frame && <rect x="47" y={top + 5} width="8" height="1.6" fill={STEEL} />}
+    </svg>
+  );
+}
+
+/** Kept for older imports. */
+export const TablePictogram = StructurePictogram;
+
+/** Pictogram of a product for the product picker. */
+export function ProductPictogram({ product }: { product: string }) {
+  if (product === "shelf") return <StructurePictogram structure="ST-04" />;
+  if (product === "bench") {
+    return (
+      <svg viewBox="0 0 64 40" width="64" height="40" aria-hidden>
+        <rect x="6" y="20" width="52" height="5" rx="1.5" fill={WOOD} />
+        <rect x="10" y="25" width="5" height="12" rx="1" fill={WOOD_3} />
+        <rect x="49" y="25" width="5" height="12" rx="1" fill={WOOD_3} />
+        <rect x="15" y="25" width="34" height="3" rx="0.8" fill={WOOD_2} />
+      </svg>
+    );
+  }
+  if (product === "desk") {
+    return (
+      <svg viewBox="0 0 64 40" width="64" height="40" aria-hidden>
+        <rect x="2" y="5" width="60" height="4.5" rx="1.5" fill={WOOD} />
+        <rect x="5" y="9.5" width="4.5" height="28" rx="1" fill={WOOD_3} />
+        <rect x="54.5" y="9.5" width="4.5" height="28" rx="1" fill={WOOD_3} />
+        <rect x="9.5" y="9.5" width="45" height="4" rx="0.8" fill={WOOD_2} />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 64 40" width="64" height="40" aria-hidden>
+      <rect x="4" y="12" width="44" height="4.5" rx="1.5" fill={WOOD} />
+      <rect x="7" y="16.5" width="4" height="20.5" rx="1" fill={WOOD_3} />
+      <rect x="41" y="16.5" width="4" height="20.5" rx="1" fill={WOOD_3} />
+      <rect x="49" y="24" width="12" height="3" rx="1" fill={WOOD} />
+      <rect x="50" y="27" width="2.5" height="10" rx="0.8" fill={WOOD_3} />
+      <rect x="57.5" y="27" width="2.5" height="10" rx="0.8" fill={WOOD_3} />
     </svg>
   );
 }

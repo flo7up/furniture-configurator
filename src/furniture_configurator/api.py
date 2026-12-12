@@ -75,6 +75,10 @@ def catalog_json(cat: Catalog) -> dict:
              "hardware_only": s.hardware_only}
             for s in cat.shops.values()
         ],
+        "connections": {
+            c.id: {"name": c.connection, "params": {k: v for k, v in c.params.items() if k != "holes"}}
+            for c in cat.connections.values()
+        },
         "rules": {
             **{r.id: r.rule + ": " + r.threshold for r in cat.safety_rules.values()},
             **{r.id: r.rule + ": " + r.description for r in cat.functional_rules.values()},

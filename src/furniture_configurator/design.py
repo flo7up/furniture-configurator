@@ -152,17 +152,19 @@ def title(r: DesignResult, cat: Catalog) -> str:
     option = cat.options[r.spec.option]
     product = cat.products.get(option.product)
     name = option.design.name if option.design else option.id
-    return f"{product.name if product else 'Design'} {name}"
+    return f"{name} {product.name.lower() if product else 'design'}"
 
 
 # ---- JSON for the API and `fc design --json` -------------------------------------------------
 
 
-def _part_json(p) -> dict[str, Any]:
+def _part_json(p, cat: Catalog) -> dict[str, Any]:
     m = p.material
+    stock = cat.stock_parts.get(m.stock)
     return {
-        "id": p.id, "label": p.label, "role": p.role, "name": p.name,
-        "stock": m.stock, "stock_item": m.stock_item, "species": m.species, "species_name": m.species_name,
+        "id": p.id, "label": p.label, "role": p.role, "kind": p.kind, "name": p.name,
+        "stock": m.stock, "stock_item": m.stock_item, "stock_category": stock.category if stock else "",
+        "species": m.species, "species_name": m.species_name,
         "length_mm": p.length_mm, "width_mm": p.width_mm, "thickness_mm": p.thickness_mm,
         "center": list(p.center), "size": list(p.size), "grain": p.grain, "explode": list(p.explode),
     }
@@ -206,7 +208,7 @@ def to_json(r: DesignResult, cat: Catalog) -> dict[str, Any]:
                 }
                 for role, m in a.materials.items()
             },
-            "parts": [_part_json(p) for p in a.parts],
+            "parts": [_part_json(p, cat) for p in a.parts],
             "joints": [_joint_json(j) for j in a.joints],
             "measurements": [asdict(m) for m in a.measurements],
             "notes": a.notes,

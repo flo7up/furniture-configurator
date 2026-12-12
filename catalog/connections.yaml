@@ -353,6 +353,7 @@ connections:
   params:
     hole_d_mm: 5
     hole_depth_mm: 12
+    pin_len_mm: 24
     from_front_mm: 40
     holes:
     - {d_mm: 5, depth_mm: 12, open: true}
@@ -386,6 +387,7 @@ connections:
     into: rail
   params:
     per_unit: 2
+    angle_size_mm: [32, 32, 40]
     holes:
     - {d_mm: 3, depth_mm: 12, open: false}
-    params_source: Typical practice
+    params_source: Typical practice; angle size from Hornbach CH listing 8244917
