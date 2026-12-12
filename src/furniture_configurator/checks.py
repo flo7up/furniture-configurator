@@ -305,6 +305,63 @@ def check_knee_room(asm: Assembly, ctx: Context) -> CheckResult | None:
     )
 
 
+def check_leg_room(asm: Assembly, ctx: Context) -> CheckResult | None:
+    """FR-01: parts the design team added under a top must leave the shins and feet of people sitting there free.
+
+    The leg room behind each edge people sit at is a box: the length of that edge, a depth scaled by body height,
+    from the floor up to the knee clearance. An own part that reaches into it takes leg room.
+    """
+    c = ctx.cat.checks["knee_room"]
+    own = [p for p in asm.parts if p.custom]
+    edges = (c.get("sitting_edges") or {}).get(ctx.option.product)
+    body = _body(ctx)
+    top = next((p for p in asm.parts if p.kind == "surface"), None)
+    if (not own or not edges or top is None or ctx.template.height_from != "table" or body is None
+            or body.knee_rise_mm is None or not body.stature_mm or "leg_depth_share" not in c):
+        return None
+    need = ctx.seat_height_mm + body.knee_rise_mm + c["margin_mm"]
+    depth = round(c["leg_depth_share"] * body.stature_mm[1] / 10) * 10
+    (x0, x1), (y0, y1), _ = top.bounds()
+    zones = {"front": ((x0, x1), (y0, y0 + depth)), "back": ((x0, x1), (y1 - depth, y1)),
+             "left": ((x0, x0 + depth), (y0, y1)), "right": ((x1 - depth, x1), (y0, y1))}
+    tol = 1.0
+    hits: dict[str, tuple[Part, float]] = {}  # part id -> (part, closest it comes to an edge people sit at)
+    for p in own:
+        (px0, px1), (py0, py1), (pz0, _) = p.bounds()
+        if pz0 >= need - tol:
+            continue  # above the knees
+        for e in edges:
+            (zx0, zx1), (zy0, zy1) = zones[e]
+            if min(px1, zx1) - max(px0, zx0) <= tol or min(py1, zy1) - max(py0, zy0) <= tol:
+                continue
+            gap = max(0.0, {"front": py0 - y0, "back": y1 - py1, "left": px0 - x0, "right": x1 - px1}[e])
+            hits[p.id] = (p, min(gap, hits[p.id][1]) if p.id in hits else gap)
+    sides = "any side" if len(edges) > 2 else "the " + " or ".join(edges)
+    meta = {"basis": c.get("leg_basis", ""), "source": c.get("leg_source", "")}
+    if not hits:
+        return CheckResult(
+            rule=c["rule"], title="Leg room", status="pass",
+            summary=(f"Sitting at {sides}, shins and feet need {depth} mm free under the top, up to {need} mm high; "
+                     "the parts added under the top leave that free."),
+            measured="free", limit=f"{depth} mm deep, {need} mm high", **meta,
+        )
+    names = [p.name[:1].lower() + p.name[1:] for p, _ in hits.values()]
+    listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    least = min(g for _, g in hits.values())
+    many = len(names) > 1
+    return CheckResult(
+        rule=c["rule"], title="Leg room", status="warn",
+        summary=(f"Sitting at {sides}, shins and feet need {depth} mm free under the top, up to {need} mm high. "
+                 f"The {listed} {'come' if many else 'comes'} within {least:.0f} mm of "
+                 f"{'the edge' if len(edges) == 1 else 'an edge'}, so whoever sits there has their legs against "
+                 f"{'them' if many else 'it'}."),
+        measured=f"{least:.0f} mm from the edge", limit=f"at least {depth} mm",
+        fix=(f"Keep parts under the top {depth} mm back from the edges people sit at, or higher than {need} mm. "
+             "Or keep them if the piece is used standing or from one side."),
+        focus=list(hits), **meta,
+    )
+
+
 def _knee_fix(ctx: Context) -> str:
     """Name the styles of this product that have no aprons under the top."""
     others = [
@@ -345,7 +402,8 @@ def check_top_sag(asm: Assembly, ctx: Context) -> CheckResult | None:
               for x in eis)
     passed = sag <= limit and use <= 1
     surface = ctx.template.surface.label.lower()
-    helper = " with the stretcher under it" if a.get("top_helpers") else ""
+    helpers = a.get("top_helpers") or []
+    helper = f" with the {asm.part(helpers[0]).name.split(',')[0].lower()} under it" if helpers else ""
     if cut:
         helper += f" (less the {cut:.0f} mm opening)"
     return CheckResult(
@@ -880,7 +938,9 @@ def check_custom_loads(asm: Assembly, ctx: Context) -> list[CheckResult]:
             rule=b["rule"], title=f"{p.name}: sag and strength", status="pass" if passed else "fail",
             summary=(f"{b['what'][0].upper() + b['what'][1:]} on {p.name.lower()} ({p.label}, {p.thickness_mm:g} mm "
                      f"{p.material.species_name.lower()}, spanning {grain}) {where}: it sags {b['sag']:.1f} mm "
-                     f"and uses {b['use'] * 100:.0f} % of its allowed bending stress."),
+                     + (f"({b['limit']:.1f} mm allowed)" if b["sag"] <= b["limit"]
+                        else f"(more than the {b['limit']:.1f} mm allowed)")
+                     + f" and uses {b['use'] * 100:.0f} % of its allowed bending stress."),
             measured=f"{b['sag']:.1f} mm, {b['use'] * 100:.0f} % stress", limit=f"at most {b['limit']:.1f} mm, 100 %",
             fix=fix, focus=[p.id] if not passed else [], **_meta(cat, b["meta"]),
         ))
@@ -979,6 +1039,7 @@ def run(asm: Assembly, ctx: Context) -> list[CheckResult]:
         check_lean(asm, ctx),
         *check_sit_on(asm, ctx),
         check_knee_room(asm, ctx),
+        check_leg_room(asm, ctx),
         check_top_sag(asm, ctx),
         check_shelf_sag(asm, ctx),
         check_sway(asm, ctx),

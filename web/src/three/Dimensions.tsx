@@ -23,21 +23,24 @@ export function dimSpecs(r: ModelResult, product: string): DimSpec[] {
   const W = r.dimensions.width_mm * M;
   const H = r.dimensions.height_mm * M;
   const g = 0.002;
+  const round = r.spec?.top_shape === "round"; // one size: the diameter
   const out: DimSpec[] = [
     {
       key: "len",
       from: new THREE.Vector3(-L / 2, g, W / 2),
       to: new THREE.Vector3(L / 2, g, W / 2),
       offset: new THREE.Vector3(0, 0, 0.14),
-      label: `${r.dimensions.length_mm} mm`,
+      label: `${round ? "Ø " : ""}${r.dimensions.length_mm} mm`,
     },
-    {
-      key: "wid",
-      from: new THREE.Vector3(L / 2, g, W / 2),
-      to: new THREE.Vector3(L / 2, g, -W / 2),
-      offset: new THREE.Vector3(0.14, 0, 0),
-      label: `${r.dimensions.width_mm} mm`,
-    },
+    ...(round
+      ? []
+      : [{
+          key: "wid",
+          from: new THREE.Vector3(L / 2, g, W / 2),
+          to: new THREE.Vector3(L / 2, g, -W / 2),
+          offset: new THREE.Vector3(0.14, 0, 0),
+          label: `${r.dimensions.width_mm} mm`,
+        }]),
     {
       key: "hgt",
       from: new THREE.Vector3(L / 2, 0, -W / 2),

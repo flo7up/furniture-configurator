@@ -1584,11 +1584,15 @@ def _own_part_steps(m: _Manual) -> list[Step]:
                 tools += ["Dowel jig", "Drill/driver", "Wood drill 8 mm", "Clamps"]
             elif j.connection in ("CN-09", "CN-11"):
                 screws = next((h.qty for h in hw if h.component.startswith("wood-screw")), 0)
-                what = "slotted angles" if j.connection == "CN-11" else "steel angles"
+                what = "slotted angle" if j.connection == "CN-11" else "steel angle"
                 extra = (" Leave the screws in the slots a turn loose so the board can move with the seasons."
                          if j.connection == "CN-11" else "")
-                items.append(f"Fix it to {to} with {n} {what} in the inside corner underneath, {screws} screws in "
-                             f"all; pre-drill every screw.{extra}")
+                side = {(0, 0, -1): "underneath", (0, 1, 0): "at the back", (0, -1, 0): "at the front",
+                        (1, 0, 0): "on the right", (-1, 0, 0): "on the left"}.get(
+                    tuple(round(v) for v in j.params.get("flange_a", (0, 0, -1))), "")
+                angles = f"a {what} in the inside corner" if n == 1 else f"{n} {what}s in the inside corner"
+                items.append(f"Fix it to {to} with {angles} {side}, {screws} screws in all; pre-drill every "
+                             f"screw.{extra}".replace("  ", " ").replace(" ,", ","))
                 tools += ["Drill/driver", "Wood drill 3 mm"]
             elif j.connection == "CN-20":
                 cn = cat.connections["CN-20"].params
@@ -1602,7 +1606,8 @@ def _own_part_steps(m: _Manual) -> list[Step]:
             tools.append("Hammer")
         out.append(Step(
             id=f"own-{info['id']}", title=f"Fit the {p.name[:1].lower() + p.name[1:]}",
-            summary=f"A part designed for this {m.noun}, fixed with the same joints as the rest.",
+            summary=(f"A part designed for this {m.noun}. It goes in once the rest is built, with fixings you can "
+                     "make with it in place."),
             items=items, tools=list(dict.fromkeys(tools)), rules=["SF-12"] if any(
                 h.length_mm for j in fixings for h in j.hardware) else [],
             hardware=_hardware(fixings + glides), show=list(shown), focus=[p.id], joints=[j.id for j in joints],

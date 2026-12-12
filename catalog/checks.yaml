@@ -37,6 +37,16 @@ knee_room:
   margin_mm: 20               # clearance above the knee
   basis: secondary
   source: Gouvali and Boudolos 2005, Applied Ergonomics 37 - underneath-desk height at least knee height + 20 mm
+  # Leg room: parts the design team adds under a top (a low shelf, stretchers) must leave the shins and feet
+  # of people sitting there free. Depth from the edge they sit at, up to the knee clearance above, as a share
+  # of the size mark's tallest body height: OSHA asks 60 cm at foot level for adults, 600 mm over the 2070 mm
+  # top of the adult band (size mark 7) = 0.29 (project estimate for children, scaled by body height).
+  leg_depth_share: 0.29
+  sitting_edges:               # where people sit, by product
+    play-table: [front, back, left, right]
+    desk: [front]
+  leg_basis: project
+  leg_source: OSHA eTool Computer Workstations, Work Space - 44 cm deep at knee level, 60 cm at foot level (adults); scaled by body height
 
 # FR-03 Top or seat sag and strength under the lean (or sit-on) load at mid-span.
 top_sag:

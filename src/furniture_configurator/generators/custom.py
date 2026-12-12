@@ -14,6 +14,9 @@ touches. When the piece is built, `apply` places every own part again:
   for, in the species of the role it takes after; the box is adjusted to the stock thickness or section;
 - it must touch every part it is fixed to and run into none, stay within reach of the piece and above the floor;
   a part that stands on the floor gets a glide and counts as a foot for the tip checks;
+- an own part goes into the finished piece, so its fixings must be ones that can be made with it in place:
+  dowels only where it is pushed home in one direction (onto what it rests on), steel angles where it sits
+  between parts (`auto` joints get that choice, see _fixings);
 - each joint gets fixings by the connection's rule (dowels every 150 mm, angles in an inside corner), with
   hardware counted from the catalog, so the shopping list, 3D view and build guide follow;
 - a part that cannot be placed is left out and named in the analysis (`custom_dropped`), so the person can
@@ -361,7 +364,8 @@ def place(ctx: Context, asm: Assembly, cp: CustomPart, index: int, frame: Box) -
         if swept and min(_overlap(box[k], swept[k]) for k in range(3)) > limit:
             raise PlaceError(f"it is in the way of {mv.label.lower()} when it opens")
 
-    joints = [j for k, cj in enumerate(cp.joints) for j in _joints(ctx, asm, part, box, cj, k, tol)]
+    fixings = _fixings(ctx, asm, part, box, cp.joints, tol)
+    joints = [j for k, cj in enumerate(fixings) for j in _joints(ctx, asm, part, box, cj, k, tol)]
     floor: list[Joint] = []
     if on_floor and floor_spec:
         floor = _glides(ctx, part, box)
@@ -445,6 +449,69 @@ def _points(c: Contact, along: int, n: int, inset: float, min_gap: float = 0.0) 
     return pts
 
 
+def _diagonal(c: Contact, along: int, inset: float, min_gap: float) -> list[list[float]] | None:
+    """Two fixing points on the diagonal of a small, squarish patch (the end of a square rail), `inset` from its
+    edges; None when even the diagonal leaves them closer than `min_gap`."""
+    other = next(i for i in c.others if i != along)
+    (alo, ahi), (blo, bhi) = c.patch[c.others.index(along)], c.patch[c.others.index(other)]
+    if ahi - alo <= 2 * inset or bhi - blo <= 2 * inset:
+        return None
+    a, b = (alo + inset, ahi - inset), (blo + inset, bhi - inset)
+    if math.hypot(a[1] - a[0], b[1] - b[0]) < min_gap:
+        return None
+    pts = []
+    for i in (0, 1):
+        q = list(c.centre)
+        q[along], q[other] = a[i], b[i]
+        pts.append([round(v, 1) for v in q])
+    return pts
+
+
+def _fixings(ctx: Context, asm: Assembly, part: Part, box: Box, joints: list[CustomJoint],
+             tol: float) -> list[CustomJoint]:
+    """How each joint is made. An own part goes into the finished piece, so it needs fixings that can be made with
+    it in place: dowels only where it is pushed home in one direction (lowered onto the parts it rests on, or
+    pushed onto the one face it meets), steel angles in the inside corners where it sits between parts. Joints
+    left to `auto` get that choice; a part whose dowels would have to go in from two sides is refused."""
+    parts = {p.id: p for p in asm.parts}
+    min_overlap = float(ctx.cat.custom_parts["contact"]["min_overlap_mm"])
+    found: dict[str, Contact] = {}
+    for cj in joints:
+        q = parts.get(cj.to)
+        c = contact(box, _box(q), tol, min_overlap) if q is not None else None
+        if c is not None:
+            found[cj.to] = c
+    auto = [cj for cj in joints if cj.connection == "auto"]
+    if auto:
+        rests = {cj.to for cj in auto if cj.to in found and found[cj.to].axis == 2 and found[cj.to].sign == 1}
+        faces = {(found[cj.to].axis, found[cj.to].sign) for cj in auto if cj.to in found}
+        angle = ctx.cat.connections["CN-09"].params.get("angle_size_mm", [32, 32, 40])
+        chosen: dict[str, str] = {}
+        for cj in auto:
+            c = found.get(cj.to)
+            if c is None:
+                chosen[cj.to] = "CN-02"  # does not touch: _joints says how far apart they are
+            elif rests:
+                if cj.to in rests:
+                    chosen[cj.to] = "CN-02"  # lowered onto dowels in what carries it; the rest it only butts against
+            elif len(faces) == 1:
+                chosen[cj.to] = "CN-02"
+            elif _corner(c, box, _box(parts[cj.to]), angle) is not None:
+                chosen[cj.to] = "CN-09"
+        if not chosen:  # held between parts with no hidden corner for an angle: _joints says where
+            chosen = {cj.to: "CN-09" for cj in auto}
+        joints = [cj if cj.connection != "auto" else cj.model_copy(update={"connection": chosen[cj.to]})
+                  for cj in joints if cj.connection != "auto" or cj.to in chosen]
+    dowelled = [(cj.to, found[cj.to]) for cj in joints if cj.connection == "CN-02" and cj.to in found]
+    if len({(c.axis, c.sign) for _, c in dowelled}) > 1:
+        listed = [f"{parts[t].name.lower()} ({t})" for t, _ in dowelled]
+        names = ", ".join(listed[:-1]) + " and " + listed[-1]
+        raise PlaceError(f"it goes into the finished piece, so its dowels can only be pushed home from one side; "
+                         f"dowels into {names} would go in from different sides. Leave the connection on auto, or "
+                         "use steel angles (CN-09) where it sits between parts")
+    return joints
+
+
 def _joints(ctx: Context, asm: Assembly, part: Part, box: Box, cj: CustomJoint, k: int, tol: float) -> list[Joint]:
     cfg = ctx.cat.custom_parts
     partner = next((p for p in asm.parts if p.id == cj.to), None)
@@ -479,8 +546,11 @@ def _joints(ctx: Context, asm: Assembly, part: Part, box: Box, cj: CustomJoint, 
                              f"{partner.name.lower()} {other_t:.0f} mm thick here (use steel angles, CN-09)")
         gap = float(rule.get("min_gap_mm", 0))
         pts = _points(c, along, n, float(p.get("edge_margin_mm", 40)) / 2, gap)
-        if len(pts) < min(n, int(rule.get("min", 1))):  # a narrow rail end: dowels closer to its edges
+        least = min(n, int(rule.get("min", 1)))
+        if len(pts) < least:  # a narrow rail end: dowels closer to its edges
             pts = _points(c, along, n, float(rule.get("min_edge_mm", 12)), gap)
+        if len(pts) < least:  # a square rail end: two dowels on the diagonal
+            pts = _diagonal(c, along, float(rule.get("min_edge_mm", 12)), gap) or pts
         n = len(pts)
         params.update({"points": pts, "depth_mm": {part.id: round(into_own), partner.id: round(into_other)}})
     elif cj.connection in ("CN-09", "CN-11"):
@@ -718,8 +788,9 @@ def from_box(asm: Assembly, data: dict[str, Any], tol: float = 1.0, min_overlap:
 
     data: id, name, material, box_mm {x: [min, max], y: [...], z: [...]}, optional grain, like, species, shape,
     corner_radius_mm, carries and joints [{to, connection}]. Without joints, every part the box touches over a
-    face is joined with `connection` (default CN-02). A side that lies on a face of a touching part follows that
-    face; a side that touches nothing keeps its distance from the nearest face of a part it is joined to.
+    face is joined with `connection` (default auto: chosen when the piece is built, see _fixings). A side that
+    lies on a face of a touching part follows that face; a side that touches nothing keeps its distance from the
+    nearest face of a part it is joined to.
     """
     raw = data["box_mm"]
     box: Box = [[float(min(raw[a])), float(max(raw[a]))] for a in AXES]
@@ -727,7 +798,7 @@ def from_box(asm: Assembly, data: dict[str, Any], tol: float = 1.0, min_overlap:
     parts = [p for p in asm.parts if p.id != own_id]
     joints = [dict(j) for j in data.get("joints") or []]
     if not joints:
-        default = data.get("connection") or "CN-02"
+        default = data.get("connection") or "auto"
         for p in parts:
             if contact(box, _box(p), tol, min_overlap) is not None:
                 joints.append({"to": p.id, "connection": default})

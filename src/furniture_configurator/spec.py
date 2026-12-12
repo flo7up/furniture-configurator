@@ -49,12 +49,13 @@ class AxisSpan(BaseModel):
 
 
 class CustomJoint(BaseModel):
-    """How a custom part is fixed to another part: a connection from the catalog's custom-part list."""
+    """How a custom part is fixed to another part: a connection from the catalog's custom-part list, or auto
+    (the generator picks one the part can be fitted with, see generators/custom.py)."""
 
     model_config = ConfigDict(extra="forbid")
 
     to: str = Field(max_length=64)
-    connection: str = Field(pattern=r"^CN-\d{2}$")
+    connection: str = Field(default="auto", pattern=r"^(CN-\d{2}|auto)$")
 
 
 class CustomPart(BaseModel):
@@ -317,7 +318,7 @@ def _custom_errors(spec: DesignSpec, t: DesignTemplate, cat: Catalog, species: s
         if not c.joints:
             errors.append(f"{c.name} ({c.id}) is not fixed to anything: give it at least one joint")
         for j in c.joints:
-            if j.connection not in allowed:
+            if j.connection != "auto" and j.connection not in allowed:
                 errors.append(f"{c.name} ({c.id}): {j.connection} is not a connection for own parts "
                               f"(use {', '.join(allowed)})")
         if c.species and c.species not in species:

@@ -594,13 +594,15 @@ def own_part_schema(cat: Catalog) -> dict[str, Any]:
             "type": "array",
             "items": strict_object({
                 "to": {"type": "string", "description": "Id of a part it touches over a face."},
-                "connection": {"type": "string", "enum": list(conns)},
+                "connection": {"type": "string", "enum": ["auto", *conns]},
             }),
-            "description": "How it is fixed: every part its box touches over a face, with `connection`. [] joins "
-                           "it to every part it touches, with `connection`.",
+            "description": "What it is fixed to: parts its box touches over a face, each with a connection (auto: "
+                           "the designer picks one it can be fitted with). [] fixes it to every part it touches, "
+                           "with `connection`.",
         },
         "connection": {"type": "string", "enum": ["auto", *conns],
-                       "description": "Connection for joints found automatically; auto = CN-02 dowels."},
+                       "description": "Connection for joints found automatically. auto (best): dowels into the parts "
+                                      "it rests on or that one face meets, steel angles where it sits between parts."},
         "carries": {"type": "string", "enum": ["nothing", "storage", "lean", "sitting"],
                     "description": "What it carries, for the strength checks: nothing, storage (toys, books), lean "
                                    "(a hand or forearm, like a top) or sitting (a child sits or stands on it)."},

@@ -192,6 +192,12 @@ class Catalog:
                     "holes", "screws", "finish", "rough_stock", "age", "drawer_tip", "moving_gaps"):
             if key not in c:
                 errors.append(f"checks: missing section {key}")
+        for product, edges in (c.get("knee_room", {}).get("sitting_edges") or {}).items():
+            if product not in self.products:
+                errors.append(f"checks.knee_room.sitting_edges: unknown product {product}")
+            for e in edges:
+                if e not in ("front", "back", "left", "right"):
+                    errors.append(f"checks.knee_room.sitting_edges: {product} has an unknown edge {e}")
         return errors
 
     def _check_design(self, o: DesignOption) -> list[str]:

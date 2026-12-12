@@ -305,6 +305,10 @@ a.btn {
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.stage-summary .chip-short {
+  display: none;
 }
 .stage-summary .sep {
   width: 1px;
@@ -2114,6 +2118,14 @@ input[type="range"]::-moz-range-thumb {
   .seg-label,
   .stage-hint {
     display: none;
+  }
+}
+@container stage (max-width: 760px) {
+  .stage-summary .chip-long {
+    display: none;
+  }
+  .stage-summary .chip-short {
+    display: inline;
   }
 }
 @container stage (max-width: 640px) {

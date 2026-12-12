@@ -83,17 +83,20 @@ catalog/            Pattern library (source of truth), one YAML per layer
   checks.yaml           loads and limits for the checks engine
   preferences.yaml      build preferences (wooden joints, one store, no power tools, first build)
   part_edits.yaml       click-a-part pane: which inputs can drive a part, role names and why a group changes together
+  custom_parts.yaml     own parts and openings the chat designs: stock, fixings, contact rules, opening sizes
   materials.yaml        species and the three cost levels (Essential, Select, Premium)
   shops/*.yaml          dated SKU and price tables (Hornbach CH, OBI CH)
   repos.yaml            RP existing projects assessed for reuse
 src/furniture_configurator/   models, catalog loader, CLI
   generators/           parametric builders per structure (ST-01 frame, ST-02 direct legs, ST-04 shelf
                         and storage bench); fronts.py builds drawers, doors on cup hinges and flaps
-                        (down or up) for any of them
+                        (down or up) for any of them; custom.py places the parts the chat designs itself and
+                        saws openings
   materials.py          pick a species and stock size per part for a cost level
   purchase.py           shopping list: timber packed onto stock lengths with saw kerf, boards, hardware packs, oil
   instructions.py       build manual steps with hints for the 3D step view
-  checks.py             tip-over, knee room, sag, sway, open-front, flap and lid checks (limits in catalog/checks.yaml)
+  checks.py             tip-over, knee and leg room, sag, sway, open-front, flap and lid checks, own parts'
+                        loads and openings (limits in catalog/checks.yaml)
   preferences.py        build preferences and picked fittings: switch joints to the option's alternatives,
                         report what stays
   part_edits.py         click a part in 3D: its edits, the group a change reaches, suggestions, checked previews (/api/part)

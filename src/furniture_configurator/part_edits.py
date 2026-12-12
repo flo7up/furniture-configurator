@@ -747,6 +747,8 @@ class Session:
         base = self.base
         one, many = self.names(self.role)
         noun = many if len(self.siblings) > 1 else one
+        if self.part.custom:  # an own part goes by its own name: "Oak toy shelf"
+            noun = self.part.name[:1].lower() + self.part.name[1:]
         cands: list[tuple[str, str, str, Any, dict[str, Any]]] = []  # (kind, title, edit, value, patch)
         for e in self.edits:
             if e["id"] == "species":
