@@ -10,8 +10,8 @@ import { PRESETS, type CameraPreset } from "./three/camera";
 import type { ViewState } from "./three/Model";
 import { Viewer, type CameraCommand, type Pin, type ViewerHandle } from "./three/Viewer";
 import {
-  hasModel, isGood, type CatalogInfo, type DesignResult, type DesignSpec, type ModelResult, type OptionInfo,
-  type PartInfo, type PartOption, type PartPreview,
+  hasModel, isGood, type CatalogInfo, type DesignResult, type DesignSpec, type HardwareChoice, type ModelResult,
+  type OptionInfo, type PartInfo, type PartOption, type PartPreview,
 } from "./types";
 import { AgentAvatar, ChatPanel, FALLBACK_AGENT } from "./ui/ChatPanel";
 import { checkVerdict, ChecksPanel, StatusIcon } from "./ui/ChecksPanel";
@@ -178,8 +178,18 @@ export default function App() {
       fronts: option.controls.includes("fronts") ? (spec.fronts ?? resolved?.fronts ?? d.fronts ?? []) : null,
       species: spec.species ?? {},
       prefs: spec.prefs ?? resolved?.prefs ?? [],
+      hardware: spec.hardware ?? {},
     };
   }, [option, spec, result]);
+
+  // The fittings to pick from: the last design of this style that had them, so a pick that does not
+  // fit (a long handle on a small drawer) can be taken back from the same list.
+  const lastHardware = useRef<{ option: string; list: HardwareChoice[] } | null>(null);
+  if (result?.hardware && result.spec.option === option?.id) {
+    lastHardware.current = { option: result.spec.option, list: result.hardware };
+  }
+  const hw = lastHardware.current;
+  const hardware = hw && hw.option === option?.id ? hw.list : [];
 
   const update = useCallback((patch: Partial<DesignSpec>) => setSpec((s) => ({ ...s, ...patch })), []);
 
@@ -406,6 +416,9 @@ export default function App() {
         tier: values.tier,
         species: {},
         prefs: values.prefs,
+        hardware: Object.fromEntries(
+          Object.entries(values.hardware).filter(([joint, id]) => o.hardware?.[joint]?.includes(id)),
+        ),
       });
       resetView();
       reframe();
@@ -419,7 +432,13 @@ export default function App() {
       if (!catalog || pid === option?.product) return;
       const first = catalog.options.find((o) => o.product === pid);
       if (!first) return;
-      setSpec({ option: first.id, prefs: values?.prefs ?? [] });
+      setSpec({
+        option: first.id,
+        prefs: values?.prefs ?? [],
+        hardware: Object.fromEntries(
+          Object.entries(values?.hardware ?? {}).filter(([joint, id]) => first.hardware?.[joint]?.includes(id)),
+        ),
+      });
       resetView();
       setExploded(false);
       reframe("persp");
@@ -945,6 +964,7 @@ export default function App() {
                 option={option}
                 values={values}
                 result={result}
+                hardware={hardware}
                 update={update}
                 setOption={setOption}
                 setProduct={setProduct}

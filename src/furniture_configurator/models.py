@@ -51,6 +51,8 @@ class HardwareReq(_Base):
 class Connection(_Base):
     id: str = Field(pattern=r"^CN-\d{2}$")
     connection: str
+    short: str = ""  # name on a choice chip, where a joint offers this connection among others
+    blurb: str = ""  # one line on what it is and why someone would pick it
     shop_term: str
     hardware_spec: str
     tool_tier: ToolTier

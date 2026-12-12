@@ -395,6 +395,42 @@ items:
   name: Möbelknopf Holz Kiefer roh Ø 40 x 28 mm
   pack: 1
   price: 1.85
+# Handles (added 2026-12-12, prices read on the category pages; the url points to the page read)
+- sku: '8095174'
+  stock: CP-41
+  component: handle-wood-128
+  name: Möbelgriff Gehrungsgriff Holz kiefer/roh 141 x 19 x 38 mm, Lochabstand 128 mm
+  pack: 1
+  price: 4.90
+  url: https://www.hornbach.ch/de/c/eisenwaren/moebeltechnik/moebelgriffe-moebelknoepfe/S7116/?page=2&pageSize=36
+- sku: '12382391'
+  stock: CP-42
+  component: handle-leather-128
+  name: Möbelgriff Leder beige 140 x 25 x 10 mm, Lochabstand 128 mm
+  pack: 1
+  price: 7.45
+  url: https://www.hornbach.ch/de/c/eisenwaren/moebeltechnik/moebelgriffe-moebelknoepfe/S7116/?page=2&pageSize=36
+- sku: '12469385'
+  stock: CP-43
+  component: handle-black-128
+  name: Möbelgriff Metall schwarz matt 149 x 20 x 25 mm, Lochabstand 128 mm
+  pack: 1
+  price: 5.65
+  url: https://www.hornbach.ch/de/c/eisenwaren/moebeltechnik/moebelgriffe-moebelknoepfe/S7116/?page=2&pageSize=36
+- sku: '8095140'
+  stock: CP-44
+  component: handle-steel-96
+  name: Stangengriff Edelstahl gebürstet 136 x 12 x 35 mm, Lochabstand 96 mm
+  pack: 1
+  price: 8.70
+  url: https://www.hornbach.ch/de/c/eisenwaren/moebeltechnik/moebelgriffe-moebelknoepfe/S7116
+- sku: '12469388'
+  stock: CP-45
+  component: knob-black-30
+  name: Möbelknopf Aluminium schwarz matt Ø 30 x 19 mm
+  pack: 1
+  price: 3.15
+  url: https://www.hornbach.ch/de/c/eisenwaren/moebeltechnik/moebelgriffe-moebelknoepfe/S7116/?page=2&pageSize=36
 # Wooden drawer runners (added 2026-12-12, price from the product page)
 - sku: '8867532'
   stock: CP-34
@@ -412,6 +448,22 @@ items:
   price: 6.75
   note: With cross mounting plate and screws; doors 15-22 mm thick
   url: https://www.hornbach.ch/de/p/topfscharnier-ecomat-o-35-mm-fuer-innenliegende-tueren-1-stueck/7781516/
+- sku: '6805732'
+  stock: CP-46
+  component: cup-hinge-inset-soft
+  name: Hettich Anschraub-Topfscharnier Sensys 35 mm vernickelt für innenliegende Tür, 1 Stück
+  pack: 1
+  price: 20.95
+  note: Integrated damper; doors 15-22 mm thick; price from a stored copy of the page (2026-10-26)
+  url: https://www.hornbach.ch/de/p/anschraub-topfscharnier-sensys-35-mm-vernickelt-fuer-innenliegende-tuer/6805732/
+- sku: '8675841'
+  stock: CP-47
+  component: hinge-plate-cross
+  name: Hettich Kreuzmontageplatte für Ø 35 mm Topfscharniere, 2 Stück
+  pack: 2
+  price: 3.90
+  note: Check in store that the plate fits Sensys hinges
+  url: https://www.hornbach.ch/de/p/kreuzmontageplatte-fuer-o-35-mm-topfscharniere-2-stueck/8675841/
 - sku: '5651967'
   stock: CP-36
   component: piano-hinge-600

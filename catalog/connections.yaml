@@ -29,6 +29,8 @@ connections:
     consumable: true
 - id: CN-02
   connection: Dowel joint
+  short: Dowels
+  blurb: 'Glued beech dowels: no metal shows, stiff once the glue has set; needs a dowel jig.'
   shop_term: Holzdübel geriffelt
   hardware_spec: Fluted beech dowels, e.g. 6/8/10 mm
   drilling: Dowel jig, depth just over half dowel length
@@ -120,6 +122,8 @@ connections:
   source: eBay / moebel.de listings
 - id: CN-07
   connection: Corner bracket + hanger bolt
+  short: Corner brackets
+  blurb: 'A steel bracket and hanger bolt in each corner: strong, and the legs come off for moving.'
   shop_term: Tischbein-Eckbeschlag, Stockschraube M8
   hardware_spec: Steel corner plate in apron kerf; M8 hanger bolt in leg
   drilling: Kerf in aprons; pilot for hanger bolt
@@ -199,6 +203,8 @@ connections:
     params_source: Plate size from Hornbach CH listing 10711462; thickness and pilot bore typical practice, not verified
 - id: CN-09
   connection: Angle bracket
+  short: Angle brackets
+  blurb: 'A small steel angle under each end: quick and forgiving to fit.'
   shop_term: Stuhlwinkel / Winkelverbinder
   hardware_spec: e.g. 50x50x15, 20x20x15 mm steel
   drilling: Pilot holes
@@ -380,6 +386,8 @@ connections:
     params_source: Diameter from Hornbach CH listing 6163618. Felt glides compress; height ignored until measured. Panels get one glide this far in from each end of their bottom edge
 - id: CN-20
   connection: Shelf pins
+  short: Steel pins
+  blurb: '5 mm steel pins: shelves move to any row of holes later.'
   shop_term: Bodenträger / Steckbodenträger 5 mm
   hardware_spec: Steel pins in 5 mm holes carry loose shelves
   drilling: 5 mm holes, 12 mm deep, with a drilling template
@@ -440,6 +448,8 @@ connections:
     params_source: Typical practice; angle size from Hornbach CH listing 8244917
 - id: CN-22
   connection: Drawer runner, ball-bearing, full extension, soft close
+  short: Ball-bearing runners
+  blurb: 'Steel runners that open fully and close softly; they carry 35 kg.'
   shop_term: Schubladenschiene Vollauszug mit Dämpfung
   hardware_spec: One runner per side, screwed to the bearer (or cabinet side) and to the drawer side
   drilling: Pilot holes only; screw positions from the runner's leaflet
@@ -478,6 +488,8 @@ connections:
       typical for this runner type, check the leaflet in store
 - id: CN-23
   connection: Wooden knob
+  short: Wooden knob
+  blurb: 'A round pine knob, Ø 40 mm: no corners, oiled with the rest of the piece.'
   shop_term: Möbelknopf Holz
   hardware_spec: Wooden knob screwed from the inside of the front
   drilling: One through hole for the knob screw
@@ -531,6 +543,8 @@ connections:
     back_drop_mm: 15         # the drawer back is this much lower than the sides so it passes the block
 - id: CN-25
   connection: Wooden drawer runners
+  short: Wooden runners
+  blurb: 'Beech strips the drawer slides on: no metal, quiet, best for light things.'
   shop_term: Laufleisten aus Buche (Rechteckleiste)
   hardware_spec: >-
     A beech strip glued and screwed along the bottom of each bearer, and a second strip on the outside of each
@@ -570,6 +584,8 @@ connections:
       listing; clearance typical practice
 - id: CN-26
   connection: Cup hinge, inset door
+  short: Cup hinges
+  blurb: 'Hidden hinges in a 35 mm cup, inside the cabinet; doors open to 110°.'
   shop_term: Topfscharnier Ø 35 mm für innenliegende Türen
   hardware_spec: >-
     The hinge's cup sits in a 35 mm hole in the back of the door; its arm clips onto a cross mounting plate
@@ -784,3 +800,258 @@ connections:
     holes:
     - {d_mm: 35, depth_mm: 18, open: true}
     params_source: Typical practice; sized to clear the SF-16 vent area with one slot per end
+# Handles (added 2026-12-12): a design picks one style for all its fronts (spec.hardware.knob). shape tells the
+# generator and the 3D view what to draw: knob, bar (two screws), pull (a leather loop on two screws) or hole.
+# axis_on_doors: a bar on a door runs up and down; on drawers and flaps it runs across.
+- id: CN-32
+  connection: Wooden bar handle
+  short: Wooden handle
+  blurb: 'A pine bridge handle with 128 mm between its screws; oiled with the rest, it matches the wood.'
+  shop_term: Möbelgriff Gehrungsgriff Holz, Lochabstand 128 mm
+  hardware_spec: Pine handle screwed from the inside of the front through two holes 128 mm apart
+  drilling: Two through holes 128 mm apart, square to the face (a drilling template or a strip with two holes)
+  strength: '-'
+  knock_down: 'Yes'
+  tool_tier: T0
+  min_thickness: '-'
+  kid_notes: Wood, no metal; round over any sharp corner with sandpaper before oiling
+  source: Hornbach CH listing 8095174 (category page, 2026-12-12)
+  hardware:
+  - component: handle-wood-128
+    label: Wooden handle 128 mm
+    stock: CP-41
+    qty: 1
+  params:
+    shape: bar
+    finish: wood
+    length_mm: 141
+    spacing_mm: 128
+    bar_mm: 19
+    projection_mm: 38
+    margin_mm: 12
+    max_drawer_width_for_one_mm: 900
+    holes:
+    - {d_mm: 4, depth_mm: 0, open: false}
+    params_source: Size and hole spacing from the listing (141 x 19 x 38 mm, 128 mm)
+- id: CN-33
+  connection: Leather pull
+  short: Leather pull
+  blurb: 'A beige leather loop on two screws 128 mm apart; soft, so nothing hard to bump into.'
+  shop_term: Möbelgriff Leder, Lochabstand 128 mm
+  hardware_spec: Leather strap folded into a loop, both ends screwed to the front 128 mm apart
+  drilling: Two through holes 128 mm apart for the screws from the inside, or pilot holes if the screws go in from the front
+  strength: '-'
+  knock_down: 'Yes'
+  tool_tier: T0
+  min_thickness: '-'
+  kid_notes: Soft and flexible; nothing hard sticks out
+  source: Hornbach CH listing 12382391 (category page, 2026-12-12)
+  hardware:
+  - component: handle-leather-128
+    label: Leather pull 128 mm
+    stock: CP-42
+    qty: 1
+  params:
+    shape: pull
+    finish: leather
+    length_mm: 140
+    spacing_mm: 128
+    bar_mm: 25
+    projection_mm: 22
+    margin_mm: 12
+    max_drawer_width_for_one_mm: 900
+    holes:
+    - {d_mm: 4, depth_mm: 0, open: false}
+    params_source: >-
+      Length, width and spacing from the listing (140 x 25 x 10 mm, 128 mm); how far the loop stands out is not
+      given, 22 mm is drawn
+- id: CN-34
+  connection: Black bar handle
+  short: Black handle
+  blurb: 'A matt black metal handle, 128 mm between its screws; calm and modern on light wood.'
+  shop_term: Möbelgriff Metall schwarz matt, Lochabstand 128 mm
+  hardware_spec: Metal bar handle screwed from the inside of the front through two holes 128 mm apart
+  drilling: Two through holes 128 mm apart, square to the face (a drilling template or a strip with two holes)
+  strength: '-'
+  knock_down: 'Yes'
+  tool_tier: T0
+  metal: true
+  min_thickness: '-'
+  kid_notes: Rounded ends; it stands 25 mm out, so a knob or finger hole bumps less at a child's head height
+  source: Hornbach CH listing 12469385 (category page, 2026-12-12)
+  hardware:
+  - component: handle-black-128
+    label: Black handle 128 mm
+    stock: CP-43
+    qty: 1
+  params:
+    shape: bar
+    finish: black
+    length_mm: 149
+    spacing_mm: 128
+    bar_mm: 10
+    projection_mm: 25
+    margin_mm: 12
+    max_drawer_width_for_one_mm: 900
+    holes:
+    - {d_mm: 4, depth_mm: 0, open: false}
+    params_source: Size and hole spacing from the listing (149 x 20 x 25 mm, 128 mm); the bar is drawn 10 mm thick
+- id: CN-35
+  connection: Steel bar handle
+  short: Steel bar
+  blurb: 'A brushed stainless steel bar, 96 mm between its screws; fits narrow fronts too.'
+  shop_term: Stangengriff Edelstahl gebürstet, Lochabstand 96 mm
+  hardware_spec: Stainless steel bar on two feet, screwed from the inside of the front through two holes 96 mm apart
+  drilling: Two through holes 96 mm apart, square to the face (a drilling template or a strip with two holes)
+  strength: '-'
+  knock_down: 'Yes'
+  tool_tier: T0
+  metal: true
+  min_thickness: '-'
+  kid_notes: Round bar, round ends; it stands 35 mm out, so a knob or finger hole bumps less at a child's head height
+  source: Hornbach CH listing 8095140 (category page, 2026-12-12)
+  hardware:
+  - component: handle-steel-96
+    label: Steel bar handle 96 mm
+    stock: CP-44
+    qty: 1
+  params:
+    shape: bar
+    finish: steel
+    length_mm: 136
+    spacing_mm: 96
+    bar_mm: 12
+    projection_mm: 35
+    margin_mm: 12
+    max_drawer_width_for_one_mm: 700
+    holes:
+    - {d_mm: 4, depth_mm: 0, open: false}
+    params_source: Size and hole spacing from the listing (136 x 12 x 35 mm, 96 mm)
+- id: CN-36
+  connection: Black knob
+  short: Black knob
+  blurb: 'A small matt black aluminium knob, Ø 30 mm; a quiet dot on each front.'
+  shop_term: Möbelknopf Aluminium schwarz matt Ø 30 mm
+  hardware_spec: Knob screwed from the inside of the front through one hole
+  drilling: One through hole for the knob screw
+  strength: '-'
+  knock_down: 'Yes'
+  tool_tier: T0
+  metal: true
+  min_thickness: '-'
+  kid_notes: Round, no sharp edges; nothing to catch clothes on
+  source: Hornbach CH listing 12469388 (category page, 2026-12-12)
+  hardware:
+  - component: knob-black-30
+    label: Black knob Ø 30 mm
+    stock: CP-45
+    qty: 1
+  params:
+    shape: knob
+    finish: black
+    diameter_mm: 30
+    projection_mm: 19
+    margin_mm: 12
+    max_drawer_width_for_one_mm: 600
+    holes:
+    - {d_mm: 4, depth_mm: 0, open: false}
+    params_source: Size from the listing (Ø 30 x 19 mm)
+- id: CN-37
+  connection: Finger hole
+  short: Finger hole
+  blurb: 'A 30 mm hole through the front to pull it by; nothing to buy and nothing sticks out.'
+  shop_term: Griffloch
+  hardware_spec: None. A round hole through the front, its edges rounded with sandpaper
+  drilling: Forstner bit 30 mm, from the face until the centre spur shows at the back, then from the back
+  strength: '-'
+  knock_down: '-'
+  tool_tier: T1
+  metal: false
+  power_tools: false
+  min_thickness: '-'
+  kid_notes: Nothing sticks out to bump into; at 30 mm the hole is far wider than a finger trap (SF-01)
+  source: Typical practice
+  hardware: []
+  params:
+    shape: hole
+    diameter_mm: 30
+    margin_mm: 15
+    max_drawer_width_for_one_mm: 600
+    holes:
+    - {d_mm: 30, depth_mm: 20, open: true}
+    params_source: Typical practice; 30 mm takes two fingers of an adult hand and keeps clear of the SF-01 band
+# Shelf supports and hinges with a choice (added 2026-12-12)
+- id: CN-38
+  connection: Wooden shelf pins
+  short: Wooden pins
+  blurb: 'Beech dowels as shelf pins: no metal at all; drill only the holes the pins fill.'
+  shop_term: Holzdübel als Bodenträger
+  hardware_spec: Fluted beech dowels 8 x 35 mm pushed into 8 mm holes, half their length standing out under the shelf
+  drilling: 8 mm holes, 17 mm deep, with a depth stop; only where a pin goes
+  strength: Medium
+  knock_down: 'Yes'
+  tool_tier: T1
+  metal: false
+  min_thickness: 15 mm
+  kid_notes: >-
+    An empty 8 mm hole is a finger trap (SF-01), so there are no spare rows: to move a shelf, plug the old holes
+    with a dowel cut flush
+  source: Typical practice; dowels from Hornbach CH listing 6827614
+  hardware:
+  - component: dowel-8x35
+    label: Beech dowel 8 x 35 mm
+    stock: CP-12
+    qty: 1
+  params:
+    hole_d_mm: 8
+    hole_depth_mm: 17
+    pin_len_mm: 35
+    from_front_mm: 40
+    spare_rows: false
+    holes:
+    - {d_mm: 8, depth_mm: 17, open: false}
+    params_source: Dowel size from the listing; depth half the dowel, set-back as for steel pins
+- id: CN-39
+  connection: Cup hinge with soft close, inset door
+  short: Soft-close hinges
+  blurb: 'Hettich Sensys cup hinges with a built-in damper; the door closes slowly and quietly.'
+  shop_term: Topfscharnier Sensys mit integrierter Dämpfung, innenliegende Tür
+  hardware_spec: >-
+    The hinge's cup sits in a 35 mm hole in the back of the door; its arm fits a cross mounting plate screwed to
+    the inside of the cabinet side. A damper in the hinge slows the last part of the closing
+  drilling: 35 mm Forstner bit, 13 mm deep, square to the face (a drill guide or drill stand); pilot holes for the plate
+  strength: Two hinges for a door up to 900 mm high, three up to 1600 mm, four up to 2000 mm
+  knock_down: 'Yes'
+  tool_tier: T1
+  metal: true
+  power_tools: true
+  min_thickness: Door 15-22 mm
+  kid_notes: The damper slows the door before it shuts, so it does not slam; the 3 mm gaps stay under 8 mm (SF-02)
+  source: >-
+    Hornbach CH listing 6805732 (Hettich Sensys, inset door, opens 110°, doors 15-22 mm, cup 12.8 mm deep; stored
+    copy of 2026-10-26); cross mounting plates 8675841
+  hardware:
+  - component: cup-hinge-inset-soft
+    label: Sensys cup hinge 35 mm, inset, soft close
+    stock: CP-46
+    qty: 1
+  - component: hinge-plate-cross
+    label: Cross mounting plate for 35 mm cup hinges
+    stock: CP-47
+    qty: 1
+  params:
+    soft_close: true
+    cup_d_mm: 35
+    cup_depth_mm: 13            # the cup is 12.8 mm deep
+    cup_from_edge_mm: 21.5
+    plate_from_front_mm: 37
+    from_end_mm: 100
+    opening_deg: 110
+    door_thickness_mm: [15, 22]
+    hinges_by_height: [[900, 2], [1600, 3], [2000, 4]]
+    holes:
+    - {d_mm: 35, depth_mm: 13, open: false}
+    params_source: >-
+      Cup, depth, door thickness and angle from the Hornbach CH listing; boring distance, plate line and hinge count
+      as for CN-26. The hinge listing does not say whether a plate comes with it, so the list adds Hettich cross
+      plates: check in store that they fit Sensys hinges

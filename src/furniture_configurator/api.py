@@ -35,6 +35,7 @@ from .design import build, to_json
 from .evals.store import Store, data_dir
 from .guard import ChatGuard, install_access_gate
 from .part_edits import PartError, inspect, preview
+from .preferences import offered
 from .quality_api import quality_router
 from .spec import DesignSpec, label
 
@@ -84,6 +85,8 @@ def catalog_json(cat: Catalog) -> dict:
                 if "fronts" in d.controls else [],
                 # storage benches: lift_off or hinged, from the lid joint's connection
                 "lid": cat.connections[d.joints["lid"].connection].params.get("lid_kind") if "lid" in d.joints else None,
+                # fittings the user can pick per joint (handles, hinges, shelf pins, ...), first is the default
+                "hardware": {k: [j.connection for j in offered(d, k)] for k in d.joints if len(offered(d, k)) > 1},
             }
         )
     products = [

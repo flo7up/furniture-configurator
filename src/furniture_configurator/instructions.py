@@ -36,6 +36,32 @@ def mm(v: float) -> str:
     return f"{round(v):,} mm".replace(",", "'")
 
 
+def handle_line(cat: Catalog, knob: Joint, where: str, extra: str = "") -> str:
+    """How to fit a front's handle, in its style: `where` places it on the front ("through the middle of the
+    front"), `extra` follows the placement (two handles on a wide drawer)."""
+    conn = cat.connections[knob.connection]
+    p = conn.params
+    name = (conn.short or conn.connection).lower()
+    shape = p.get("shape", "knob")
+    if shape == "hole":
+        return (f"With a {mm(p['diameter_mm'])} Forstner bit, drill the finger hole {where}{extra}: from the face "
+                "until the centre spur shows at the back, then finish from the back so neither face splinters. Round "
+                "both edges of the hole with sandpaper.")
+    if shape in ("bar", "pull"):
+        way = "one above the other" if knob.params.get("axis") == "z" else "side by side"
+        return (f"Mark the two screw holes {mm(p['spacing_mm'])} apart, {way}, centred {where}{extra}. Drill them "
+                f"through square to the face and screw the {name} on from the inside.")
+    return f"Drill a hole {where}{extra} and screw the {name} on from the inside."
+
+
+def handle_tools(cat: Catalog, knobs: list[Joint]) -> list[str]:
+    """Tools a handle style adds: a Forstner bit for a finger hole."""
+    if not knobs:
+        return []
+    p = cat.connections[knobs[0].connection].params
+    return [f"Forstner bit {mm(p['diameter_mm'])}"] if p.get("shape") == "hole" else []
+
+
 def _measure(asm: Assembly, mid: str) -> float:
     return next(m.value_mm for m in asm.measurements if m.id == mid)
 
@@ -603,7 +629,6 @@ class _Manual:
         boxes = ", ".join(
             "/".join(asm.part(pid).label for pid in movers[d["mover"]].parts) for d in drawers
         )
-        knob_p = cat.connections[knobs[0].connection].params
         wood = "strips" in runners[0].params
         strip_line = []
         if wood:
@@ -635,11 +660,11 @@ class _Manual:
                         f"{bottom_joints[0].hardware[0].qty if bottom_joints[0].hardware else 6} screws, its front edge tight "
                         "against the front. A square bottom keeps the box square."
                     ),
-                    f"Drill a hole through the middle of the front and screw the {knob_p.get('diameter_mm', 40)} mm knob on from the inside"
-                    + (" (two knobs on a wide drawer, each a quarter in from the ends)." if len(knobs) > n else "."),
+                    handle_line(cat, knobs[0], "in the middle of the front",
+                                " (two on a wide drawer, each a quarter in from the ends)" if len(knobs) > n else ""),
                     *strip_line,
                 ],
-                tools=["Drill/driver", "Dowel jig", "Clamps", "Tape measure"],
+                tools=["Drill/driver", "Dowel jig", "Clamps", "Tape measure", *handle_tools(cat, knobs)],
                 rules=["SF-12"],
                 hardware=_hardware(box_joints + bottom_joints + knobs),
                 show=all_ids,
@@ -982,7 +1007,10 @@ class _Manual:
                             f"back edge, at these heights above the bottom end: {heights}."
                         ),
                         "Use a strip of wood with drilled holes as a template so the four holes of each shelf line up.",
-                        f"Drill extra rows every 32 mm if you want to move shelves later; {ph.get('hole_d_mm', 5)} mm holes are too small to trap a finger (SF-01).",
+                        (f"Drill extra rows every 32 mm if you want to move shelves later; {ph.get('hole_d_mm', 5)} mm holes are too small to trap a finger (SF-01)."
+                         if ph.get("spare_rows", True) else
+                         f"Drill only these holes: an empty {ph.get('hole_d_mm', 8)} mm hole can trap a small finger (SF-01). "
+                         "To move a shelf later, glue a dowel into each old hole and cut it flush."),
                     ],
                     tools=["Drill/driver", f"Wood drill {ph.get('hole_d_mm', 5)} mm with depth stop", "Template strip"],
                     rules=["SF-01"],
@@ -1334,13 +1362,14 @@ class _Manual:
                 "Press each hinge cup into its hole, square to the edge, and screw it down with the screws from the pack.",
                 (f"Clip each hinge arm onto its plate. Turn the hinge's adjusting screws until the gap is an even {mm(r)} "
                  "all round and the door sits flush with the front edges"
-                 + (f"; leave {mm(r)} between the two doors in the middle." if pair else ".")),
-                (f"Drill through each door {mm(fp.get('knob_from_edge_mm', 50))} in from the free edge, halfway up, and "
-                 "screw the knob on from behind."),
+                 + (f"; leave {mm(r)} between the two doors in the middle." if pair else ".")
+                 + (" The damper in each hinge slows the door before it shuts, so it closes quietly." if cp.get("soft_close") else "")),
+                handle_line(cat, knobs[0], f"on each door {mm(fp.get('knob_from_edge_mm', 50))} in from the free edge, "
+                                "halfway up"),
                 f"The {mm(r)} gaps stay well under 8 mm, so small fingers cannot get trapped (SF-02).",
             ],
             tools=["Drill/driver", f"Forstner bit {cp['cup_d_mm']} mm", "Drill guide or drill stand", "Screwdriver",
-                   "Tape measure"],
+                   "Tape measure", *handle_tools(cat, knobs)],
             rules=["SF-02"],
             hardware=_hardware(hinges + knobs),
             show=list(self.shown),
@@ -1373,12 +1402,11 @@ class _Manual:
                  "the flap, so that the open flap stops level."),
                 (f"Screw the magnetic catch under {above.label} in the middle, set back by the flap's thickness, and its "
                  "plate on the back of the flap where it meets the catch."),
-                (f"Drill through the flap {mm(fp.get('knob_from_edge_mm', 50))} below its top edge, in the middle, and "
-                 "screw the knob on from behind."),
+                handle_line(cat, knob, f"on the flap {mm(fp.get('knob_from_edge_mm', 50))} below its top edge, in the middle"),
                 (f"The open flap carries itself and about {load:g} kg on top (FR-08); it is not a step or a seat. "
                  "It drops open by its own weight once the magnet lets go: open it with a hand on it (SF-03)."),
             ],
-            tools=["Hacksaw", "Metal file", "Drill/driver", "Screwdriver", "Tape measure"],
+            tools=["Hacksaw", "Metal file", "Drill/driver", "Screwdriver", "Tape measure", *handle_tools(cat, [knob])],
             rules=["SF-03", "SF-04", "FR-08"],
             hardware=_hardware([main, knob]),
             show=list(self.shown),
@@ -1408,13 +1436,12 @@ class _Manual:
                  "from its front edge, in line with the cups. Press in and screw the hinges, then clip the arms on."),
                 (f"Fit the {'two stays, one each side' if n > 1 else 'stay on one side'} as the leaflet shows: the body on "
                  "the inside of the side, the arm on the back of the flap."),
-                (f"Drill through the flap {mm(fp.get('knob_from_edge_mm', 50))} above its bottom edge, in the middle, and "
-                 "screw the knob on from behind."),
+                handle_line(cat, knob, f"on the flap {mm(fp.get('knob_from_edge_mm', 50))} above its bottom edge, in the middle"),
                 ("Adjust the hinges for an even gap all round. The stay holds the flap fully open, not half open: close "
                  "it with your hand on it (SF-03)."),
             ],
             tools=["Drill/driver", f"Forstner bit {cp['cup_d_mm']} mm", "Drill guide or drill stand", "Screwdriver",
-                   "Tape measure"],
+                   "Tape measure", *handle_tools(cat, [knob])],
             rules=["SF-03"],
             hardware=_hardware([main, knob]),
             show=list(self.shown),

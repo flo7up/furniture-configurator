@@ -74,7 +74,7 @@ uv run fc eval baseline          # save the last run as evals/baseline.json (che
 ```
 catalog/            Pattern library (source of truth), one YAML per layer
   structures.yaml       ST  how a piece stands up
-  connections.yaml      CN  joints and shop-bought hardware
+  connections.yaml      CN  joints and shop-bought hardware (handles carry shape, finish and sizes)
   stock_parts.yaml      CP  standard boards, timber, fittings, services
   safety_rules.yaml     SF  child-safety rules
   ergonomics.yaml       EN 1729-1 size marks + FR functional rules
@@ -94,7 +94,8 @@ src/furniture_configurator/   models, catalog loader, CLI
   purchase.py           shopping list: timber packed onto stock lengths with saw kerf, boards, hardware packs, oil
   instructions.py       build manual steps with hints for the 3D step view
   checks.py             tip-over, knee room, sag, sway, open-front, flap and lid checks (limits in catalog/checks.yaml)
-  preferences.py        build preferences: switch joints to the option's alternatives, report what stays
+  preferences.py        build preferences and picked fittings: switch joints to the option's alternatives,
+                        report what stays
   part_edits.py         click a part in 3D: its edits, the group a change reaches, suggestions, checked previews (/api/part)
   design.py, api.py     one design end to end; FastAPI app
   assistant/            chat design assistant: tools for Claude, reviewer and specialists, the lead designer's loop
