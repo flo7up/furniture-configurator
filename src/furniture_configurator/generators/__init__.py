@@ -1,10 +1,11 @@
 """Parametric generators, one per structure pattern (ST-xx)."""
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from ..assembly import Assembly
+from ..assembly import Assembly, Outline, edge_distance
 from ..catalog import Catalog
 from ..materials import species_order
 from ..models import DesignOption, DesignTemplate, HardwareReq, JointSpec, Shop, Tier
@@ -83,13 +84,69 @@ def _registry() -> dict[str, Callable[[Context], Assembly]]:
 
 
 def generate(ctx: Context) -> Assembly:
+    from . import custom
+
     gen = _registry().get(ctx.template.generator)
     if gen is None:
         raise DesignError(f"No generator for {ctx.template.generator} yet")
     asm = gen(ctx)
     for p in asm.parts:
         p.kind = ctx.template.roles[p.role].kind or ""
+    outline = top_outline(ctx)
+    if outline is not None:
+        top = next((p for p in asm.parts if p.id == "top"), None)
+        if top is not None:
+            top.outline = outline
+    custom.apply(ctx, asm)
     return asm
+
+
+def top_outline(ctx: Context) -> Outline | None:
+    """The top's plan shape when it is not a plain rectangle."""
+    shape = ctx.spec.top_shape or "rectangle"
+    if shape == "rectangle":
+        return None
+    return Outline(shape=shape, corner_radius_mm=float(ctx.spec.corner_radius_mm or 0))
+
+
+def leg_corner(ctx: Context, length: float, width: float, inset: float) -> tuple[float, float]:
+    """Outer corner (x, y > 0) of the corner legs or posts under the top.
+
+    On a rectangle it sits `inset` in from both edges. Under a rounded top that corner would stick out past
+    the curve, so it moves in along the diagonal until it is `inset` inside the edge again. Under a round or
+    oval top the legs stand on the largest rectangle inside the outline drawn `inset` in from the edge (its
+    corners at 45 degrees on that ellipse), so the overhang grows in step along the length and the depth.
+    """
+    a, b = length / 2 - inset, width / 2 - inset
+    shape = ctx.spec.top_shape or "rectangle"
+    if a <= 0 or b <= 0:
+        raise DesignError("The legs are set in further than half the top")
+    if shape in ("round", "oval"):
+        return a / math.sqrt(2), b / math.sqrt(2)
+    u = 0.0
+    if shape == "rounded":
+        r = max(min(float(ctx.spec.corner_radius_mm or 0), length / 2, width / 2) - inset, 0.0)
+        u = r * (1 - 1 / math.sqrt(2))
+    return a - u, b - u
+
+
+def half_width_at(ctx: Context, length: float, width: float, x: float) -> float:
+    """Half the top's depth at `x` from its centre along the length."""
+    shape = ctx.spec.top_shape or "rectangle"
+    a, b, x = length / 2, width / 2, min(abs(x), length / 2)
+    if shape in ("round", "oval"):
+        return b * math.sqrt(max(0.0, 1 - (x / a) ** 2))
+    if shape == "rounded":
+        r = max(0.0, min(float(ctx.spec.corner_radius_mm or 0), a, b))
+        if x > a - r:
+            return b - r + math.sqrt(max(0.0, r * r - (x - (a - r)) ** 2))
+    return b
+
+
+def fits_top(ctx: Context, length: float, width: float, points: list[tuple[float, float]], margin: float = 0.0) -> bool:
+    """Whether every point lies at least `margin` inside the top's outline."""
+    o = top_outline(ctx)
+    return all(edge_distance(o, x, y, length, width) >= margin - 1e-6 for x, y in points)
 
 
 CORNERS = (  # (label, sign x, sign y, description); front is -y

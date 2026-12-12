@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from ..assembly import Assembly, Joint, Measurement, Part
 from ..materials import resolve_board, resolve_timber
-from . import CORNERS, Context, DesignError, height_measurements
+from . import CORNERS, Context, DesignError, fits_top, height_measurements, leg_corner
 
 
 def generate(ctx: Context) -> Assembly:
@@ -26,9 +26,20 @@ def generate(ctx: Context) -> Assembly:
         min_length=leg_len, square=True, preferred=spec.leg_section_mm or legs_role.preferred_section_mm,
     )
     s = legs_m.width_mm
-    # The plate is centred on the leg with its long side along the top's length.
-    if inset + s / 2 < plate_len / 2 or inset + s / 2 < plate_wid / 2:
-        need = int(max(plate_len, plate_wid) / 2 - s / 2 + 0.999)
+    fx, fy = leg_corner(ctx, L, W, inset)
+
+    def plate_fits(cx: float, cy: float) -> bool:
+        # The plate is centred on the leg with its long side along the top's length.
+        return fits_top(ctx, L, W, [(cx + dx * plate_len / 2, cy + dy * plate_wid / 2)
+                                    for dx in (-1, 1) for dy in (-1, 1)])
+
+    if not plate_fits(fx - s / 2, fy - s / 2):
+        need = inset
+        while need < min(L, W) / 2 - s:
+            need += 1
+            gx, gy = leg_corner(ctx, L, W, need)
+            if plate_fits(gx - s / 2, gy - s / 2):
+                break
         raise DesignError(
             f"The {plate_len} x {plate_wid} mm mounting plates would stick out past the top's edge. "
             f"Set the leg inset to at least {need} mm."
@@ -44,8 +55,8 @@ def generate(ctx: Context) -> Assembly:
     joints: list[Joint] = []
     floor = ctx.joint("floor")
     for label, sx, sy, where in CORNERS:
-        x = sx * (L / 2 - inset - s / 2)
-        y = sy * (W / 2 - inset - s / 2)
+        x = sx * (fx - s / 2)
+        y = sy * (fy - s / 2)
         parts.append(
             Part(
                 id=f"leg-{label}", label=f"L{label}", role="legs", name=f"Leg, {where}", material=legs_m,
@@ -64,6 +75,7 @@ def generate(ctx: Context) -> Assembly:
                     "plate_thickness_mm": plate_t,
                     "from_long_edge_mm": W / 2 - abs(y),
                     "from_short_edge_mm": L / 2 - abs(x),
+                    "from_center_mm": [abs(x), abs(y)],
                 },
             )
         )
@@ -81,9 +93,10 @@ def generate(ctx: Context) -> Assembly:
         materials={"top": top_m, "legs": legs_m},
         measurements=[
             *height_measurements(ctx, H - tt - plate_t, "Knee room under the top"),
-            Measurement("leg_span_x", "Leg span (length)", L - 2 * inset - s, "Leg centre to leg centre"),
-            Measurement("leg_span_y", "Leg span (depth)", W - 2 * inset - s, "Leg centre to leg centre"),
-            Measurement("overhang", f"{t.surface.label} overhang past legs", inset),
+            Measurement("leg_span_x", "Leg span (length)", 2 * fx - s, "Leg centre to leg centre"),
+            Measurement("leg_span_y", "Leg span (depth)", 2 * fy - s, "Leg centre to leg centre"),
+            Measurement("overhang", f"{t.surface.label} overhang past legs", inset,
+                        "at the corners" if (fx, fy) != (L / 2 - inset, W / 2 - inset) else ""),
         ],
         notes=[n for n in (cn_mount.kid_notes,) if n],
         analysis={
@@ -93,7 +106,7 @@ def generate(ctx: Context) -> Assembly:
                 for c in CORNERS
             ],
             # Only the plates carry the top: it spans between leg centres.
-            "top_span_mm": L - 2 * inset - s,
+            "top_span_mm": 2 * fx - s,
             "top_span_note": "between the leg centres",
             "top_helpers": [],
         },

@@ -6,7 +6,7 @@ import type { DesignSpec } from "../types";
 import {
   ownerKey, quality, setOwnerKey, when,
   type CriteriaDoc, type Criterion, type EvalCase, type Generation, type GenerationItem, type Me, type Rating,
-  type RunDetail, type RunsState, type Step, type Summary,
+  type RunDetail, type RunsState, type Step, type Summary, type Wish,
 } from "../quality";
 import { RichText } from "./ChatPanel";
 import { IconBack, IconThumbDown, IconThumbUp } from "./icons";
@@ -214,6 +214,55 @@ function Overview({ criteria }: { criteria: CriteriaDoc }) {
             Claude is its automatic grade. The disagreement column is the average gap between the two on the same reply:
             a large gap means Claude's grade cannot stand in for people on that criterion yet.
           </p>
+        </div>
+      )}
+      <Wishes />
+    </div>
+  );
+}
+
+function Wishes() {
+  const [data, error] = useLoad<{ wishes: Wish[] }>(() => quality.wishes(), []);
+  const rows = data?.wishes ?? [];
+  return (
+    <div className="q-card">
+      <div className="q-card-head">
+        <h2>Wishes the designer could only come close to</h2>
+        <span className="q-muted">Ideas for what to add next</span>
+      </div>
+      {error ? (
+        <p className="q-muted">{error}</p>
+      ) : !data ? (
+        <p className="q-muted">Loading…</p>
+      ) : rows.length === 0 ? (
+        <p className="q-muted">
+          None yet. When a request needs something the configurator does not have, the designer builds the closest
+          design and notes the wish here.
+        </p>
+      ) : (
+        <div className="q-table-wrap">
+          <table className="q-table q-wishes">
+            <thead>
+              <tr>
+                <th>Wish</th>
+                <th>Built instead</th>
+                <th>When</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((w, i) => (
+                <tr key={w.generation_id + i}>
+                  <td title={w.brief}>{w.wish}</td>
+                  <td className="q-muted">{w.closest}</td>
+                  <td>
+                    <a className="q-link" href={`#/quality/generations/${w.generation_id}`}>
+                      {when(w.created_at)}
+                    </a>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </div>

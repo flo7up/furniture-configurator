@@ -16,13 +16,15 @@ options:
     height_from: seat
     surface: {label: Seat, mark: S}
     size_marks: [1, 2, 3, 4]
-    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm]
+    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm, top_shape, corner_radius_mm]
     presets:
     - {label: Short, length_mm: 600, width_mm: 300}
     - {label: Standard, length_mm: 800, width_mm: 300}
     - {label: Long, length_mm: 1200, width_mm: 300}
     - {label: Deep, length_mm: 1000, width_mm: 350}
     defaults:
+      top_shape: rectangle
+      corner_radius_mm: 60
       size_mark: 2
       length_mm: 800
       width_mm: 300
@@ -30,10 +32,12 @@ options:
     limits:
       length_mm: [500, 1600]
       width_mm: [250, 400]
+      corner_radius_mm: [20, 300]
       leg_inset_mm: [0, 60]
     leg_inset_mm: 15
     apron_setback_mm: 6
     edge_radius_mm: 3
+    shapes: [rectangle, rounded, round, oval]  # plan shapes of the top; legs follow the curve
     roles:
       top:
         stock: [CP-02, CP-25]
@@ -81,7 +85,7 @@ options:
     height_from: seat
     surface: {label: Seat, mark: S}
     size_marks: [1, 2, 3, 4]
-    controls: [size_mark, length_mm, width_mm, leg_inset_mm]
+    controls: [size_mark, length_mm, width_mm, leg_inset_mm, top_shape, corner_radius_mm]
     presets:
     - {label: Short, length_mm: 600, width_mm: 300}
     - {label: Standard, length_mm: 800, width_mm: 300}
@@ -90,6 +94,8 @@ options:
     labels:
       leg_inset_mm: End panel inset
     defaults:
+      top_shape: rectangle
+      corner_radius_mm: 60
       size_mark: 2
       length_mm: 800
       width_mm: 300
@@ -97,9 +103,12 @@ options:
     limits:
       length_mm: [500, 1600]
       width_mm: [250, 400]
+      corner_radius_mm: [20, 300]
       leg_inset_mm: [30, 150]
     leg_inset_mm: 60
     edge_radius_mm: 3
+    # plan shapes of the seat; no oval: past about 600 mm length the end panels sit where it is too narrow
+    shapes: [rectangle, rounded, round]
     params:
       end_side_inset_mm: 10
       rail_height_mm: 100

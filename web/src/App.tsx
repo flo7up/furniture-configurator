@@ -178,6 +178,10 @@ export default function App() {
       fronts: option.controls.includes("fronts") ? (spec.fronts ?? resolved?.fronts ?? d.fronts ?? []) : null,
       species: spec.species ?? {},
       prefs: spec.prefs ?? resolved?.prefs ?? [],
+      top_shape: option.shapes?.length ? (spec.top_shape ?? resolved?.top_shape ?? d.top_shape ?? "rectangle") : null,
+      corner_radius_mm: spec.corner_radius_mm ?? resolved?.corner_radius_mm ?? d.corner_radius_mm ?? null,
+      custom: spec.custom ?? [],
+      cutouts: spec.cutouts ?? [],
       hardware: spec.hardware ?? {},
     };
   }, [option, spec, result]);
@@ -413,6 +417,11 @@ export default function App() {
         sit_on: o.controls.includes("sit_on") && option?.controls.includes("sit_on") ? values.sit_on : undefined,
         drawers: o.controls.includes("drawers") && within(o, "drawers", values.drawers) ? values.drawers : null,
         fronts: o.controls.includes("fronts") && values.fronts?.length ? values.fronts : null,
+        top_shape: values.top_shape && o.shapes?.includes(values.top_shape) ? values.top_shape : null,
+        corner_radius_mm: values.top_shape && o.shapes?.includes(values.top_shape) ? values.corner_radius_mm : null,
+        // own parts come along; any the new style cannot hold are left out and named, until switching back
+        custom: values.custom,
+        cutouts: values.cutouts,
         tier: values.tier,
         species: {},
         prefs: values.prefs,
@@ -468,14 +477,16 @@ export default function App() {
 
   // ---- saving -------------------------------------------------------------------------------
   const summaryOf = (r: ModelResult) =>
-    `${r.dimensions.length_mm} × ${r.dimensions.width_mm} × ${r.dimensions.height_mm} mm · ${Array.from(
+    `${r.spec?.top_shape === "round" ? `Ø ${r.dimensions.length_mm}` : `${r.dimensions.length_mm} × ${r.dimensions.width_mm}`} × ${r.dimensions.height_mm} mm · ${Array.from(
       new Set(Object.values(r.materials).map((m) => m.species_name)),
     ).join(" + ")}`;
 
   const defaultName = (r: ModelResult) =>
-    `${product?.name ?? "Design"} ${r.dimensions.length_mm}×${
-      option?.product === "shelf" ? r.dimensions.height_mm : r.dimensions.width_mm
-    }`;
+    r.spec?.top_shape === "round"
+      ? `Round ${(product?.name ?? "design").toLowerCase()} Ø ${r.dimensions.length_mm}`
+      : `${product?.name ?? "Design"} ${r.dimensions.length_mm}×${
+          option?.product === "shelf" ? r.dimensions.height_mm : r.dimensions.width_mm
+        }`;
 
   const save = useCallback(() => {
     if (!current) return;
@@ -896,7 +907,9 @@ export default function App() {
             <div className="stage-summary">
               {mark && <span className="dot" style={{ background: MARK_COLOURS[mark.colour] ?? "#ccc" }} />}
               <span className="summary-dims">
-                {current.dimensions.length_mm} × {current.dimensions.width_mm} × {current.dimensions.height_mm} mm
+                {current.spec?.top_shape === "round"
+                  ? `Ø ${current.dimensions.length_mm} × ${current.dimensions.height_mm} mm`
+                  : `${current.dimensions.length_mm} × ${current.dimensions.width_mm} × ${current.dimensions.height_mm} mm`}
               </span>
               <span className="sep" />
               <span className="summary-wood">
@@ -914,9 +927,16 @@ export default function App() {
                 <button className={"check-chip " + verdict.status} onClick={() => openDetails("checks")} title="Open the checks">
                   <StatusIcon status={verdict.status} size={14} />
                   <span>
-                    {verdict.status === "fail"
-                      ? verdict.text
-                      : `Checks passed${warnings ? ` · ${warnings} to watch` : ""}`}
+                    {verdict.status === "fail" ? (
+                      verdict.text
+                    ) : warnings ? (
+                      <>
+                        <span className="chip-long">Checks passed · {warnings} to watch</span>
+                        <span className="chip-short">{warnings} to watch</span>
+                      </>
+                    ) : (
+                      "Checks passed"
+                    )}
                   </span>
                 </button>
               )}

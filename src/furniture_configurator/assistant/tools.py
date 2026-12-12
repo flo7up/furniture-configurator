@@ -10,16 +10,18 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
 from ..catalog import Catalog
 from ..design import build, to_json
+from ..generators import custom as own
 from ..models import FRONT_KINDS
 from ..preferences import offered
-from ..spec import DesignSpec
+from ..spec import SHAPES, CutoutSpec, DesignSpec
 
 
-# Fields Claude may set. Every one is nullable in the tool schema: null keeps the current value.
+# Fields Claude may set. Most are nullable in the tool schema (null keeps the current value); fields added
+# later use a plain type with a keep value, because strict schemas allow 16 union-typed fields per request.
 def nullable(kind: str, description: str, **extra: Any) -> dict[str, Any]:
     """A property that may be null (null keeps the current value). anyOf works with strict schemas."""
     return {"anyOf": [{"type": kind, **extra}, {"type": "null"}], "description": description}
@@ -72,6 +74,23 @@ def spec_fields(cat: Catalog) -> dict[str, dict[str, Any]]:
             "wants doors, drawers or flaps in a shelf.",
             items={"type": "string", "enum": list(FRONT_KINDS)},
         ),
+        # The two shape fields are plain types (keep / 0 = no change): strict schemas allow only 16
+        # union-typed fields per request, across every tool.
+        "top_shape": {
+            "type": "string",
+            "enum": ["keep", *SHAPES],
+            "description": (
+                "Plan shape of the top or seat (styles that list top_shape in their controls); keep leaves it as "
+                "it is. rectangle; rounded (rounded corners, see corner_radius_mm); round (length_mm is the "
+                "diameter, the depth follows); oval (an ellipse in length x depth). The legs or end panels move in "
+                "to follow the curve; the shop cuts a rectangle and the build guide shows how to saw the shape."
+            ),
+        },
+        "corner_radius_mm": {
+            "type": "integer",
+            "description": "Corner radius of a rounded top in mm; 0 keeps the current one. Half the depth gives "
+                           "fully round ends.",
+        },
         "hardware": nullable(
             "array",
             "Fittings to pick, only the joints to change: handles on drawers, doors and flaps (joint knob), door "
@@ -122,9 +141,21 @@ class SpecChanges(BaseModel):
     drawers: int | None = None
     drawer_travel_mm: int | None = None
     fronts: list[str] | None = None
+    top_shape: str | None = None
+    corner_radius_mm: int | None = None
     hardware: list[HardwarePick] | None = None
     tier: str | None = None
     prefs: list[str] | None = None
+
+    @field_validator("top_shape", mode="before")
+    @classmethod
+    def _keep_shape(cls, v: Any) -> Any:
+        return None if v == "keep" else v
+
+    @field_validator("corner_radius_mm", mode="before")
+    @classmethod
+    def _keep_radius(cls, v: Any) -> Any:
+        return None if v == 0 else v
 
 
 def strict_object(properties: dict[str, Any]) -> dict[str, Any]:
@@ -187,6 +218,12 @@ class DesignSession:
                 keep["size_mark"] = data["size_mark"]
             if carry and "fronts" in t.controls and data.get("fronts"):
                 keep["fronts"] = data["fronts"]
+            if data.get("top_shape") in t.shapes:
+                keep["top_shape"] = data["top_shape"]
+                keep["corner_radius_mm"] = data.get("corner_radius_mm")
+            # own parts and openings come along; any that no longer fit are left out and named
+            keep["custom"] = data.get("custom") or []
+            keep["cutouts"] = data.get("cutouts") or []
             # fittings the new style offers too (the same handle on a desk as on the table)
             offers = choosable(self.cat).get(option_id, {})
             keep["hardware"] = {k: v for k, v in (data.get("hardware") or {}).items() if v in offers.get(k, [])}
@@ -229,10 +266,134 @@ class DesignSession:
         if result["errors"] and not result.get("parts"):
             # Inputs the catalog does not allow: report, keep the current design.
             return {"applied": False, "errors": result["errors"], "design": summary(self.current())}
+        before = {d["id"] for d in (self.current().get("own") or {}).get("left_out", [])}
+        self._commit(result, by, note)
+        out: dict[str, Any] = {"applied": True, "notes": notes, "design": summary(result)}
+        dropped = [d for d in (result.get("own") or {}).get("left_out", []) if d["id"] not in before]
+        if dropped:
+            out["left_out_now"] = dropped  # own parts or openings that no longer fit after this change
+        return out
+
+    def _commit(self, result: dict[str, Any], by: str, note: str) -> None:
         self.spec = DesignSpec(**result["spec"])
         self.result = result
         self.on_event({"type": "design", "spec": result["spec"], "by": by, "note": note})
-        return {"applied": True, "notes": notes, "design": summary(result)}
+
+    # -- own parts and openings ------------------------------------------------------------------
+
+    def _try(self, spec: DesignSpec, own_id: str, kind: str, by: str, note: str) -> dict[str, Any]:
+        """Build `spec`; keep it only when the own part or opening `own_id` found its place."""
+        try:
+            result = to_json(build(spec, self.cat), self.cat)
+        except ValueError as e:
+            raise ToolError(str(e)) from e
+        if result["errors"] and not result.get("parts"):
+            return {"applied": False, "errors": result["errors"]}
+        left = (result.get("own") or {}).get("left_out", [])
+        miss = next((d for d in left if d["id"] == own_id and d["kind"] == kind), None)
+        if miss is not None:
+            return {"applied": False, "errors": [f"{miss['name']} does not fit: {miss['reason']}."],
+                    "hint": "Read get_design_details parts for the boxes of the parts around it and try again."}
+        self._commit(result, by, note)
+        out: dict[str, Any] = {"applied": True, "design": summary(result)}
+        if kind == "part":
+            part = next((p for p in result.get("parts", []) if p["id"] == f"x-{own_id}"), None)
+            info = next((i for i in (result.get("own") or {}).get("parts", []) if i["id"] == own_id), {})
+            if part is not None:
+                out["part"] = {**part_row(part), "notes": info.get("notes", []),
+                               "joints": [{"to": j["parts"][1], "connection": j["connection"],
+                                           "fixings": next((h["qty"] for h in j["hardware"] if not h.get("consumable")), 1)}
+                                          for j in result.get("joints", []) if j["parts"][0] == part["id"]
+                                          and j["kind"] == "custom"]}
+        return out
+
+    def add_part(self, args: dict[str, Any], by: str = "designer") -> dict[str, Any]:
+        """Add (or replace, by id) an own part given as a box in the piece's frame."""
+        pid = str(args.get("id") or "").removeprefix("x-")
+        current = self.current()
+        if not current.get("parts"):
+            raise ToolError("There is no built design to fit a part to yet: make one with update_design first.")
+        others = [c for c in self.spec.custom if c.id != pid]
+        base = build(self.spec.model_copy(update={"custom": others}), self.cat, tiers=False)
+        if base.assembly is None:
+            raise ToolError("The design without this part cannot be built: " + "; ".join(base.errors[:2]))
+        data = {k: v for k, v in args.items() if v not in (None, "auto") and k != "note"}
+        if not data.get("corner_radius_mm"):
+            data.pop("corner_radius_mm", None)  # 0 = the default radius
+        data["id"] = pid
+        box = data.get("box_mm")
+        if not isinstance(box, dict) or any(
+            not isinstance(box.get(a), list) or len(box[a]) != 2 or box[a][0] == box[a][1] for a in "xyz"
+        ):
+            raise ToolError("box_mm needs x, y and z, each [from, to] in mm with two different values.")
+        cfg = self.cat.custom_parts.get("contact", {})
+        try:
+            part = own.from_box(base.assembly, data, float(cfg.get("tolerance_mm", 1.0)),
+                                float(cfg.get("min_overlap_mm", 15)))
+        except (ValidationError, ValueError, KeyError) as e:
+            raise ToolError(f"INVALID_INPUT: {e}") from e
+        if not part.joints:
+            raise ToolError("The part touches no other part over a face, so it would hang in the air. Move the box "
+                            "so a side lies on a face of a part it should be fixed to (get_design_details parts "
+                            "gives every part's box).")
+        listed = list(self.spec.custom)
+        at = next((i for i, c in enumerate(listed) if c.id == pid), None)
+        if at is None:
+            listed.append(part)
+        else:
+            listed[at] = part
+        try:
+            spec = self.spec.model_copy(update={"custom": listed})
+            spec = DesignSpec.model_validate(spec.model_dump())
+        except ValidationError as e:
+            raise ToolError(f"INVALID_INPUT: {e}") from e
+        return self._try(spec, pid, "part", by, str(args.get("note") or "")[:80])
+
+    def add_opening(self, args: dict[str, Any], by: str = "designer") -> dict[str, Any]:
+        """Add (or replace, by id) an opening through a board, its centre given in the piece's frame."""
+        current = self.current()
+        part = next((p for p in current.get("parts", []) if p["id"] == args.get("part")), None)
+        if part is None:
+            raise ToolError(f"No part {args.get('part')}; take a board's id from get_design_details parts.")
+        centre = args.get("center_mm") or {}
+        la, wa = (("x", "y", "z").index(a) for a in part["axes"][:2])
+        try:
+            u = float(centre.get("xyz"[la], part["center"][la])) - part["center"][la]
+            v = float(centre.get("xyz"[wa], part["center"][wa])) - part["center"][wa]
+            cut = CutoutSpec(id=str(args.get("id") or ""), part=part["id"], shape=args.get("shape") or "round",
+                             u=round(u, 1), v=round(v, 1), length_mm=args.get("length_mm"),
+                             width_mm=args.get("width_mm") or None,  # 0 = round, or the default
+                             corner_radius_mm=args.get("corner_radius_mm") or None,
+                             label=str(args.get("label") or "")[:48])
+        except (ValidationError, TypeError, ValueError) as e:
+            raise ToolError(f"INVALID_INPUT: {e}") from e
+        listed = [c for c in self.spec.cutouts if c.id != cut.id]
+        at = next((i for i, c in enumerate(self.spec.cutouts) if c.id == cut.id), len(listed))
+        listed.insert(at, cut)
+        try:
+            spec = DesignSpec.model_validate(self.spec.model_copy(update={"cutouts": listed}).model_dump())
+        except ValidationError as e:
+            raise ToolError(f"INVALID_INPUT: {e}") from e
+        return self._try(spec, cut.id, "opening", by, str(args.get("note") or "")[:80])
+
+    def remove_own(self, own_id: str, by: str = "designer") -> dict[str, Any]:
+        """Take out an own part or an opening; report what else no longer fits without it."""
+        own_id = own_id.removeprefix("x-")
+        parts = [c for c in self.spec.custom if c.id != own_id]
+        cuts = [c for c in self.spec.cutouts if c.id != own_id]
+        if len(parts) == len(self.spec.custom) and len(cuts) == len(self.spec.cutouts):
+            names = [c.id for c in self.spec.custom] + [c.id for c in self.spec.cutouts]
+            raise ToolError(f"No own part or opening {own_id}" + (f" (there are: {', '.join(names)})" if names else
+                                                                   " (this design has none)"))
+        before = {d["id"] for d in (self.current().get("own") or {}).get("left_out", [])}
+        spec = self.spec.model_copy(update={"custom": parts, "cutouts": cuts})
+        result = to_json(build(spec, self.cat), self.cat)
+        self._commit(result, by, f"Removed {own_id}")
+        out: dict[str, Any] = {"applied": True, "design": summary(result)}
+        dropped = [d for d in (result.get("own") or {}).get("left_out", []) if d["id"] not in before]
+        if dropped:
+            out["left_out_now"] = dropped
+        return out
 
 
 class ToolError(Exception):
@@ -250,10 +411,14 @@ def summary(r: dict[str, Any]) -> dict[str, Any]:
     """What Claude needs to talk about a design, without the geometry."""
     d = r.get("dimensions") or {}
     checks = r.get("checks") or []
+    spec = dict(r["spec"])
+    # own parts and openings by id only: their anchors are long, and own_parts / openings below say what they are
+    spec["custom"] = [c["id"] for c in spec.get("custom") or []]
+    spec["cutouts"] = [c["id"] for c in spec.get("cutouts") or []]
     out: dict[str, Any] = {
         "title": r.get("title"),
         "product": r.get("product"),
-        "spec": r["spec"],
+        "spec": spec,
         "buildable": r["ok"],
         "dimensions_mm": {k.replace("_mm", ""): v for k, v in d.items()},
         "errors": r["errors"],
@@ -284,6 +449,18 @@ def summary(r: dict[str, Any]) -> dict[str, Any]:
         }
     if r["spec"].get("fronts"):
         out["fronts_top_to_bottom"] = r["spec"]["fronts"]
+    if r["spec"].get("top_shape") not in (None, "rectangle"):
+        out["top_shape"] = r["spec"]["top_shape"] + (
+            f", {r['spec'].get('corner_radius_mm')} mm corners" if r["spec"]["top_shape"] == "rounded" else "")
+    own_info = r.get("own") or {}
+    mine = [p for p in r.get("parts", []) if p.get("custom")]
+    if mine:
+        out["own_parts"] = [f"{p['id']} {p['name']}: {p['length_mm']:g} x {p['width_mm']:g} x {p['thickness_mm']:g} mm "
+                            f"{p['species_name'].lower()}" for p in mine]
+    if r["spec"].get("cutouts"):
+        out["openings"] = [f"{c['id']} in {c['part']}: {c.get('label') or c['shape']}" for c in r["spec"]["cutouts"]]
+    if own_info.get("left_out"):
+        out["left_out"] = [f"{d['name']} ({d['kind']} {d['id']}): {d['reason']}" for d in own_info["left_out"]]
     if r.get("hardware"):
         names = {o["id"]: o["name"] for h in r["hardware"] for o in h["options"]}
         out["fittings"] = [
@@ -298,13 +475,41 @@ def summary(r: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def part_row(p: dict[str, Any]) -> dict[str, Any]:
+    """One part for Claude: what it is, its wood and size, and the box it fills in the piece's frame."""
+    row: dict[str, Any] = {
+        "id": p["id"], "label": p["label"], "name": p["name"], "role": p["role"], "species": p["species_name"],
+        "size_mm": f"{p['length_mm']:g} x {p['width_mm']:g} x {p['thickness_mm']:g}", "stock": p["stock_item"],
+        "box_mm": {a: [round(c - s / 2, 1), round(c + s / 2, 1)] for a, c, s in zip("xyz", p["center"], p["size"])},
+    }
+    if p.get("custom"):
+        row["own"] = True
+    o = p.get("outline")
+    if o:
+        if o["shape"] != "rectangle":
+            row["shape"] = o["shape"] + (f", {o['corner_radius_mm']:g} mm corners" if o["shape"] == "rounded" else "")
+        if o["cutouts"]:
+            row["openings"] = [f"{c['id']}: {c['label'] or c['shape']} {c['length_mm']:g}"
+                               + ("" if c["shape"] == "round" else f" x {c['width_mm']:g}") + " mm"
+                               for c in o["cutouts"]]
+    return row
+
+
 def details(r: dict[str, Any], section: str) -> Any:
     if section == "parts":
-        return [
-            {"id": p["id"], "label": p["label"], "name": p["name"], "species": p["species_name"],
-             "size_mm": f"{p['length_mm']} x {p['width_mm']} x {p['thickness_mm']}", "stock": p["stock_item"]}
-            for p in r.get("parts", [])
-        ]
+        return [part_row(p) for p in r.get("parts", [])]
+    if section == "own":
+        spec = r.get("spec") or {}
+        own_info = r.get("own") or {}
+        return {
+            "parts": [{"id": c["id"], "name": c["name"], "material": c["material"], "carries": c["carries"],
+                       "joints": c["joints"],
+                       "placed": next((i.get("notes", []) for i in own_info.get("parts", []) if i["id"] == c["id"]),
+                                      None)}
+                      for c in spec.get("custom", [])],
+            "openings": spec.get("cutouts", []),
+            "left_out": own_info.get("left_out", []),
+        }
     if section == "checks":
         return [
             {k: c.get(k) for k in ("rule", "title", "status", "summary", "measured", "limit", "fix", "source")}
@@ -345,6 +550,8 @@ def options_overview(cat: Catalog, option: str | None = None) -> dict[str, Any]:
                 # every input the style takes, with its [min, max] where it has one (fronts: see below)
                 "controls": {k: o["limits"].get(k) for k in o["controls"]},
                 **({"fronts": [f["id"] for f in o["fronts"]]} if o.get("fronts") else {}),
+                **({"shapes": o["shapes"]} if o.get("shapes") else {}),
+                **({"round_diameter_mm": o["round_limits"]} if o.get("round_limits") else {}),
                 **({"lid": o["lid"]} if o.get("lid") else {}),
                 # fittings to pick per joint (the hardware input): the first is the cost level's default
                 **({"fittings": {
@@ -372,7 +579,54 @@ def options_overview(cat: Catalog, option: str | None = None) -> dict[str, Any]:
 # -- tool definitions ------------------------------------------------------------------------------
 
 VIEWS = ["3d", "front", "side", "top"]
-SECTIONS = ["parts", "checks", "shopping", "steps"]
+SECTIONS = ["parts", "own", "checks", "shopping", "steps"]
+FRAME = (
+    "Coordinates are millimetres in the piece's frame: x from left to right, y from front (negative) to back, z up "
+    "from the floor; x = 0, y = 0 is the middle of the footprint. get_design_details parts gives every part's box "
+    "(box_mm: x, y, z as [from, to])."
+)
+
+
+def own_part_schema(cat: Catalog) -> dict[str, Any]:
+    conns = cat.custom_parts.get("connections", {})
+    species = [s.id for s in cat.materials.species]
+    pair = {"type": "array", "items": {"type": "number"}, "description": "[from, to] in mm"}
+    return strict_object({
+        "id": {"type": "string", "description": "Short id, lowercase letters, digits and dashes (e.g. lower-shelf). "
+                                                "An existing id replaces that part."},
+        "name": {"type": "string", "description": "What the person calls it, e.g. 'Lower shelf'."},
+        "material": {"type": "string", "enum": ["board", "timber"],
+                     "description": "board: a glued solid-wood panel 18-28 mm (shelves, panels, edges); timber: a "
+                                    "planed batten or square (stretchers, rails, cleats, posts)."},
+        "box_mm": strict_object({"x": pair, "y": pair, "z": pair}),
+        "joints": {
+            "type": "array",
+            "items": strict_object({
+                "to": {"type": "string", "description": "Id of a part it touches over a face."},
+                "connection": {"type": "string", "enum": ["auto", *conns]},
+            }),
+            "description": "What it is fixed to: parts its box touches over a face, each with a connection (auto: "
+                           "the designer picks one it can be fitted with). [] fixes it to every part it touches, "
+                           "with `connection`.",
+        },
+        "connection": {"type": "string", "enum": ["auto", *conns],
+                       "description": "Connection for joints found automatically. auto (best): dowels into the parts "
+                                      "it rests on or that one face meets, steel angles where it sits between parts."},
+        "carries": {"type": "string", "enum": ["nothing", "storage", "lean", "sitting"],
+                    "description": "What it carries, for the strength checks: nothing, storage (toys, books), lean "
+                                   "(a hand or forearm, like a top) or sitting (a child sits or stands on it)."},
+        "species": {"type": "string", "enum": ["auto", *species],
+                    "description": "Wood species; auto takes the wood of the part it is most like."},
+        "shape": {"type": "string", "enum": list(SHAPES),
+                  "description": "Boards only: rectangle for most parts; rounded, round or oval."},
+        "corner_radius_mm": {"type": "number", "description": "Corner radius of a rounded board; 0 for the default."},
+        "note": {"type": "string", "description": "Under 8 words, shown on the 3D view."},
+    })
+
+
+def tool_connections_text(cat: Catalog) -> str:
+    return "; ".join(f"{cid} ({cat.connections[cid].connection.lower()}): {c.get('use', '')}"
+                     for cid, c in cat.custom_parts.get("connections", {}).items())
 
 
 def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
@@ -390,8 +644,8 @@ def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
         {
             "name": "update_design",
             "description": (
-                "Create or change the design shown in the 3D view. Set the fields to change; null keeps "
-                "the current value. Returns the new design's summary: whether it is buildable, which safety "
+                "Create or change the design shown in the 3D view. Set the fields to change; null (top_shape: "
+                "keep, corner_radius_mm: 0) keeps the current value. Returns the new design's summary: whether it is buildable, which safety "
                 "and stability checks fail or warn (with fixes), measurements and the price per cost level. "
                 "If inputs are out of range nothing changes and the errors say why."
             ),
@@ -402,7 +656,8 @@ def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
         },
         {
             "name": "get_design_details",
-            "description": "Read one section of the current design: parts (sizes, wood), checks (all results), "
+            "description": "Read one section of the current design: parts (sizes, wood and the box each fills), own "
+                           "(your own parts and openings, and any left out with the reason), checks (all results), "
                            "shopping (lines, cuts, totals) or steps (the build manual).",
             "input_schema": strict_object({"section": {"type": "string", "enum": SECTIONS}}),
         },
@@ -418,6 +673,62 @@ def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
                 "highlight": {"type": "array", "items": {"type": "string"}},
                 # a plain integer, not nullable: strict schemas allow 16 union-typed fields per request
                 "step": {"type": "integer", "description": "Build step to show (1-based), or 0 for the whole piece."},
+            }),
+        },
+        {
+            "name": "add_part",
+            "description": (
+                "Design a part of your own for this piece when no input of the style gives what the person wants: a "
+                "low shelf between the legs, stretchers, a raised rim, a cleat, a riser, a divider. Give the box it "
+                "fills; it is cut from stocked solid wood (the box snaps to a stocked board thickness or timber "
+                "section), joined to the parts it touches, and runs through every check, the shopping list, the 3D "
+                "view and the build guide. Its sides follow the faces they lie on, so it adapts when the piece "
+                "changes size. It is refused, with the reason, if it would hang in the air, run into a part or a "
+                "moving drawer, or no stock fits. " + FRAME + " Connections: " + tool_connections_text(cat)
+            ),
+            "input_schema": own_part_schema(cat),
+        },
+        {
+            "name": "add_opening",
+            "description": (
+                "Saw an opening through a board part (the top, a shelf, an own board): a cable outlet, a hole a toy "
+                "tub hangs in, a hand hole. Round (length_mm is the diameter) or rect with rounded corners. "
+                "center_mm is the opening's middle in the piece's frame; the value across the board's thickness is "
+                "ignored (the middle of a board is the middle of its box_mm). Openings keep wood to the edge and to "
+                "the fittings under the board; openings a child's head fits through get a warning. An existing id "
+                "replaces that opening. " + FRAME
+            ),
+            "input_schema": strict_object({
+                "id": {"type": "string", "description": "Short id, e.g. cable-outlet."},
+                "part": {"type": "string", "description": "Id of the board to cut, e.g. top."},
+                "shape": {"type": "string", "enum": ["round", "rect"]},
+                "center_mm": strict_object({
+                    "x": {"type": "number"}, "y": {"type": "number"}, "z": {"type": "number"},
+                }),
+                "length_mm": {"type": "number", "description": "Diameter, or the size along the board's length."},
+                "width_mm": {"type": "number", "description": "rect: the size across the board; 0 for round."},
+                "corner_radius_mm": {"type": "number",
+                                     "description": "rect: corner radius, at least 10 mm; 0 for the default."},
+                "label": {"type": "string", "description": "What it is for, e.g. 'Cable outlet'."},
+                "note": {"type": "string", "description": "Under 8 words, shown on the 3D view."},
+            }),
+        },
+        {
+            "name": "remove_own",
+            "description": "Take out one of your own parts or openings by its id. Parts fixed only to it are left out "
+                           "and named.",
+            "input_schema": strict_object({"id": {"type": "string"}}),
+        },
+        {
+            "name": "note_wish",
+            "description": (
+                "Record a wish you could not fully meet with these tools (a material, mechanism, shape or product "
+                "the configurator does not have), and what you built instead. The owner reads these to decide what "
+                "to add next. Call it once per wish, after building the closest design."
+            ),
+            "input_schema": strict_object({
+                "wish": {"type": "string", "description": "What the person wanted, in a few words."},
+                "closest": {"type": "string", "description": "What you built instead, in a few words."},
             }),
         },
         {
@@ -496,6 +807,17 @@ def run_tool(session: DesignSession, name: str, args: Any) -> Any:
         if section not in SECTIONS:
             raise ToolError(f"section must be one of {SECTIONS}")
         return details(session.current(), section)
+    if name == "add_part":
+        return session.add_part(args)
+    if name == "add_opening":
+        return session.add_opening(args)
+    if name == "remove_own":
+        return session.remove_own(str(args.get("id") or ""))
+    if name == "note_wish":
+        wish = str(args.get("wish") or "").strip()
+        if not wish:
+            raise ToolError("wish is empty")
+        return {"noted": True}
     if name == "show_in_3d":
         view = args.get("view") if args.get("view") in VIEWS else "3d"
         part_ids = {p["id"] for p in session.current().get("parts", [])}

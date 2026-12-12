@@ -261,6 +261,15 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return r.json();
 }
 
+/** A wish the designer could not fully meet, and what it built instead (its note_wish calls). */
+export interface Wish {
+  generation_id: string;
+  created_at: string;
+  brief: string;
+  wish: string;
+  closest: string;
+}
+
 let criteriaCache: Promise<CriteriaDoc> | null = null;
 
 export const quality = {
@@ -280,6 +289,7 @@ export const quality = {
   rate: (gid: string, body: { thumb: 1 | -1 | null; scores: Record<string, number | null>; comment: string }) =>
     api<Rating>(`/generations/${gid}/rating`, { method: "POST", body: JSON.stringify({ rater: raterId(), ...body }) }),
   summary: (days: number) => api<Summary>(`/summary?days=${days}`),
+  wishes: () => api<{ wishes: Wish[] }>("/wishes?limit=50"),
   generations: (view: string, origin = "chat", offset = 0) =>
     api<{ items: GenerationItem[]; total: number }>(`/generations?view=${view}&origin=${origin}&offset=${offset}&limit=100`),
   generation: (gid: string) => api<Generation>(`/generations/${gid}`),

@@ -305,6 +305,10 @@ a.btn {
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.stage-summary .chip-short {
+  display: none;
 }
 .stage-summary .sep {
   width: 1px;
@@ -2116,6 +2120,14 @@ input[type="range"]::-moz-range-thumb {
     display: none;
   }
 }
+@container stage (max-width: 760px) {
+  .stage-summary .chip-long {
+    display: none;
+  }
+  .stage-summary .chip-short {
+    display: inline;
+  }
+}
 @container stage (max-width: 640px) {
   .stage-cams {
     top: 62px;
@@ -3793,6 +3805,72 @@ input[type="range"]::-moz-range-thumb {
     border-left: none;
     box-shadow: 0 -10px 30px rgba(20, 24, 22, 0.18);
   }
+}
+
+/* ---- plan shape of the top, and parts made for this design ------------------------------------- */
+.side .seg.shapes-seg {
+  display: flex;
+  flex-wrap: wrap;
+}
+.seg.shapes-seg button {
+  flex: 1;
+  justify-content: center;
+  height: 32px;
+  padding: 0 6px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.seg.shapes-seg svg {
+  flex: none;
+  opacity: 0.85;
+}
+.own-list {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.own-list li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 10px;
+  align-items: baseline;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+}
+.own-list li.left-out {
+  background: var(--warn-soft);
+  border-color: #efd5c6;
+}
+.own-name {
+  font-weight: 600;
+}
+.own-sub {
+  grid-column: 1;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.own-list li.left-out .own-sub {
+  color: var(--warn);
+}
+.own-list .link {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
+/* Quality page: wishes the designer could only come close to */
+.q-wishes td {
+  vertical-align: top;
+}
+.q-wishes td:first-child {
+  width: 45%;
+}
+.q-wishes td:last-child {
+  white-space: nowrap;
 }
 
 /* ---- fittings: handles, hinges, shelf pins, runners ------------------------------------------ */

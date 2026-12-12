@@ -156,6 +156,7 @@ class DesignTemplate(_Base):
     leg_inset_mm: int
     apron_setback_mm: int = 0
     edge_radius_mm: float = 0
+    shapes: list[Literal["rectangle", "rounded", "round", "oval"]] = []  # plan shapes the top may take
     params: dict = {}
     roles: dict[str, RoleSpec]
     joints: dict[str, JointSpec]

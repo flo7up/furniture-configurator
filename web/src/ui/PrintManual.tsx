@@ -113,7 +113,7 @@ export function PrintManual({
                 <td>
                   {c.summary}
                   {c.status === "warn" && c.fix ? ` ${c.fix}` : ""}
-                  <small> · {c.rule}</small>
+                  {c.rule && <small> · {c.rule}</small>}
                 </td>
               </tr>
             ))}

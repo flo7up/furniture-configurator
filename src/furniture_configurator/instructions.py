@@ -791,6 +791,10 @@ class _Manual:
                     (
                         f"Mark each leg centre {mm(p0['from_short_edge_mm'])} from the short edge and "
                         f"{mm(p0['from_long_edge_mm'])} from the long edge."
+                    ) if top.outline is None or top.outline.shape == "rectangle" else (
+                        f"Draw both centre lines across the {self.surface}. Mark each leg centre "
+                        f"{mm(p0['from_center_mm'][0])} along the long line and {mm(p0['from_center_mm'][1])} "
+                        "across from the middle, one in each quarter."
                     ),
                     f"Centre a plate on each mark with its long side ({mm(p0['plate_size_mm'][0])}) along the {self.noun}'s length.",
                     (
@@ -1457,7 +1461,189 @@ def manual(asm: Assembly, ctx: Context, buy: Purchase, results: list[CheckResult
     build = {"ST-01": m.frame, "ST-02": m.direct_legs, "ST-03": m.slab, "ST-04": box}.get(asm.structure)
     if build is None:
         raise ValueError(f"No manual for {asm.structure} yet")
-    return _with_prefs(build(), asm, ctx)
+    return _with_prefs(_with_custom(build(), m), asm, ctx)
+
+
+# ---- shapes, openings and own parts: steps added to any manual ---------------------------------------------
+
+FACE_WORDS = {("x", "min"): "left end", ("x", "max"): "right end", ("y", "min"): "front", ("y", "max"): "back",
+              ("z", "min"): "underside", ("z", "max"): "top"}
+TOWARDS = {"x": ("to the left of", "to the right of"), "y": ("in front of", "behind"), "z": ("below", "above")}
+
+
+def _with_custom(steps: list[Step], m: _Manual) -> list[Step]:
+    """Insert the shape step after the shopping step and one step per own part before the final check."""
+    shape = _shape_step(m)
+    if shape is not None:
+        at = next((i + 1 for i, s in enumerate(steps) if s.id == "buy"), 0)
+        steps.insert(at, shape)
+    own = _own_part_steps(m)
+    if own:
+        at = next((i for i, s in enumerate(steps) if s.id == "finish"), len(steps))
+        steps[at:at] = own
+    return steps
+
+
+def _shape_step(m: _Manual) -> Step | None:
+    asm, cfg = m.asm, m.cat.custom_parts.get("cutouts", {})
+    shaped = [p for p in asm.parts if p.outline is not None and p.outline.shape != "rectangle"]
+    cut = [(p, c) for p in asm.parts if p.outline is not None for c in p.outline.cutouts]
+    if not shaped and not cut:
+        return None
+    items: list[str] = []
+    tools = ["Pencil", "Tape measure", "Clamps", "Jigsaw", "Sanding block", "Sandpaper 80 / 120 grit"]
+    for p in shaped:
+        o = p.outline
+        assert o is not None
+        L, W = p.length_mm, p.width_mm
+        name = f"{p.name.lower()} ({p.label})"
+        if o.shape == "round":
+            items.append(f"Draw both diagonals on the {mm(L)} square blank of the {name}; they cross at the centre.")
+            items.append(f"Make a trammel from a scrap strip: a nail at one end and a pencil hole {mm(L / 2)} away. "
+                         f"Turn it round the nail to draw the {mm(L)} circle.")
+            tools += ["Nail", "Scrap strip"]
+        elif o.shape == "oval":
+            a, b = L / 2, W / 2
+            c = math.sqrt(max(0.0, a * a - b * b))
+            items.append(f"Draw the long and the short centre line on the {name}.")
+            items.append(f"Drive two nails on the long line, {mm(c)} either side of the centre. Tie a loop of string "
+                         f"{mm(2 * a + 2 * c)} long, lay it round both nails and run a pencil round inside the taut "
+                         f"loop: that draws the {mm(L)} x {mm(W)} oval.")
+            tools += ["Nails", "String"]
+        else:
+            r = o.radius(L, W)
+            items.append(f"Set a compass or a trammel to {mm(r)} and draw each corner of the {name}: the point goes "
+                         f"{mm(r)} in from both edges.")
+            tools += ["Compass or trammel"]
+        items.append("Clamp it with the line just past the bench edge and saw a hair outside the line with the "
+                     "jigsaw (a fine, clean-cutting blade, good face down). Then sand down to the line.")
+    saw_max = cfg.get("hole_saw_max_mm", 120)
+    for p, c in cut:
+        where = _offset_words(p, c.u, c.v)
+        what = f"{mm(c.length_mm)} round" if c.shape == "round" else f"{mm(c.length_mm)} x {mm(c.width_mm)}"
+        purpose = f" for the {c.label.lower()}" if c.label else ""
+        items.append(f"Opening{purpose}: {what}, its centre {where} of the {p.name.lower()} ({p.label}).")
+        if c.shape == "round" and c.length_mm <= saw_max:
+            items.append(f"Drill it with a {mm(c.length_mm)} hole saw, halfway from each face so neither face "
+                         "splinters.")
+            tools.append(f"Hole saw {mm(c.length_mm)}")
+        else:
+            corner = f" with {mm(c.radius)} round corners" if c.shape == "rect" else ""
+            items.append(f"Draw it{corner}, drill a 10 mm start hole inside the line and saw it out with the jigsaw.")
+            tools += ["Drill/driver", "Wood drill 10 mm"]
+    items.append(f"Round every new edge to at least {m.edge_r:g} mm like all the others (SF-04).")
+    names = [p.name.lower() for p in shaped] + ([f"{len(cut)} opening{'s' * (len(cut) > 1)}"] if cut else [])
+    show = sorted({p.id for p in shaped} | {p.id for p, _ in cut})
+    title = (f"Saw the {shaped[0].outline.shape if shaped[0].outline.shape != 'rounded' else 'rounded'} "  # type: ignore[union-attr]
+             f"{shaped[0].name.lower()}") if shaped and not cut else "Saw the shapes and openings"
+    return Step(
+        id="shape", title=title,
+        summary="The shop saw cuts straight only, so the curves and openings are yours: " + ", ".join(names) + ".",
+        items=items, tools=list(dict.fromkeys(tools)), rules=["SF-04"], show=show, focus=show, explode=1.0,
+    )
+
+
+def _offset_words(p, u: float, v: float) -> str:
+    la, wa, _ = p.axes
+    bits = []
+    for axis, d in ((la, u), (wa, v)):
+        if abs(d) < 0.5:
+            continue
+        bits.append(f"{mm(abs(d))} {TOWARDS[axis][1 if d > 0 else 0]}")
+    return (" and ".join(bits) + " the centre") if bits else "on the centre"
+
+
+def _own_part_steps(m: _Manual) -> list[Step]:
+    asm, cat = m.asm, m.cat
+    specs = {c.id: c for c in m.ctx.spec.custom}
+    out = []
+    shown = [q.id for q in asm.parts if not q.custom]  # the piece so far: generated parts, then own parts in order
+    for info in asm.analysis.get("custom_parts", []):
+        p = asm.part(info["part"])
+        shown.append(p.id)
+        cp = specs.get(info["id"])
+        joints = [j for j in asm.joints if j.parts and j.parts[0] == p.id]
+        glides = [j for j in joints if j.kind == "floor"]
+        fixings = [j for j in joints if j.kind == "custom"]
+        kind = "board" if cat.stock_parts[p.stock].category == "Board" else "timber"
+        size = f"{mm(p.length_mm)} x {mm(p.width_mm)} x {mm(p.thickness_mm)}"
+        items = [f"{p.label} {p.name}: {size}, {p.material.species_name.lower()} {kind}."]
+        items += _where(asm, p, cp)
+        tools = ["Tape measure", "Pencil", "Square"]
+        for j in fixings:
+            other = asm.part(j.parts[1])
+            hw = j.hardware
+            n = next((h.qty for h in hw if not h.consumable), 1)
+            to = f"the {other.name.lower()} ({other.label})"
+            if j.connection == "CN-02":
+                d = j.params.get("depth_mm", {})
+                dowels = "a glued dowel" if n == 1 else f"{n} glued dowels"
+                items.append(f"Join it to {to} with {dowels}: mark them with the dowel jig, drill "
+                             f"{mm(d.get(p.id, 18))} deep into {p.label} and {mm(d.get(other.id, 18))} into {other.label}, "
+                             "glue, tap the dowels in and clamp until the glue has set.")
+                tools += ["Dowel jig", "Drill/driver", "Wood drill 8 mm", "Clamps"]
+            elif j.connection in ("CN-09", "CN-11"):
+                screws = next((h.qty for h in hw if h.component.startswith("wood-screw")), 0)
+                what = "slotted angle" if j.connection == "CN-11" else "steel angle"
+                extra = (" Leave the screws in the slots a turn loose so the board can move with the seasons."
+                         if j.connection == "CN-11" else "")
+                side = {(0, 0, -1): "underneath", (0, 1, 0): "at the back", (0, -1, 0): "at the front",
+                        (1, 0, 0): "on the right", (-1, 0, 0): "on the left"}.get(
+                    tuple(round(v) for v in j.params.get("flange_a", (0, 0, -1))), "")
+                angles = f"a {what} in the inside corner" if n == 1 else f"{n} {what}s in the inside corner"
+                items.append(f"Fix it to {to} with {angles} {side}, {screws} screws in all; pre-drill every "
+                             f"screw.{extra}".replace("  ", " ").replace(" ,", ","))
+                tools += ["Drill/driver", "Wood drill 3 mm"]
+            elif j.connection == "CN-20":
+                cn = cat.connections["CN-20"].params
+                items.append(f"Drill {n} holes {cn.get('hole_d_mm', 5)} mm across and {cn.get('hole_depth_mm', 12)} mm "
+                             f"deep into {to} (tape on the drill marks the depth), push in the shelf pins and lay "
+                             f"{p.label} on them.")
+                tools += ["Drill/driver", f"Wood drill {cn.get('hole_d_mm', 5)} mm"]
+        if glides:
+            items.append(f"Tap {'a felt glide' if len(glides) == 1 else f'{len(glides)} felt glides'} under it where "
+                         "it stands on the floor.")
+            tools.append("Hammer")
+        out.append(Step(
+            id=f"own-{info['id']}", title=f"Fit the {p.name[:1].lower() + p.name[1:]}",
+            summary=(f"A part designed for this {m.noun}. It goes in once the rest is built, with fixings you can "
+                     "make with it in place."),
+            items=items, tools=list(dict.fromkeys(tools)), rules=["SF-12"] if any(
+                h.length_mm for j in fixings for h in j.hardware) else [],
+            hardware=_hardware(fixings + glides), show=list(shown), focus=[p.id], joints=[j.id for j in joints],
+            explode=0.0,
+        ))
+    return out
+
+
+def _where(asm: Assembly, p, cp) -> list[str]:
+    """Where an own part goes, in the words of its anchors: flush with a face, or so far from it."""
+    if cp is None:
+        return []
+    names = {q.id: f"the {q.name.lower()} ({q.label})" for q in asm.parts}
+    lines = []
+    for axis in ("x", "y", "z"):
+        span = getattr(cp, axis)
+        bits = []
+        for side in ("min", "max", "mid"):
+            a = getattr(span, side)
+            if a is None or a.ref in (None, "*") or a.ref not in names:
+                continue
+            own = {"min": FACE_WORDS[(axis, "min")], "max": FACE_WORDS[(axis, "max")], "mid": "middle"}[side]
+            face = "middle" if a.face == "center" else FACE_WORDS[(axis, a.face)]
+            if abs(a.offset) < 0.5:
+                verb = "lines up with" if side == "mid" else "goes flush with"
+                bits.append(f"its {own} {verb} the {face} of {names[a.ref]}")
+            else:
+                bits.append(f"its {own} goes {mm(abs(a.offset))} {TOWARDS[axis][1 if a.offset > 0 else 0]} the {face} "
+                            f"of {names[a.ref]}")
+        if bits:
+            text = " and ".join(bits)
+            lines.append(text[:1].upper() + text[1:] + ".")
+    z0 = p.center[2] - p.size[2] / 2
+    if z0 > 1 and p.size[2] < max(p.size[0], p.size[1]):
+        lines.append(f"Its underside is {mm(z0)} above the floor.")
+    return lines
 
 
 def _with_prefs(steps: list[Step], asm: Assembly, ctx: Context) -> list[Step]:

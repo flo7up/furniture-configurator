@@ -50,6 +50,7 @@ class Catalog:
     preferences: dict[str, Preference] = field(default_factory=dict)  # build preferences, in catalog order
     joint_labels: dict[str, str] = field(default_factory=dict)
     part_edits: dict = field(default_factory=dict)  # the web designer's part pane (part_edits.yaml)
+    custom_parts: dict = field(default_factory=dict)  # parts the assistant designs (custom_parts.yaml)
     errors: list[str] = field(default_factory=list)
 
     @property
@@ -86,6 +87,8 @@ class Catalog:
         cat.joint_labels = prefs.get("joint_labels", {})
         if (d / "part_edits.yaml").is_file():
             cat.part_edits = _read(d / "part_edits.yaml")
+        if (d / "custom_parts.yaml").is_file():
+            cat.custom_parts = _read(d / "custom_parts.yaml")
         cat.errors = cat.check_references()
         return cat
 
@@ -132,7 +135,7 @@ class Catalog:
                     if name not in species:
                         errors.append(f"tier {t.id}: unknown species {name} for {role}")
         controls = {"size_mark", "length_mm", "width_mm", "height_mm", "shelves", "leg_section_mm",
-                    "leg_inset_mm", "drawers"}
+                    "leg_inset_mm", "drawers", "top_shape", "corner_radius_mm"}
         for key in ("drivers", "settings"):
             for control in self.part_edits.get(key, []):
                 if control not in controls:
@@ -148,6 +151,26 @@ class Catalog:
                 if item.species and item.species not in species:
                     errors.append(f"{shop.id} {item.sku}: unknown species {item.species}")
         errors.extend(self._check_checks())
+        errors.extend(self._check_custom())
+        return errors
+
+    def _check_custom(self) -> list[str]:
+        """custom_parts.yaml: stock, connections and components it names must exist."""
+        errors: list[str] = []
+        c = self.custom_parts
+        if not c:
+            return errors
+        for kind, m in c.get("materials", {}).items():
+            for ref in m.get("stock", []):
+                if ref not in self.stock_parts:
+                    errors.append(f"custom_parts.materials.{kind}: unknown stock {ref}")
+        for cid, conn in c.get("connections", {}).items():
+            if cid not in self.connections:
+                errors.append(f"custom_parts.connections: unknown connection {cid}")
+                continue
+            components = {h.component for h in self.connections[cid].hardware}
+            if conn.get("unit") and conn["unit"] not in components:
+                errors.append(f"custom_parts.connections.{cid}: {cid} has no component {conn['unit']}")
         return errors
 
     def _check_checks(self) -> list[str]:
@@ -169,6 +192,12 @@ class Catalog:
                     "holes", "screws", "finish", "rough_stock", "age", "drawer_tip", "moving_gaps"):
             if key not in c:
                 errors.append(f"checks: missing section {key}")
+        for product, edges in (c.get("knee_room", {}).get("sitting_edges") or {}).items():
+            if product not in self.products:
+                errors.append(f"checks.knee_room.sitting_edges: unknown product {product}")
+            for e in edges:
+                if e not in ("front", "back", "left", "right"):
+                    errors.append(f"checks.knee_room.sitting_edges: {product} has an unknown edge {e}")
         return errors
 
     def _check_design(self, o: DesignOption) -> list[str]:
@@ -211,8 +240,11 @@ class Catalog:
                 errors.append(f"{o.id}: height override for size mark {mark}, which it does not offer")
         for control in d.controls:
             if control not in {"size_mark", "length_mm", "width_mm", "height_mm", "shelves",
-                               "leg_section_mm", "leg_inset_mm", "sit_on", "drawers", "fronts"}:
+                               "leg_section_mm", "leg_inset_mm", "sit_on", "drawers", "fronts",
+                               "top_shape", "corner_radius_mm"}:
                 errors.append(f"{o.id}: unknown control {control}")
+        if ("top_shape" in d.controls) != bool(d.shapes):
+            errors.append(f"{o.id}: the top_shape control and the shapes list go together")
         if "fronts" in d.controls:
             kinds = d.params.get("fronts", {}).get("kinds", {})
             if "open" not in kinds:

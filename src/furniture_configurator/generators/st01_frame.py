@@ -5,7 +5,7 @@ import math
 
 from ..assembly import Assembly, Joint, Measurement, Part
 from ..materials import resolve_board, resolve_timber
-from . import CORNERS, Context, DesignError, height_measurements
+from . import CORNERS, Context, DesignError, height_measurements, leg_corner
 from .fronts import Bay, Drawer, drawer, drawer_layout, drawer_measurements, wooden
 
 
@@ -26,8 +26,10 @@ def generate(ctx: Context) -> Assembly:
         min_length=leg_len, square=True, preferred=spec.leg_section_mm or legs_role.preferred_section_mm,
     )
     s = legs_m.width_mm
-    long_len = L - 2 * inset - 2 * s
-    short_len = W - 2 * inset - 2 * s
+    # outer corner of the legs: `inset` in from the edges, further in under a rounded, round or oval top
+    fx, fy = leg_corner(ctx, L, W, inset)
+    long_len = 2 * fx - 2 * s
+    short_len = 2 * fy - 2 * s
     if short_len <= 0:
         raise DesignError("The top is too small for these legs and this inset")
     aprons_m = resolve_timber(
@@ -45,8 +47,8 @@ def generate(ctx: Context) -> Assembly:
     ]
     leg_xy = {}
     for label, sx, sy, where in CORNERS:
-        x = sx * (L / 2 - inset - s / 2)
-        y = sy * (W / 2 - inset - s / 2)
+        x = sx * (fx - s / 2)
+        y = sy * (fy - s / 2)
         leg_xy[label] = (x, y, sx, sy)
         parts.append(
             Part(
@@ -57,8 +59,8 @@ def generate(ctx: Context) -> Assembly:
             )
         )
     z_apron = H - tt - ah / 2
-    y_long = W / 2 - inset - setback - at / 2
-    x_short = L / 2 - inset - setback - at / 2
+    y_long = fy - setback - at / 2
+    x_short = fx - setback - at / 2
     n_drawers = spec.drawers or 0
     openings = drawer_layout(ctx, long_len, n_drawers, 2 * at) if n_drawers else []
     aprons = [
@@ -106,8 +108,8 @@ def generate(ctx: Context) -> Assembly:
         short_id = "apron-2" if sx > 0 else "apron-4"
         if dowelled:
             for which, apron, pos, d in (
-                ("long", long_id, (sx * (L / 2 - inset - s), sy * y_long), (sx, 0, 0)),
-                ("short", short_id, (sx * x_short, sy * (W / 2 - inset - s)), (0, sy, 0)),
+                ("long", long_id, (sx * (fx - s), sy * y_long), (sx, 0, 0)),
+                ("short", short_id, (sx * x_short, sy * (fy - s)), (0, sy, 0)),
             ):
                 joints.append(
                     Joint(
@@ -118,8 +120,8 @@ def generate(ctx: Context) -> Assembly:
                     )
                 )
             continue
-        a = (sx * (L / 2 - inset - s - reach), sy * (W / 2 - inset - setback - at))
-        b = (sx * (L / 2 - inset - setback - at), sy * (W / 2 - inset - s - reach))
+        a = (sx * (fx - s - reach), sy * (fy - setback - at))
+        b = (sx * (fx - setback - at), sy * (fy - s - reach))
         joints.append(
             Joint(
                 id=f"bracket-{label}", kind="leg_frame", connection=frame.connection,
@@ -133,8 +135,8 @@ def generate(ctx: Context) -> Assembly:
 
     drawers: list[Drawer] = []
     if openings:
-        y_front = -(W / 2 - inset - setback)  # front face of the front aprons
-        y_back_in = W / 2 - inset - setback - at  # inside face of the back apron
+        y_front = -(fy - setback)  # front face of the front aprons
+        y_back_in = fy - setback - at  # inside face of the back apron
         bearer_len = y_back_in - (y_front + at)
         ends = ctx.joint("bearer_end")
         box_m = resolve_board(
@@ -232,7 +234,7 @@ def generate(ctx: Context) -> Assembly:
 
     knee = H - tt - ah - (t.params["drawers"]["reveal_mm"] if drawers else 0)
     top_note = "between the legs, over the front apron"
-    top_span, helpers = L - 2 * inset - s, [front_ids[0]] if not drawers else []
+    top_span, helpers = 2 * fx - s, [front_ids[0]] if not drawers else []
     if drawers:
         top_span = max(b - a for a, b in openings) + 2 * at
         top_note = "over the drawer opening, between the bearers"
@@ -242,9 +244,10 @@ def generate(ctx: Context) -> Assembly:
         materials={"top": top_m, "legs": legs_m, "aprons": aprons_m},
         measurements=[
             *height_measurements(ctx, knee, "Knee room under the aprons"),
-            Measurement("leg_span_x", "Leg span (length)", L - 2 * inset - s, "Leg centre to leg centre"),
-            Measurement("leg_span_y", "Leg span (depth)", W - 2 * inset - s, "Leg centre to leg centre"),
-            Measurement("overhang", f"{t.surface.label} overhang past legs", inset),
+            Measurement("leg_span_x", "Leg span (length)", 2 * fx - s, "Leg centre to leg centre"),
+            Measurement("leg_span_y", "Leg span (depth)", 2 * fy - s, "Leg centre to leg centre"),
+            Measurement("overhang", f"{t.surface.label} overhang past legs", inset,
+                        "at the corners" if (fx, fy) != (L / 2 - inset, W / 2 - inset) else ""),
             *drawer_measurements(drawers),
         ],
         notes=[n for n in (cn_frame.kid_notes, cn_fix.kid_notes) if n],

@@ -1,0 +1,80 @@
+# Own parts: parts the design assistant designs for one piece (a shelf under a play table, a stretcher, a raised
+# edge, a desk riser) and openings it saws through boards (a cable outlet, a hole for a toy tub).
+#
+# A design can only use what is here. An own part is cut from stock (materials), placed against the generated
+# parts, fixed with one of the connections below, and goes through every check, the shopping list, the 3D view
+# and the build guide like any other part (generators/custom.py, checks.py).
+
+# Stock an own part can be cut from, and the part role whose wood it takes when it names none.
+materials:
+  board:
+    stock: [CP-01, CP-02, CP-25]   # glued solid-wood panels 18-28 mm
+    thickness_mm: [18, 28]
+    thickness_tolerance_mm: 3   # boards this close to the thickness asked for count alike; the cheaper one wins
+    like: top
+  timber:
+    stock: [CP-06, CP-07, CP-10, CP-24]   # planed square and flat timber
+    like_square: legs
+    like_flat: aprons
+
+# Connections an own part may use. unit: the component counted per fixing; spacing_mm: one fixing per this much
+# contact length (at least min, at most max, and no closer than min_gap_mm; fewer where the contact is short);
+# per_joint: a fixed count. use: when to pick it (shown to the assistant).
+connections:
+  CN-02:
+    unit: dowel-8x35
+    spacing_mm: 150
+    min: 2
+    max: 8
+    min_gap_mm: 32       # dowels at least four diameters apart
+    min_edge_mm: 12      # on a narrow rail end the dowels may come this close to its edges
+    min_cover_mm: 5      # wood left over a blind dowel hole in a face
+    use: Glued wooden dowels. Permanent and strong, no metal; needs a dowel jig. The default.
+  CN-09:
+    unit: anchor-angle
+    spacing_mm: 300
+    min: 1
+    max: 6
+    min_gap_mm: 60
+    use: Steel angles in an inside corner where two parts meet at a right angle. Comes apart again; drill/driver only.
+  CN-11:
+    unit: tabletop-angle
+    spacing_mm: 300
+    min: 2
+    max: 8
+    min_gap_mm: 60
+    use: Slotted angles for a wide solid board laid on rails, so it can move with the seasons without splitting.
+  CN-20:
+    unit: shelf-pin-5
+    per_joint: 2
+    use: Shelf pins. A loose board resting between two upright panels, two pins at each end.
+
+contact:
+  tolerance_mm: 1.0      # faces this close count as touching
+  min_overlap_mm: 15     # a joint needs contact at least this wide in both directions
+  max_overlap_mm: 0.5    # two parts may not run into each other by more than this
+
+limits:
+  max_parts: 16
+  min_size_mm: 6         # thinner or shorter than this is not a part
+  reach_mm: 600          # how far an own part may stick out past the piece's own footprint
+
+# Stiffness across the grain as a share of the stiffness along it (solid wood: E90 is about 1/30 of E0).
+e_across_factor: 0.033
+
+# Openings sawn through a board.
+cutouts:
+  min_size_mm: 25        # smaller is a drilled hole, not an opening
+  min_edge_mm: 40        # wood left between an opening and the board's edge or another opening
+  corner_radius_mm: 10   # rectangular openings get at least this corner radius (saw-friendly, no sharp corner)
+  hole_saw_max_mm: 120   # round openings up to this size are drilled with a hole saw, larger ones sawn
+
+# Openings a child's head could pass through but not come back out of. Warned, not failed: an opening that holds
+# a tub or a box is fine while the tub is in it.
+head_entrapment:
+  rule: SF-17
+  band_mm: [89, 230]
+  basis: secondary
+  source: >-
+    US CPSC Public Playground Safety Handbook (Pub. 325): completely bounded openings between 3.5 and 9 inches
+    (89-230 mm) can entrap a child's head

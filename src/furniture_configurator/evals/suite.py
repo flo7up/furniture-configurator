@@ -62,6 +62,9 @@ class Expect(BaseModel):
     drawers: int | Range | None = None
     fronts_include: list[str] | None = None
     prefs_include: list[str] | None = None
+    top_shape: str | list[str] | None = None
+    own_parts: int | Range | None = None
+    openings: int | Range | None = None
     hardware: dict[str, str] | None = None
 
 
@@ -186,6 +189,16 @@ def check(case: Case, gen: dict[str, Any]) -> list[dict[str, Any]]:
         prefs = spec.get("prefs") or []
         out.append({"name": "Build settings include " + ", ".join(e.prefs_include),
                     "ok": all(k in prefs for k in e.prefs_include), "detail": ", ".join(prefs) or "none"})
+    if e.top_shape is not None:
+        shape = spec.get("top_shape") or "rectangle"
+        out.append({"name": f"Top shape {_show(e.top_shape)}", "ok": _in(shape, e.top_shape), "detail": shape})
+    for key, label, field_name in (("own_parts", "Own parts", "custom"), ("openings", "Openings", "cutouts")):
+        want = getattr(e, key)
+        if want is not None:
+            n = len(spec.get(field_name) or [])
+            left = [d for d in (design.get("left_out") or [])]
+            out.append({"name": f"{label} {_show(want)}", "ok": _in(n, want),
+                        "detail": f"{n}" + (f" ({len(left)} left out)" if left else "")})
     if e.hardware:
         picked = spec.get("hardware") or {}
         out.append({"name": "Fittings " + ", ".join(f"{k} {v}" for k, v in e.hardware.items()),

@@ -5,7 +5,7 @@ import math
 
 from ..assembly import Assembly, Joint, Measurement, Part
 from ..materials import resolve_board
-from . import Context, DesignError, height_measurements
+from . import Context, DesignError, half_width_at, height_measurements
 
 
 def generate(ctx: Context) -> Assembly:
@@ -24,7 +24,13 @@ def generate(ctx: Context) -> Assembly:
     glide = floor_p.get("glide_height_mm", 0)
     glide_in = floor_p.get("panel_edge_inset_mm", 40)
     end_h = H - tt - glide
-    end_d = W - 2 * side_inset
+    # Under a rounded, round or oval top the panels get narrower where the curve comes in at their outer face.
+    end_d = 2 * (half_width_at(ctx, L, W, L / 2 - inset) - side_inset)
+    if end_d < 2 * glide_in + 100:
+        raise DesignError(
+            f"The end panels would be only {max(0, round(end_d))} mm deep under this "
+            f"{(spec.top_shape or 'rectangle')} {t.surface.label.lower()}. Set them further in (a larger inset)."
+        )
     if end_h <= rh:
         raise DesignError(f"The {t.surface.label.lower()} is too low for a {rh} mm rail under it")
     ends_m = resolve_board(cat, ctx.shop, "ends", t.roles["ends"], ctx.species("ends"), end_h, end_d)
