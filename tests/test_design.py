@@ -91,9 +91,11 @@ def test_out_of_range_inputs_are_rejected(cat):
     assert not r.ok and "Length 2000 mm is outside" in r.errors[0]
 
 
-def test_plate_overhang_is_reported(cat):
+def test_leg_inset_limit_keeps_the_mounting_plates_under_the_top(cat):
     r = build(DesignSpec(option="PT-B", leg_inset_mm=40, tier="essential"), cat)
-    assert not r.ok and "mounting plates" in r.errors[0]
+    assert not r.ok and "outside" in r.errors[0]
+    lo = cat.options["PT-B"].design.limits["leg_inset_mm"][0]
+    assert build(DesignSpec(option="PT-B", leg_inset_mm=lo, tier="essential"), cat).ok
 
 
 def test_ffd_respects_kerf():

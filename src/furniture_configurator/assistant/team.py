@@ -123,15 +123,20 @@ class Team:
 
     async def ask(self, system: str, content: str, schema: dict[str, Any]) -> dict[str, Any]:
         """One structured-output request at low effort. Fallbacks re-run a declined request server-side."""
-        message = await self.client.beta.messages.create(
-            model=self.model,
-            max_tokens=16000,
-            system=system,
-            messages=[{"role": "user", "content": content}],
-            output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
-            betas=[FALLBACK_BETA],
-            fallbacks="default",
-        )
+        import anthropic
+
+        try:
+            message = await self.client.beta.messages.create(
+                model=self.model,
+                max_tokens=16000,
+                system=system,
+                messages=[{"role": "user", "content": content}],
+                output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
+                betas=[FALLBACK_BETA],
+                fallbacks="default",
+            )
+        except anthropic.APIError as e:
+            raise TeamError("could not be reached") from e
         if message.stop_reason == "refusal":
             raise TeamError("declined this one")
         if message.stop_reason == "max_tokens":

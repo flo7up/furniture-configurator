@@ -12,7 +12,8 @@ events (dicts) that the API turns into server-sent events:
     team      the review team starts (agent ids)
     review    one reviewer round (round, issues, fixed, explanation)
     notes     a specialist's notes pinned to parts (agent, summary, notes, suggestions)
-    error     something went wrong; the design stays as it is
+    rewind    drop the reply text after this many characters (a failed attempt is being retried)
+    error     something went wrong; the design is back where the turn started
     done      the turn is over
 """
 from __future__ import annotations
@@ -108,6 +109,7 @@ class Conversation:
     session: DesignSession
     messages: list[dict[str, Any]] = field(default_factory=list)
     known_spec: dict[str, Any] | None = None  # the design the designer last saw
+    turn_start: DesignSpec | None = None  # the design when the current turn began
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
@@ -172,10 +174,14 @@ class Assistant:
         try:
             await self._run(conv, message, spec, emit)
         except asyncio.CancelledError:
+            # Stopped by the person: keep what the team changed; the browser sends it with the next message.
             self._rollback(conv, start)
             raise
-        except Exception as e:  # noqa: BLE001 - report every failure to the browser, keep the design
+        except Exception as e:  # noqa: BLE001 - report every failure to the browser
             self._rollback(conv, start)
+            if self._restore(conv):
+                emit({"type": "design", "spec": conv.session.current()["spec"], "by": DESIGNER.id,
+                      "note": "Back to the design before this message"})
             emit({"type": "error", "message": friendly(e)})
 
     @staticmethod
@@ -199,10 +205,21 @@ class Assistant:
         content.append({"type": "text", "text": message.strip()[:4000] or "(empty message)"})
         return content
 
+    @staticmethod
+    def _restore(conv: Conversation) -> bool:
+        """Put the design back to where the failed turn started. True if it had changed."""
+        if conv.turn_start is None or conv.session.spec == conv.turn_start:
+            return False
+        conv.session.load(conv.turn_start)
+        return True
+
     async def _run(self, conv: Conversation, message: str, spec: dict[str, Any] | None, emit: Any) -> None:
-        conv.messages.append({"role": "user", "content": self._user_content(conv, message, spec)})
+        content = self._user_content(conv, message, spec)
+        conv.session.current()
+        conv.turn_start = conv.session.spec
+        conv.messages.append({"role": "user", "content": content})
         reviewed = False
-        said = {"text": False}
+        said: dict[str, Any] = {"text": False, "chars": 0}
         for _ in range(MAX_CALLS_PER_TURN):
             emit({"type": "activity", "agent": DESIGNER.id, "status": "working", "label": "Thinking"})
             final = await self._stream(conv, emit, said)
@@ -234,9 +251,12 @@ class Assistant:
         conv.messages.append({"role": "assistant", "content": [
             {"type": "text", "text": "(Stopped here: that took more steps than one turn allows.)"}]})
 
-    async def _stream(self, conv: Conversation, emit: Any, said: dict[str, bool]) -> Any:
+    async def _stream(self, conv: Conversation, emit: Any, said: dict[str, Any]) -> Any:
         """One streamed request. Text goes to the browser as it arrives, a new paragraph per text block."""
         for attempt in range(2):
+            mark = said["chars"], said["text"]
+            if attempt:
+                emit({"type": "rewind", "to": mark[0]})
             try:
                 async with self.client.beta.messages.stream(
                     model=self.model,
@@ -253,17 +273,21 @@ class Assistant:
                         if event.type == "text":
                             emit({"type": "text", "text": event.text})
                             said["text"] = True
+                            said["chars"] += len(event.text)
                         elif event.type == "content_block_start" and event.content_block.type == "text":
                             if said["text"]:
                                 emit({"type": "text", "text": "\n\n"})
+                                said["chars"] += 2
                         elif event.type == "content_block_start" and event.content_block.type == "tool_use":
                             emit({"type": "activity", "agent": DESIGNER.id, "status": "working",
                                   "label": TOOL_LABELS.get(event.content_block.name, event.content_block.name)})
                     return await stream.get_final_message()
             except ValueError:
-                # Tool input that is not JSON at all: the SDK cannot parse it. Ask again once.
+                # Tool input that is not JSON at all: the SDK cannot parse it. Ask again once, and take
+                # back the text the failed attempt already showed.
                 if attempt:
                     raise
+                said["chars"], said["text"] = mark
         raise AssertionError("unreachable")
 
     async def _call(self, conv: Conversation, call: dict[str, Any], emit: Any, reviewed: bool) -> tuple[Any, bool]:
@@ -318,5 +342,5 @@ def friendly(e: Exception) -> str:
     if isinstance(e, anthropic.AnthropicError) and "credentials" in str(e).lower():
         return "No Claude API credentials on the server. Run `ant auth login` or set ANTHROPIC_API_KEY."
     if isinstance(e, anthropic.APIStatusError):
-        return f"The Claude API returned an error ({e.status_code}). Your design is unchanged."
-    return "Something went wrong in the design assistant. Your design is unchanged."
+        return f"The Claude API returned an error ({e.status_code}). Your design is as it was before this message."
+    return "Something went wrong in the design assistant. Your design is as it was before this message."

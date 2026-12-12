@@ -241,10 +241,22 @@ def check_knee_room(asm: Assembly, ctx: Context) -> CheckResult | None:
             f"needs {need} mm under the {'aprons' if asm.structure == 'ST-01' else 'top'}; there are {knee:.0f} mm."
         ),
         measured=f"{knee:.0f} mm", limit=f"at least {need} mm",
-        fix="" if passed else "Choose the Minimal or Slab design (no aprons in front) or a lower apron.",
+        fix="" if passed else _knee_fix(ctx),
         focus=[p.id for p in asm.parts if p.kind == "rail"] if not passed else [],
         **_meta(cat, "knee_room"),
     )
+
+
+def _knee_fix(ctx: Context) -> str:
+    """Name the styles of this product that have no aprons under the top."""
+    others = [
+        o.design.name for o in ctx.cat.options.values()
+        if o.product == ctx.option.product and o.id != ctx.option.id and o.design is not None
+        and o.design.generator != "ST-01"
+    ]
+    if not others:
+        return "Use a lower apron or a lower seat."
+    return f"Choose the {' or '.join(others)} style (no aprons under the top) or use a lower apron."
 
 
 def check_top_sag(asm: Assembly, ctx: Context) -> CheckResult | None:
@@ -476,10 +488,15 @@ def check_age(asm: Assembly, ctx: Context) -> CheckResult | None:
         return None
     passed = mark >= c["min_size_mark"]
     sm = ctx.cat.size_marks[mark]
+    summary = (
+        f"Size mark {mark} ({sm.age_indication}) is within the age range these rules cover." if passed
+        else f"Size mark {mark} ({sm.age_indication}) is below the age range these rules cover; "
+             "furniture for the youngest children needs rules this project does not have yet."
+    )
     return CheckResult(
-        rule=c["rule"], title="Age range", status="pass" if passed else "fail",
-        summary=f"Size mark {mark} ({sm.age_indication}) is within the age range these rules cover.",
+        rule=c["rule"], title="Age range", status="pass" if passed else "fail", summary=summary,
         limit=f"size mark {c['min_size_mark']} or above", basis="secondary",
+        fix="" if passed else f"Choose size mark {c['min_size_mark']} or above.",
     )
 
 

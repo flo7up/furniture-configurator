@@ -395,3 +395,81 @@ def test_without_credentials_chat_explains_how_to_sign_in(monkeypatch: Any, tmp_
     r = client.post("/api/chat", json={"message": "hi"})
     events = [json.loads(line[6:]) for line in r.text.splitlines() if line.startswith("data: ")]
     assert events[0]["type"] == "error" and "ant auth login" in events[0]["message"]
+
+
+# -- review fixes ----------------------------------------------------------------------------------
+
+
+def test_switching_style_drops_sit_on_where_the_new_style_has_no_such_choice(cat: Any) -> None:
+    session = DesignSession(cat=cat)
+    session.apply(SpecChanges(option="BN-A"), by="test")
+    assert session.current()["spec"]["sit_on"] is True  # a bench is a seat
+    out = session.apply(SpecChanges(option="SH-A"), by="test")
+    assert out["applied"] is True and out["design"]["buildable"] is True
+    session.apply(SpecChanges(option="BN-A"), by="test")
+    out = session.apply(SpecChanges(option="PT-B"), by="test")  # sitting on a bench was never a choice
+    assert out["design"]["spec"]["sit_on"] is False and out["design"]["buildable"] is True
+    session.apply(SpecChanges(option="PT-A", sit_on=True), by="test")
+    out = session.apply(SpecChanges(option="PT-B"), by="test")  # chosen on a table: carried over
+    assert out["design"]["spec"]["sit_on"] is True
+
+
+def test_a_specialist_api_failure_skips_that_specialist_only(cat: Any) -> None:
+    api = MockAPI(lead=[
+        sse_message([tool("review_with_team", {"brief": "Play table"})], "tool_use"),
+        sse_message([{"type": "text", "text": "Done."}]),
+    ])
+    inner = api.handler
+
+    def handler(request: Any) -> Any:
+        body = json.loads(request.content)
+        if not body.get("stream") and "wood and cost" in body["system"]:
+            api.requests.append(body)
+            return HX.Response(529, json={"type": "error", "error": {"type": "overloaded_error", "message": "busy"}})
+        return inner(request)
+
+    client = anthropic.AsyncAnthropic(api_key="test-key", max_retries=0,
+                                      http_client=DefaultAsyncHttpxClient(transport=HX.MockTransport(handler)))
+    events = run_chat(Assistant(cat, client=client), "check it")
+    assert "error" not in [e["type"] for e in events]
+    assert {e["agent"] for e in events if e["type"] == "notes"} == {"structure", "guide"}
+    skipped = [e for e in events if e["type"] == "activity" and e["agent"] == "materials" and e["status"] == "error"]
+    assert skipped and "could not be reached" in skipped[0]["label"]
+    assert "".join(e.get("text", "") for e in events) == "Done."
+
+
+def test_a_failed_turn_puts_the_design_back(cat: Any) -> None:
+    def handler(request: Any) -> Any:
+        body = json.loads(request.content)
+        if len(body["messages"]) == 1:
+            return HX.Response(200, headers={"content-type": "text/event-stream"}, content=sse_message(
+                [tool("update_design", design_input(cat, option="DK-A"))], "tool_use"))
+        return HX.Response(500, json={"type": "error", "error": {"type": "api_error", "message": "boom"}})
+
+    client = anthropic.AsyncAnthropic(api_key="test-key", max_retries=0,
+                                      http_client=DefaultAsyncHttpxClient(transport=HX.MockTransport(handler)))
+    assistant = Assistant(cat, client=client)
+    events = run_chat(assistant, "desk", spec={"option": "PT-A"})
+    designs = [e for e in events if e["type"] == "design"]
+    assert [d["spec"]["option"] for d in designs] == ["DK-A", "PT-A"]
+    assert designs[-1]["note"].startswith("Back to")
+    conv = assistant.conversations[events[0]["conversation_id"]]
+    assert conv.session.spec.option == "PT-A" and conv.messages == []
+    assert [e for e in events if e["type"] == "error"]
+
+
+def test_a_retried_stream_takes_back_the_text_it_already_showed(cat: Any) -> None:
+    broken = sse_message([{"type": "text", "text": "Half a thought"},
+                          {"type": "tool_use", "id": "toolu_x", "name": "list_options", "input": {}}], "tool_use")
+    broken = broken.replace(b'"partial_json": "}"', b'"partial_json": "]"')  # "{]" is not JSON
+    api = MockAPI(lead=[broken, sse_message([{"type": "text", "text": "Clean answer."}])])
+    events = run_chat(Assistant(cat, client=api.client()), "hi")
+    kinds = [e["type"] for e in events]
+    assert "rewind" in kinds and "error" not in kinds
+    text = ""
+    for e in events:
+        if e["type"] == "text":
+            text += e["text"]
+        elif e["type"] == "rewind":
+            text = text[: e["to"]]
+    assert text == "Clean answer."

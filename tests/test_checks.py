@@ -172,3 +172,14 @@ def test_failing_tier_shows_no_price(cat):
     for t in r.tiers:
         if not t.checks_ok:
             assert t.total is None and t.failed and t.reason.startswith("Fails the")
+
+
+def test_knee_room_fix_names_only_this_products_styles(cat):
+    from types import SimpleNamespace
+
+    from furniture_configurator.checks import _knee_fix
+
+    desk = _knee_fix(SimpleNamespace(cat=cat, option=cat.options["DK-A"]))
+    assert "Slab" in desk and "Minimal" not in desk
+    table = _knee_fix(SimpleNamespace(cat=cat, option=cat.options["PT-A"]))
+    assert "Minimal" in table

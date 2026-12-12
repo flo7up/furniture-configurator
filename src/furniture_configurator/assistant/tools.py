@@ -102,7 +102,12 @@ class DesignSession:
         if option_id != data["option"]:
             t = self.cat.options[option_id].design
             assert t is not None
-            keep: dict[str, Any] = {"option": option_id, "tier": data.get("tier"), "sit_on": data.get("sit_on", False)}
+            keep: dict[str, Any] = {"option": option_id, "tier": data.get("tier")}
+            # Carry "children may sit on it" only when it was a choice before and is one now: a bench is
+            # always a seat, which says nothing about sitting on a table.
+            old = self.cat.options[data["option"]].design
+            if "sit_on" in t.controls and old is not None and "sit_on" in old.controls:
+                keep["sit_on"] = data.get("sit_on", False)
             for key in ("length_mm", "width_mm", "height_mm", "shelves", "leg_section_mm"):
                 lo, hi = t.limits.get(key, (None, None))
                 value = data.get(key)

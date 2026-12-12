@@ -24,6 +24,7 @@ export interface PinnedNote {
 export type ChatEvent =
   | { type: "start"; conversation_id: string; model: string }
   | { type: "text"; text: string }
+  | { type: "rewind"; to: number }
   | { type: "activity"; agent: string; status: "working" | "done" | "error"; label: string }
   | { type: "design"; spec: DesignSpec; by: string; note: string }
   | { type: "view"; view: "3d" | "front" | "side" | "top"; exploded: boolean; highlight: string[]; step: number | null }
@@ -158,6 +159,9 @@ export function useAssistant(getSpec: () => DesignSpec, onEvent: (e: ChatEvent) 
             break;
           case "text":
             patchLast((t) => ({ ...t, text: t.text + e.text }));
+            break;
+          case "rewind":
+            patchLast((t) => ({ ...t, text: t.text.slice(0, e.to) }));
             break;
           case "activity":
             patchLast((t) => {

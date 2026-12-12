@@ -278,14 +278,14 @@ export default function App() {
         width_mm: within(o, "width_mm", values.width_mm) ? values.width_mm : null,
         height_mm: o.controls.includes("height_mm") && within(o, "height_mm", values.height_mm) ? values.height_mm : null,
         shelves: o.controls.includes("shelves") && within(o, "shelves", values.shelves) ? values.shelves : null,
-        sit_on: o.controls.includes("sit_on") ? values.sit_on : undefined,
+        sit_on: o.controls.includes("sit_on") && option?.controls.includes("sit_on") ? values.sit_on : undefined,
         tier: values.tier,
         species: {},
       });
       resetView();
       reframe();
     },
-    [catalog, values, resetView, reframe],
+    [catalog, values, option, resetView, reframe],
   );
 
   /** Another product: start from its first style with that style's defaults. */

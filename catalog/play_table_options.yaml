@@ -107,7 +107,7 @@ options:
     limits:
       length_mm: [600, 1200]
       width_mm: [450, 700]
-      leg_inset_mm: [40, 90]
+      leg_inset_mm: [48, 90]  # 140 mm plates on the default 44 mm legs need 48 mm
     leg_inset_mm: 50
     edge_radius_mm: 3
     roles:
