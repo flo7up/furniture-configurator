@@ -1,30 +1,47 @@
 # Wood species and material tiers.
 # Tiers say which species to try for each role, in order of preference.
 # The configurator takes the first species the shop stocks in a size that fits.
+#
+# Mechanical properties feed the M2 checks (sag, sway, tip-over). They are the EN 338 strength class
+# usually assigned to the species: density and bending strength fm,k as tabled by Engineering Toolbox
+# (BS EN 338); E0,mean from EN 338:2009, not re-checked against the bought standard. Glued panels
+# (Leimholz) are treated like solid timber of the same class. Lower values are the conservative side.
 species:
 - id: Fichte
   name: Spruce
   hardwood: false
   note: Light and affordable; softer, so it dents more easily
+  strength_class: C24
+  e_mpa: 11000
+  density_kg_m3: 420
+  fm_k_mpa: 24
 - id: Buche
   name: Beech
   hardwood: true
   note: Hard, fine-grained and smooth; classic for children's furniture
+  strength_class: D40
+  e_mpa: 13000
+  density_kg_m3: 700
+  fm_k_mpa: 40
 - id: Eiche
   name: Oak
   hardwood: true
   note: Hard-wearing with a strong grain; the most durable choice
+  strength_class: D30
+  e_mpa: 10000
+  density_kg_m3: 640
+  fm_k_mpa: 30
 tiers:
 - id: essential
   label: Essential
-  pitch: Solid spruce throughout. The lowest cost.
+  pitch: Solid spruce throughout. Usually the lowest cost.
   species:
     top: [Fichte]
     legs: [Fichte]
     aprons: [Fichte]
 - id: select
   label: Select
-  pitch: Solid beech top for a harder-wearing surface, on a spruce base.
+  pitch: Solid beech where you touch it (top, seat, shelves), spruce for the frame.
   species:
     top: [Buche, Fichte]
     legs: [Fichte]

@@ -1,0 +1,75 @@
+# SH - open shelves (ST-04 carcass without a back), always anchored to the wall (SF-15).
+options:
+- id: SH-A
+  concept: 'Open shelf: two sides, fixed top and bottom, loose shelves on pins'
+  structures: [ST-04]
+  connections: [CN-02, CN-20, CN-21, CN-19]
+  stock_parts: [CP-01, CP-25]
+  size_mark: 4
+  tool_tier: T1
+  pros: All boards; no hardware visible; shelves move to fit what you store
+  cons: Glued, so it does not come apart again
+  design:
+    name: Open
+    tagline: Solid sides, loose shelves, anchored to the wall
+    generator: ST-04
+    height_from: free
+    size_marks: []
+    controls: [length_mm, height_mm, width_mm, shelves]
+    labels:
+      length_mm: Width
+      width_mm: Depth
+      height_mm: Height
+    presets:
+    - {label: Low, length_mm: 800, width_mm: 300, height_mm: 600, shelves: 2}
+    - {label: Medium, length_mm: 800, width_mm: 300, height_mm: 1200, shelves: 4}
+    - {label: Tall, length_mm: 800, width_mm: 300, height_mm: 1800, shelves: 6}
+    - {label: Narrow, length_mm: 500, width_mm: 250, height_mm: 1800, shelves: 6}
+    defaults:
+      length_mm: 800
+      width_mm: 300
+      height_mm: 1200
+      shelves: 4
+      tier: essential
+    limits:
+      length_mm: [400, 900]
+      width_mm: [200, 400]
+      height_mm: [400, 2000]
+      shelves: [2, 8]
+    leg_inset_mm: 0
+    edge_radius_mm: 3
+    params:
+      bottom_clearance_mm: 120   # the bottom rail sits under the bottom shelf, clear of the floor
+      rail_height_mm: 100        # the cutting service's narrowest piece is 100 mm
+      pins_per_shelf: 4
+      min_gap_mm: 150
+      loose_clearance_mm: 1       # play at each end of a loose shelf
+      anchor_from_side_mm: 120    # wall anchors this far in from each side
+    roles:
+      sides:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: panel
+        tier_role: top
+      shelves:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: shelf
+        tier_role: top
+      rails:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: rail
+        tier_role: top
+    joints:
+      fixed_shelf:
+        connection: CN-02
+      rail:
+        connection: CN-02
+        qty: {dowel-8x35: 2}
+      loose_shelf:
+        connection: CN-20
+      wall:
+        connection: CN-21
+      floor:
+        connection: CN-19

@@ -1,0 +1,17 @@
+# Hardware the main shop does not stock. The shopping list falls back to this
+# shop for components the main shop has no article for.
+# Prices incl. VAT as shown on obi.ch product pages.
+id: obi-ch
+shop: OBI CH
+currency: CHF
+retrieved: '2026-12-12'
+hardware_only: true
+items:
+- sku: '4245858'
+  stock: CP-26
+  component: corner-bracket
+  name: Hettich Tischbeineckverbinder verzinkt 50 x 35 x 50 mm
+  pack: 1
+  price: 1.00
+  url: https://www.obi.ch/winkel-holzverbinder/hettich-tischbeineckverbinder/p/4245858
+  note: Listed for 50 x 50 mm legs; check it suits your leg size in store

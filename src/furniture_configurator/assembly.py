@@ -19,7 +19,7 @@ Vec = tuple[float, float, float]
 class Part:
     id: str
     label: str  # short mark written on the part, e.g. "L1"
-    role: str  # top | legs | aprons
+    role: str  # template role: top | legs | aprons | ends | rail | sides | shelves | rails
     name: str
     material: Material
     length_mm: float  # cut size along the grain
@@ -29,6 +29,7 @@ class Part:
     size: Vec  # extents along x, y, z
     grain: Axis
     explode: Vec = (0.0, 0.0, 0.0)  # offset in the exploded view
+    kind: str = ""  # surface | leg | rail | panel | shelf, from the template role
 
     @property
     def stock(self) -> str:
@@ -38,6 +39,10 @@ class Part:
     def surface_m2(self) -> float:
         a, b, c = self.length_mm, self.width_mm, self.thickness_mm
         return 2 * (a * b + a * c + b * c) / 1e6
+
+    @property
+    def volume_m3(self) -> float:
+        return self.length_mm * self.width_mm * self.thickness_mm / 1e9
 
 
 @dataclass
@@ -74,6 +79,10 @@ class Assembly:
     materials: dict[str, Material]
     measurements: list[Measurement] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    analysis: dict = field(default_factory=dict)  # structure-specific geometry the checks read
+
+    def measurement(self, mid: str) -> float | None:
+        return next((m.value_mm for m in self.measurements if m.id == mid), None)
 
     def part(self, part_id: str) -> Part:
         return next(p for p in self.parts if p.id == part_id)

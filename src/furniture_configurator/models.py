@@ -1,7 +1,7 @@
 """Typed models for the pattern catalog.
 
 ID scheme: ST structures, CN connections, CP stock parts, SF safety rules,
-FR functional rules, RP repos, PT play-table options.
+FR functional rules, RP repos. Design options: PT play tables, DK desks, BN benches, SH shelves.
 """
 from __future__ import annotations
 
@@ -38,6 +38,10 @@ class HardwareReq(_Base):
     label: str = ""
     stock: str
     qty: int = Field(ge=1)
+    length_mm: float | None = None  # screws: overall length
+    through_mm: float | None = None  # screws: thickness of the fitting the screw passes first
+    into: Literal["surface", "rail"] | None = None  # which part the screw bites into (SF-12)
+    consumable: bool = False  # glue and the like: qty counts joints served, not pieces
 
     @property
     def display(self) -> str:
@@ -84,6 +88,8 @@ class SizeMark(_Base):
     seat_height_mm: int | None = None
     table_height_mm: int | None = None
     source: str
+    knee_rise_mm: int | None = None  # 95th-percentile knee height minus popliteal height (FR-01)
+    body_mass_kg: float | None = None  # 95th-percentile body mass at the top of the band (FR-02, SF-10)
 
 
 class FunctionalRule(_Base):
@@ -101,31 +107,64 @@ class RoleSpec(_Base):
     preferred_section_mm: int | None = None
     height_mm: tuple[int, int] | None = None
     rule: str | None = None
+    kind: Literal["surface", "leg", "rail", "panel", "shelf"] | None = None
+    tier_role: str | None = None  # material tiers list species for top/legs/aprons; other roles borrow one
 
 
 class JointSpec(_Base):
     connection: str
     per: Literal["leg"] | None = None
+    qty: dict[str, int] = {}  # per-component quantity overrides for this joint
+
+
+class HeightOverride(_Base):
+    """Replaces a size mark's heights for one product, e.g. an adult desk under size mark 7."""
+
+    label: str = ""
+    table_height_mm: int
+    seat_height_mm: int
+    source: str
+
+
+class Surface(_Base):
+    label: str = "Top"
+    mark: str = "T"
 
 
 class DesignTemplate(_Base):
-    """Parameters a generator needs for one play-table option."""
+    """Parameters a generator needs for one design option."""
 
     name: str
     tagline: str = ""
     generator: str
+    height_from: Literal["table", "seat", "free"] = "table"
+    height_overrides: dict[int, HeightOverride] = {}
+    surface: Surface = Surface()
     size_marks: list[int]
+    controls: list[str] = []
+    presets: list[dict] = []
+    labels: dict[str, str] = {}
     defaults: dict
     limits: dict[str, tuple[int, int]]
     leg_inset_mm: int
     apron_setback_mm: int = 0
     edge_radius_mm: float = 0
+    params: dict = {}
     roles: dict[str, RoleSpec]
     joints: dict[str, JointSpec]
 
 
-class PlayTableOption(_Base):
-    id: str = Field(pattern=r"^PT-[A-Z]$")
+class Product(_Base):
+    id: str
+    name: str
+    noun: str
+    blurb: str = ""
+    options_file: str
+
+
+class DesignOption(_Base):
+    id: str = Field(pattern=r"^(PT|DK|BN|SH)-[A-Z]$")
+    product: str = ""
     concept: str
     structures: list[str]
     connections: list[str]
@@ -137,11 +176,18 @@ class PlayTableOption(_Base):
     design: DesignTemplate | None = None
 
 
+PlayTableOption = DesignOption  # older name
+
+
 class Species(_Base):
     id: str
     name: str
     hardwood: bool
     note: str = ""
+    strength_class: str = ""
+    e_mpa: float | None = None  # mean modulus of elasticity along the grain
+    density_kg_m3: float | None = None
+    fm_k_mpa: float | None = None  # characteristic bending strength
 
 
 class Tier(_Base):
@@ -179,6 +225,7 @@ class Sku(_Base):
     note: str = ""
     volume_l: float | None = None
     coverage_m2_per_l: float | None = None
+    declared: list[str] = []  # declarations printed on the product, e.g. EN 71-3 (SF-13)
 
 
 class CutService(_Base):
@@ -193,5 +240,6 @@ class Shop(_Base):
     shop: str
     currency: str
     retrieved: str
-    cut_service: CutService
+    hardware_only: bool = False  # only used to fill in hardware the main shop does not stock
+    cut_service: CutService | None = None
     items: list[Sku]

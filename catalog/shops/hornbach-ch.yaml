@@ -1,6 +1,7 @@
 # Dated SKU table for one shop. Parts reference generic CP-xx; this file maps
 # them to products and indicative prices. Prices incl. VAT as shown on
-# hornbach.ch product pages (some pages were cached copies from Oct 2026).
+# hornbach.ch product and category pages (some were cached copies from Oct 2026).
+# Where only a category page was read, the url points to it.
 # Always check in store before buying.
 id: hornbach-ch
 shop: Hornbach CH
@@ -60,6 +61,154 @@ items:
   size_mm: [2000, 600, 20]
   price: 99.90
   url: https://www.hornbach.ch/de/p/leimholzplatte-eiche-vintage-2000x600x20-mm/10454785/
+- sku: '8203402'
+  stock: CP-25
+  name: Tischplatte Eiche B/C geölt 1600 x 800 x 26 mm
+  species: Eiche
+  size_mm: [1600, 800, 26]
+  price: 159.00
+  url: https://www.hornbach.ch/de/c/holz-fenster-tueren/holzplatten-moebelbau/S6941/f/Ausf%C3%BChrung=Tischplatte
+  note: Factory-oiled; ask which oil was used and that it is declared to EN 71-3 (SF-13)
+- sku: '12670638'
+  stock: CP-25
+  name: Leimholzplatte Eiche Vintage roh 2500 x 1200 x 20 mm
+  species: Eiche
+  size_mm: [2500, 1200, 20]
+  price: 285.00
+  url: https://www.hornbach.ch/de/c/holz-fenster-tueren/holzplatten-moebelbau/massivholzplatten/S20209/
+- sku: '10655087'
+  stock: CP-25
+  name: Leimholzplatte Eiche 2000 x 300 x 20 mm
+  species: Eiche
+  size_mm: [2000, 300, 20]
+  price: 54.90
+  url: https://www.hornbach.ch/de/c/holz-fenster-tueren/holzplatten-moebelbau/massivholzplatten/S20209/
+- sku: '12358608'
+  stock: CP-25
+  name: Eiche Leimholz 18 x 200 x 2500 mm
+  species: Eiche
+  size_mm: [2500, 200, 18]
+  price: 34.90
+  url: https://www.hornbach.ch/de/c/holz-fenster-tueren/holzplatten-moebelbau/massivholzplatten/S20209/
+- sku: '12390131'
+  stock: CP-25
+  name: Eiche Leimholz 18 x 300 x 2500 mm
+  species: Eiche
+  size_mm: [2500, 300, 18]
+  price: 49.90
+  url: https://www.hornbach.ch/de/c/holz-fenster-tueren/holzplatten-moebelbau/massivholzplatten/S20209/
+- sku: '12390125'
+  stock: CP-25
+  name: Eiche Leimholz 18 x 400 x 2500 mm
+  species: Eiche
+  size_mm: [2500, 400, 18]
+  price: 69.90
+  url: https://www.hornbach.ch/de/c/holz-fenster-tueren/holzplatten-moebelbau/massivholzplatten/S20209/
+- sku: '1060271'
+  stock: CP-02
+  name: Tischplatte Fichte Premium A/B 1200 x 800 x 28 mm
+  species: Fichte
+  size_mm: [1200, 800, 28]
+  price: 69.90
+  url: https://www.hornbach.ch/de/c/holz-fenster-tueren/holzplatten-moebelbau/S6941/f/Ausf%C3%BChrung=Tischplatte
+- sku: '1060282'
+  stock: CP-02
+  name: Tischplatte Fichte Premium A/B 1800 x 800 x 28 mm
+  species: Fichte
+  size_mm: [1800, 800, 28]
+  price: 99.00
+  url: https://www.hornbach.ch/de/c/holz-fenster-tueren/holzplatten-moebelbau/S6941/f/Ausf%C3%BChrung=Tischplatte
+- sku: '1062711'
+  stock: CP-02
+  name: Leimholzplatte Fichte A/B 1200 x 200 x 28 mm
+  species: Fichte
+  size_mm: [1200, 200, 28]
+  price: 14.40
+  url: https://www.hornbach.ch/de/c/holz-fenster-tueren/holzplatten-moebelbau/massivholzplatten/S20209/
+- sku: '5065386'
+  stock: CP-02
+  name: Tischplatte Buche B/C 1500 x 800 x 27 mm
+  species: Buche
+  size_mm: [1500, 800, 27]
+  price: 89.90
+  url: https://www.hornbach.ch/de/c/holz-fenster-tueren/holzplatten-moebelbau/S6941/f/Ausf%C3%BChrung=Tischplatte
+- sku: '5065250'
+  stock: CP-02
+  name: Leimholzplatte Buche B/C 2500 x 300 x 27 mm
+  species: Buche
+  size_mm: [2500, 300, 27]
+  price: 55.50
+  url: https://www.hornbach.ch/de/c/holz-fenster-tueren/holzplatten-moebelbau/massivholzplatten/S20209/
+- sku: '1063112'
+  stock: CP-01
+  name: Leimholzplatte Fichte B/C 800 x 200 x 18 mm
+  species: Fichte
+  size_mm: [800, 200, 18]
+  price: 3.75
+  url: https://www.hornbach.ch/de/c/holz-fenster-tueren/holzplatten-moebelbau/massivholzplatten/S20209/
+- sku: '1061058'
+  stock: CP-01
+  name: Leimholzplatte Fichte A/B 1200 x 300 x 18 mm
+  species: Fichte
+  size_mm: [1200, 300, 18]
+  price: 14.40
+  url: https://www.hornbach.ch/de/p/leimholzplatte-fichte-a-b-1200-x-300-x-18-mm/1061058/
+- sku: '5053046'
+  stock: CP-01
+  name: Leimholzplatte Fichte B/C 1200 x 400 x 18 mm
+  species: Fichte
+  size_mm: [1200, 400, 18]
+  price: 11.30
+  url: https://www.hornbach.ch/de/p/leimholzplatte-fichte-b-c-1200-x-400-x-18-mm/5053046/
+- sku: '1063178'
+  stock: CP-01
+  name: Leimholzplatte Fichte B/C 2000 x 300 x 18 mm
+  species: Fichte
+  size_mm: [2000, 300, 18]
+  price: 14.10
+  url: https://hornbach.ch/shop/Leimholzplatte-Fichte-B-2000x300x18-mm/1063178/artikel.html
+- sku: '1063189'
+  stock: CP-01
+  name: Leimholzplatte Fichte B/C 2000 x 400 x 18 mm
+  species: Fichte
+  size_mm: [2000, 400, 18]
+  price: 18.80
+  url: https://www.hornbach.ch/de/p/leimholzplatte-fichte-b-c-2000-x-400-x-18-mm/1063189/
+- sku: '10677686'
+  stock: CP-01
+  name: Leimholzplatte Fichte A/B 2500 x 1230 x 18 mm
+  species: Fichte
+  size_mm: [2500, 1230, 18]
+  price: 134.90
+  url: https://www.hornbach.ch/de/c/holz-fenster-tueren/holzplatten-moebelbau/massivholzplatten/S20209/
+- sku: '3867634'
+  stock: CP-01
+  name: Leimholzplatte Buche B/C 800 x 200 x 18 mm
+  species: Buche
+  size_mm: [800, 200, 18]
+  price: 6.50
+  url: https://www.hornbach.ch/de/c/holz-fenster-tueren/holzplatten-moebelbau/massivholzplatten/S20209/
+- sku: '3867636'
+  stock: CP-01
+  name: Leimholzplatte Buche B/C 800 x 400 x 18 mm
+  species: Buche
+  size_mm: [800, 400, 18]
+  price: 12.95
+  url: https://www.hornbach.ch/de/p/leimholzplatte-buche-b-c-800x400x18-mm/3867636/
+- sku: '5036313'
+  stock: CP-01
+  name: Leimholzplatte Buche B/C 1200 x 400 x 18 mm
+  species: Buche
+  size_mm: [1200, 400, 18]
+  price: 19.50
+  url: https://www.hornbach.ch/de/p/leimholzplatte-buche-b-c-1200x400x18mm/5036313/
+- sku: '5814766'
+  stock: CP-01
+  name: Massivholzplatte Buche 3000 x 1220 x 18 mm
+  species: Buche
+  size_mm: [3000, 1220, 18]
+  price: 159.00
+  url: https://www.hornbach.ch/de/c/holz-fenster-tueren/holzplatten-moebelbau/massivholzplatten/S20209/
 # Timber (size_mm = length, width, thickness)
 - sku: '1001281'
   stock: CP-06
@@ -118,6 +267,81 @@ items:
   pack: 5
   price: 1.30
   url: https://www.hornbach.ch/de/p/stockschraube-m8x80-mm-verzinkt-5-stueck/6460405/
+- sku: '10316968'
+  stock: CP-26
+  component: cap-nut-m8
+  name: Reyher Hutmutter DIN 1587 M8 galvanisch verzinkt, 50 Stück
+  pack: 50
+  price: 15.80
+  url: https://www.hornbach.ch/de/c/eisenwaren/befestigungstechnik/muttern/sechskantmuttern/S6792/
+  note: Cap nuts cover the bolt end (SF-12)
+- sku: '5148734'
+  stock: CP-26
+  component: washer-m8
+  name: Unterlegscheiben-Set verzinkt 250-tlg
+  pack: 15
+  price: 5.95
+  url: https://www.hornbach.ch/de/p/unterlegscheiben-set-verzinkt-250-tlg/5148734/
+  note: Mixed set; holds 15 M8 washers
+- sku: '10434668'
+  stock: CP-28
+  component: wood-screw-4x16
+  name: HECO-TOPIX-plus Holzschraube Senkkopf TX 4 x 16 mm, 200 Stück
+  pack: 200
+  price: 7.05
+  url: https://www.hornbach.ch/de/p/heco-topix-plus-holzschraube-senkkopf-mit-fraestaschen-tx-vollgewinde-4-x-16-mm-blau-verzinkt-200-stueck/10434668/
+- sku: '10712297'
+  stock: CP-27
+  component: tabletop-angle
+  name: Hettich Verstellwinkel 32 x 32 x 40 mm schwarz matt, 30 Stück
+  pack: 30
+  price: 38.45
+  url: https://www.hornbach.ch/de/p/verstellwinkel-32x32x40-mm-schwarz-matt-30-stueck/10712297/
+  note: Slotted holes let the top move; check the slots in store
+- sku: '8673882'
+  stock: CP-14
+  component: connector-bolt-m6
+  name: Hettich Verbindungsbeschlag mit Kloben, Flachkopf M6 x 100 mm, 20 Stück
+  pack: 20
+  price: 26.95
+  url: https://www.hornbach.ch/de/p/verbindungsbeschlag-mit-kloben-flachkopf-m6x100-mm-20-stueck/8673882/
+- sku: '6827614'
+  stock: CP-12
+  component: dowel-8x35
+  name: Holzdübel Buche 8 x 35 mm, 100 Stück
+  pack: 100
+  price: 5.10
+  url: https://www.hornbach.ch/de/p/holzduebel-buche-8x35-mm-100-st/6827614/
+- sku: '4003002'
+  stock: CP-20
+  component: wood-glue-d3
+  name: Ponal Holzleim Wasserfest D3 120 g
+  pack: 40
+  price: 4.55
+  url: https://www.hornbach.ch/de/p/ponal-holzleim-wasserfest-120-g/4003002/
+  note: One bottle is enough for about 40 dowel joints (project estimate)
+- sku: '8673633'
+  stock: CP-29
+  component: shelf-pin-5
+  name: Steckbodenträger verzinkt Ø 5 x 24 mm, 200 Stück
+  pack: 200
+  price: 17.95
+  url: https://www.hornbach.ch/de/p/steckbodentraeger-verzinkt-o-5x24-mm-200-stueck/8673633/
+- sku: '6826230'
+  stock: CP-16
+  component: anchor-angle
+  name: Hettich Verbindungswinkel 32 x 32 x 40 mm verzinkt, 30 Stück
+  pack: 30
+  price: 20.45
+  url: https://www.hornbach.ch/de/p/verbindungswinkel-32x32x40-mm-30-st/6826230/
+- sku: '8244917'
+  stock: CP-30
+  component: wall-plug-6
+  name: Allzweckdübel TRI 6/51 mit Schrauben, je 8 Stück
+  pack: 8
+  price: 3.35
+  url: https://www.hornbach.ch/de/p/allzweckduebel-tri-6-51-schrauben-duebel-je-8-stueck/8244917/
+  note: For masonry and concrete; plasterboard needs cavity anchors
 - sku: '6163618'
   stock: CP-22
   component: felt-glide
@@ -134,4 +358,5 @@ items:
   coverage_m2_per_l: 33.2
   price: 21.95
   url: https://www.hornbach.ch/de/p/remmers-hartwachsoel-farblos-375-ml/8842244/
+  declared: [EN 71-3]
   note: Listed as suitable for children's toys; the hornbach.de listing shows an EN 71-3 seal. Check the can.

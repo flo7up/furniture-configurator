@@ -4,8 +4,10 @@ from furniture_configurator.catalog import Catalog
 def test_catalog_loads_and_references_resolve():
     cat = Catalog.load()
     assert len(cat.structures) == 16
-    assert len(cat.connections) == 19
-    assert len(cat.stock_parts) == 27
+    assert len(cat.connections) == 21
+    assert len(cat.stock_parts) == 30
+    assert set(cat.products) == {"play-table", "desk", "bench", "shelf"}
+    assert {o for o in cat.options if cat.options[o].design} >= {"PT-A", "PT-B", "DK-A", "DK-B", "BN-A", "BN-B", "SH-A"}
     assert cat.errors == []
 
 
@@ -29,3 +31,22 @@ def test_play_table_options_use_kid_suitable_structures():
     for option in cat.play_table_options.values():
         for st in option.structures:
             assert cat.structures[st].kid_fit in {"High", "Medium"}, (option.id, st)
+
+
+def test_desk_size_mark_7_uses_the_adult_desk_height():
+    cat = Catalog.load()
+    desk = cat.options["DK-A"].design
+    assert cat.heights(7, desk) == (460, 740)
+    assert cat.heights(7) == (510, 822)  # the size mark itself is unchanged
+
+
+def test_every_species_has_the_properties_the_checks_need():
+    cat = Catalog.load()
+    for s in cat.materials.species:
+        assert s.e_mpa and s.density_kg_m3 and s.fm_k_mpa, s.id
+
+
+def test_hardware_only_shop_needs_no_cutting_service():
+    cat = Catalog.load()
+    assert cat.shops["obi-ch"].hardware_only and cat.shops["obi-ch"].cut_service is None
+    assert cat.shops["hornbach-ch"].cut_service is not None

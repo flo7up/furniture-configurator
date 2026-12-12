@@ -39,11 +39,11 @@ def test_direct_legs_leg_length(cat, mark):
 
 
 def test_every_part_maps_to_a_stock_item_of_the_option(cat):
-    for option in ("PT-A", "PT-B"):
+    for option in ("PT-A", "PT-B", "DK-A", "DK-B", "BN-A", "BN-B", "SH-A"):
         for tier in ("essential", "select", "premium"):
             r = build(DesignSpec(option=option, tier=tier), cat)
             assert r.ok, (option, tier, r.errors)
-            allowed = cat.play_table_options[option].stock_parts
+            allowed = cat.options[option].stock_parts
             for p in r.assembly.parts:
                 assert p.stock in allowed, (option, tier, p.id, p.stock)
                 assert cat.stock_parts[p.stock].solid_wood is True
@@ -75,14 +75,15 @@ def test_tier_falls_back_to_next_species_when_shop_lacks_size(cat):
     assert r.assembly.materials["legs"].species == "Eiche"
 
 
-def test_failing_design_produces_no_build_outputs(cat):
-    r = build(DesignSpec(option="PT-B", length_mm=1000, width_mm=700, tier="premium"), cat)
+def test_design_that_cannot_be_built_produces_no_outputs(cat):
+    # No 27-28 mm oak board at Hornbach CH.
+    r = build(DesignSpec(option="PT-B", species={"top": "Eiche"}), cat)
     assert not r.ok
     assert r.assembly is None and r.purchase is None and r.steps is None
-    assert "no oak or beech board" in r.errors[0]
+    assert "no oak board" in r.errors[0]
     j = to_json(r, cat)
     assert "parts" not in j and "steps" not in j
-    assert any(t["ok"] for t in j["tiers"])  # essential spruce still works at this size
+    assert all(t["ok"] for t in j["tiers"])  # the tiers use their own species and still work
 
 
 def test_out_of_range_inputs_are_rejected(cat):
@@ -108,5 +109,18 @@ def test_manual_numbers_come_from_the_design(cat):
     text = " ".join(" ".join(s.items) for s in r.steps)
     assert "502 mm" in text  # leg cut length
     assert "SF-12" in text and "SF-13" in text
+    assert "cap nut" in text and "not checked yet" not in text
+    assert "Checked against project rules" in text
     shown = {p for s in r.steps for p in s.show}
     assert shown == {p.id for p in r.assembly.parts}
+
+
+@pytest.mark.parametrize("option", ["PT-A", "PT-B", "DK-A", "DK-B", "BN-A", "BN-B", "SH-A"])
+def test_every_design_has_a_manual_whose_steps_show_every_part(cat, option):
+    r = build(DesignSpec(option=option), cat)
+    assert r.ok, r.errors
+    ids = [s.id for s in r.steps]
+    assert ids[0] == "buy" and ids[-1] == "finish" and "oil" in ids
+    assert {p for s in r.steps for p in s.show} == {p.id for p in r.assembly.parts}
+    joints = {j.id for j in r.assembly.joints}
+    assert all(j in joints for s in r.steps for j in s.joints)

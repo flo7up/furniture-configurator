@@ -29,10 +29,11 @@ class MaterialError(ValueError):
     pass
 
 
-def species_order(role: str, tier: Tier, override: dict[str, str]) -> list[str]:
+def species_order(role: str, tier: Tier, override: dict[str, str], tier_role: str | None = None) -> list[str]:
+    """Species to try for a part role: the user's override, else the tier's list (roles may borrow one)."""
     if role in override:
         return [override[role]]
-    return tier.species.get(role, [])
+    return tier.species.get(tier_role or role, [])
 
 
 def _in(value: int, bounds: tuple[int, int] | None) -> bool:
@@ -72,7 +73,14 @@ def resolve_board(
         if fits:
             best = min(fits, key=lambda s: s.price or 1e9)
             thickness = best.size_mm[2]
-            return _material(cat, role, sp, [s for s in fits if s.size_mm[2] == thickness])
+            # Keep every board of this profile, smaller ones too: the cut plan may put several parts on one.
+            same = [
+                s for s in shop.items
+                if s.stock == best.stock and s.species == sp and s.size_mm and s.size_mm[2] == thickness
+            ]
+            m = _material(cat, role, sp, same)
+            m.width_mm = max(s.size_mm[1] for s in fits)
+            return m
     names = " or ".join(cat.species_name(s).lower() for s in species)
     lo, hi = spec.thickness_mm or (0, 0)
     largest = [

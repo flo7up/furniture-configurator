@@ -1,0 +1,119 @@
+# Parameters for the M2 checks engine (src/furniture_configurator/checks.py).
+# Every number a check uses lives here, next to where it comes from.
+#
+# basis:
+#   secondary - taken from a published secondary source (named in `source`)
+#   project   - a project parameter. The standards (EN 1729-2, EN 1730, EN 17191, EN 14749) are not
+#               bought yet, and joint stiffness has not been measured. These values are calibrated at
+#               the first real build (M7) and replaced when the standards are bought.
+#
+# Outputs say "checked against project rules", never "EN compliant".
+
+gravity_m_s2: 9.81
+
+# FR-02 Tip-over while a child leans on the edge (every table, desk and bench).
+lean:
+  rule: FR-02
+  body_share: 0.5             # share of the 95th-percentile body weight pressing down on the edge
+  edge_inset_mm: 50           # load point this far in from the edge, at the worst place
+  horizontal_share: 0.1       # sideways push at top height that comes with the lean, as a share of the lean force
+  min_ratio: 1.2              # restoring moment / tipping moment
+  basis: project
+  source: Load point 50 mm from the edge follows the usual furniture stability test set-up; forces are project values until EN 1729-2 / EN 1730 are bought
+
+# SF-10 Sit-on: a child sits on the edge of a top (opt-in for tables) or on a bench seat.
+sit_on:
+  rule: SF-10
+  dynamic_factor: 1.5         # sitting down hard
+  edge_inset_mm: 100          # a seated child's weight acts about this far in from the edge
+  min_ratio: 1.2
+  blocked_connections: [CN-04, CN-08]   # SF-14: moment-limited or loosening joints as the only load path
+  basis: project
+  source: Project rule SF-10 and SF-14; dynamic factor is a project value until EN 17191 is bought
+
+# FR-01 Knee room under a table or desk.
+knee_room:
+  rule: FR-01
+  margin_mm: 20               # clearance above the knee
+  basis: secondary
+  source: Gouvali and Boudolos 2005, Applied Ergonomics 37 - underneath-desk height at least knee height + 20 mm
+
+# FR-03 Top or seat sag and strength under the lean (or sit-on) load at mid-span.
+top_sag:
+  rule: FR-03
+  effective_width_mm: 400     # width of top that carries a point load (one-way beam model)
+  max_ratio: 300              # span / deflection
+  strength_factor: 2.0        # bending stress must stay below fm,k / this factor
+  basis: project
+  source: Simple beam model; span/300 and the strength factor are project values
+
+# FR-06 Shelf sag under books.
+shelf_sag:
+  rule: FR-06
+  load_kg_per_m: 40           # densely packed books along one metre of shelf
+  max_mm_per_m: 1.7           # initial sag; wood shelves creep about 50 % more over time
+  basis: secondary
+  source: Sagulator (woodbin.com) target 0.02 in/ft = 1.7 mm/m; the book load is a project value
+
+# FR-05 Side sway under a push at the top.
+sway:
+  rule: FR-05
+  push_n: 50
+  warn_mm: 2.0
+  fail_mm: 5.0
+  # Rotational stiffness of one joint (kNm/rad). Not measured: project estimates to calibrate at M7.
+  joint_stiffness_knm_per_rad:
+    CN-07: 8.0      # corner bracket + hanger bolt, leg clamped between two aprons
+    CN-08: 1.2      # screw-on plate under the top
+    CN-05: 3.0      # two connector bolts with cross dowels, bolt_reference_spacing_mm apart
+    CN-02: 5.0      # glued dowels, one shelf or rail end
+    CN-11: 0.5      # one slotted angle between a top and a panel
+  bolt_reference_spacing_mm: 90   # CN-05 stiffness grows with the square of the bolt spacing
+  basis: project
+  source: Cantilever legs from a rigid top with rotational joint springs; stiffness values are estimates
+
+# SF-15 Storage: anchor to the wall when tall or easy to tip.
+storage:
+  rule: SF-15
+  anchor_above_mm: 600
+  pull_n: 50                  # horizontal pull at the top edge, unanchored
+  min_ratio: 1.2
+  basis: project
+  source: Project rule until EN 14749 / EN 16122 are bought
+
+# SF-04 Rounded edges.
+edges:
+  rule: SF-04
+  min_radius_mm: 3
+  basis: project
+  source: SF-04 asks for rounded edges and corners; the project default radius is set here
+
+# SF-01 Finger entrapment in holes.
+holes:
+  rule: SF-01
+  band_mm: [8, 12]            # open holes in this diameter band ...
+  max_open_depth_mm: 10       # ... are allowed only if shallower than this
+  basis: secondary
+  source: CATAS summary of CEN/TR 17202
+
+# SF-12 No screw tips come through.
+screws:
+  rule: SF-12
+  min_cover_mm: 3             # wood left between a screw tip and the far face
+  basis: project
+  source: Project rule SF-12
+
+# SF-13 Finish declared to EN 71-3.
+finish:
+  rule: SF-13
+  declaration: EN 71-3
+
+# SF-11 No rough-sawn timber where children reach.
+rough_stock:
+  rule: SF-11
+  stock: [CP-11]
+
+# SF-07 Age scope of the finger rules.
+age:
+  rule: SF-07
+  min_size_mark: 1            # size mark 0 (under 4 years) includes under-36-months users

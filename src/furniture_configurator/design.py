@@ -1,14 +1,18 @@
-"""Turn a DesignSpec into a full result: assembly, shopping list, cost tiers and build manual.
+"""Turn a DesignSpec into a full result: assembly, checks, shopping list, cost tiers and build manual.
 
-A spec that fails produces errors and cost tiers only, never build outputs.
+A spec that cannot be built produces errors and cost tiers only. A design that fails a check keeps its
+geometry and check results (so the viewer can show what fails) but produces no build outputs: no
+shopping list, cut plan or manual.
 """
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from . import checks as checks_engine
 from .assembly import Assembly
 from .catalog import Catalog
+from .checks import CheckResult
 from .generators import Context, DesignError, generate
 from .instructions import Step, manual
 from .materials import MaterialError, available_leg_sections, species_order
@@ -27,6 +31,9 @@ class TierQuote:
     hardwood_share: float = 0.0
     reason: str = ""
     fallbacks: list[str] = field(default_factory=list)
+    checks_ok: bool = True
+    failed: list[str] = field(default_factory=list)  # titles of failed checks
+    warnings: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -39,11 +46,12 @@ class DesignResult:
     steps: list[Step] | None = None
     tiers: list[TierQuote] = field(default_factory=list)
     leg_sections: list[int] = field(default_factory=list)
+    checks: list[CheckResult] = field(default_factory=list)
 
 
 def _context(spec: DesignSpec, cat: Catalog) -> Context:
     option, template = option_and_template(spec, cat)
-    seat, table = cat.heights(spec.size_mark)
+    seat, table = cat.heights(spec.size_mark, template) if spec.size_mark is not None else (0, 0)
     tier = next(t for t in cat.materials.tiers if t.id == spec.tier)
     return Context(
         cat=cat, shop=cat.shops[spec.shop], spec=spec, option=option, template=template,
@@ -51,16 +59,16 @@ def _context(spec: DesignSpec, cat: Catalog) -> Context:
     )
 
 
-def _build_core(spec: DesignSpec, cat: Catalog) -> tuple[Assembly, Purchase]:
+def _build_core(spec: DesignSpec, cat: Catalog) -> tuple[Context, Assembly, list[CheckResult]]:
     ctx = _context(spec, cat)
     asm = generate(ctx)
-    return asm, plan(asm, cat, ctx.shop)
+    return ctx, asm, checks_engine.run(asm, ctx)
 
 
 def _material_summary(asm: Assembly, cat: Catalog) -> dict[str, str]:
     out = {}
     for role, m in asm.materials.items():
-        if role == "top":
+        if cat.stock_parts[m.stock].category == "Board":
             out[role] = f"{m.species_name} {m.thickness_mm} mm"
         else:
             out[role] = f"{m.species_name} {m.width_mm} x {m.thickness_mm} mm"
@@ -80,25 +88,30 @@ def quote_tiers(spec: DesignSpec, cat: Catalog) -> list[TierQuote]:
     for tier in cat.materials.tiers:
         s = spec.model_copy(update={"tier": tier.id, "species": {}})
         try:
-            asm, buy = _build_core(s, cat)
+            ctx, asm, results = _build_core(s, cat)
         except (MaterialError, DesignError) as e:
             quotes.append(TierQuote(tier.id, tier.label, tier.pitch, ok=False, reason=str(e)))
             continue
         fallbacks = []
         for role, m in asm.materials.items():
-            wanted = tier.species.get(role, [])
+            wanted = species_order(role, tier, {}, ctx.template.roles[role].tier_role)
             if wanted and m.species != wanted[0]:
                 fallbacks.append(
                     f"{role.capitalize()}: no {cat.species_name(wanted[0]).lower()} in this size, "
                     f"uses {m.species_name.lower()}"
                 )
-        quotes.append(
-            TierQuote(
-                tier.id, tier.label, tier.pitch, ok=True, total=buy.totals["total"],
-                materials=_material_summary(asm, cat), hardwood_share=_hardwood_share(asm, cat),
-                fallbacks=fallbacks,
-            )
+        failed = [r.title for r in results if r.status == "fail"]
+        warnings = [r.title for r in results if r.status == "warn"]
+        q = TierQuote(
+            tier.id, tier.label, tier.pitch, ok=not failed, materials=_material_summary(asm, cat),
+            hardwood_share=_hardwood_share(asm, cat), fallbacks=fallbacks, checks_ok=not failed,
+            failed=failed, warnings=warnings,
         )
+        if failed:
+            q.reason = "Fails the " + " and ".join(f.lower() for f in failed) + " check"
+        else:
+            q.total = plan(asm, cat, ctx.shop).totals["total"]
+        quotes.append(q)
     return quotes
 
 
@@ -113,16 +126,33 @@ def build(spec: DesignSpec, cat: Catalog, tiers: bool = True) -> DesignResult:
     quotes = quote_tiers(spec, cat) if tiers else []
     _, template = option_and_template(spec, cat)
     ctx = _context(spec, cat)
-    leg_species = species_order("legs", ctx.tier, spec.species)
-    sections = available_leg_sections(cat, ctx.shop, template.roles["legs"], leg_species[0]) if leg_species else []
+    sections: list[int] = []
+    if "legs" in template.roles:
+        leg_species = ctx.species("legs")
+        if leg_species:
+            sections = available_leg_sections(cat, ctx.shop, template.roles["legs"], leg_species[0])
     try:
-        asm, buy = _build_core(spec, cat)
+        ctx, asm, results = _build_core(spec, cat)
     except (MaterialError, DesignError) as e:
         return DesignResult(spec=spec, ok=False, errors=[str(e)], tiers=quotes, leg_sections=sections)
+    failed = [r for r in results if r.status == "fail"]
+    if failed:
+        return DesignResult(
+            spec=spec, ok=False, errors=[f"{r.title}: {r.summary}" for r in failed], assembly=asm,
+            tiers=quotes, leg_sections=sections, checks=results,
+        )
+    buy = plan(asm, cat, ctx.shop)
     return DesignResult(
-        spec=spec, ok=True, errors=[], assembly=asm, purchase=buy, steps=manual(asm, cat, buy),
-        tiers=quotes, leg_sections=sections,
+        spec=spec, ok=True, errors=[], assembly=asm, purchase=buy, steps=manual(asm, ctx, buy, results),
+        tiers=quotes, leg_sections=sections, checks=results,
     )
+
+
+def title(r: DesignResult, cat: Catalog) -> str:
+    option = cat.options[r.spec.option]
+    product = cat.products.get(option.product)
+    name = option.design.name if option.design else option.id
+    return f"{product.name if product else 'Design'} {name}"
 
 
 # ---- JSON for the API and `fc design --json` -------------------------------------------------
@@ -154,14 +184,17 @@ def to_json(r: DesignResult, cat: Catalog) -> dict[str, Any]:
         "errors": r.errors,
         "tiers": [asdict(t) for t in r.tiers],
         "leg_sections": r.leg_sections,
+        "checks": [asdict(c) for c in r.checks],
     }
-    if not r.ok or r.assembly is None or r.purchase is None:
+    if r.assembly is None:
         return out
-    a, b = r.assembly, r.purchase
-    option = cat.play_table_options[a.option]
+    a = r.assembly
+    option = cat.options[a.option]
     out.update(
         {
-            "title": f"Play table {option.design.name if option.design else a.option}",
+            "title": title(r, cat),
+            "product": option.product,
+            "preview": not r.ok,
             "structure": a.structure,
             "dimensions": {"length_mm": a.length_mm, "width_mm": a.width_mm, "height_mm": a.height_mm},
             "seat_height_mm": a.seat_height_mm,
@@ -177,15 +210,24 @@ def to_json(r: DesignResult, cat: Catalog) -> dict[str, Any]:
             "joints": [_joint_json(j) for j in a.joints],
             "measurements": [asdict(m) for m in a.measurements],
             "notes": a.notes,
+        }
+    )
+    if not r.ok or r.purchase is None:
+        return out
+    b = r.purchase
+    out.update(
+        {
             "purchase": {
                 "shop": b.shop, "currency": b.currency, "retrieved": b.retrieved,
                 "lines": [asdict(ln) for ln in b.lines],
                 "pieces": [
-                    {"sku": p.sku.sku, "name": p.sku.name, "parts": p.parts, "labels": p.labels,
-                     "cuts": p.cuts, "offcut": p.offcut}
+                    {"sku": p.sku.sku, "name": p.sku.name, "size_mm": list(p.sku.size_mm or []),
+                     "parts": p.parts, "labels": p.labels, "cuts": p.cuts, "offcut": p.offcut,
+                     "strips": p.strips}
                     for p in b.pieces
                 ],
                 "cuts": b.cuts, "totals": b.totals, "unpriced": b.unpriced, "notes": b.notes,
+                "shops": b.shops, "by_shop": b.by_shop,
             },
             "steps": [asdict(s) for s in (r.steps or [])],
         }

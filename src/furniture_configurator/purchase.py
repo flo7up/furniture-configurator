@@ -1,8 +1,15 @@
-"""Shopping list and naive cut plan from an Assembly and one shop's SKU table.
+"""Shopping list and cut plan from an Assembly and the shops' SKU tables.
 
 Timber parts are packed onto stock lengths first-fit-decreasing with the saw kerf, trying each stock
-length the shop offers and keeping the cheapest. Board parts get one board each (the cheapest that
-covers them with the grain along the length). Proper 2D packing comes with M3 (rectpack).
+length the shop offers and keeping the cheapest.
+
+Board parts of the same species and thickness are packed together onto boards with a two-stage
+guillotine plan, the way a panel saw works: cross-cut the board into strips, then rip each strip into
+parts. The grain stays along the board's length, so parts are never turned. Two plans are tried (all
+boards of one size, or the best board for the largest part left, again and again) and the cheaper one wins.
+
+Hardware the main shop does not stock is taken from the next shop that does (for example OBI CH for
+corner brackets), and the line says which shop.
 """
 from __future__ import annotations
 
@@ -24,6 +31,7 @@ class StockPiece:
     labels: list[str]
     cuts: int
     offcut: str  # human readable
+    strips: list[dict] = field(default_factory=list)  # boards: [{length_mm, parts: [{id, label, x, y, l, w}]}]
 
 
 @dataclass
@@ -38,6 +46,7 @@ class BuyLine:
     url: str = ""
     uses: str = ""
     note: str = ""
+    shop: str = ""
 
 
 @dataclass
@@ -51,6 +60,11 @@ class Purchase:
     totals: dict[str, float]
     unpriced: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    shops: list[str] = field(default_factory=list)  # every shop on the list, main shop first
+    by_shop: dict[str, float] = field(default_factory=dict)
+
+
+# ---- timber: 1D first-fit-decreasing ---------------------------------------------------------------
 
 
 def _ffd(lengths: list[tuple[str, float]], stock_len: float, kerf: float) -> list[list[tuple[str, float]]] | None:
@@ -99,29 +113,171 @@ def _plan_timber(parts: list[Part], kerf: float) -> list[StockPiece]:
     return pieces
 
 
-def _plan_board(part: Part) -> StockPiece:
-    fits = [
-        s for s in part.material.skus
-        if s.size_mm and s.size_mm[0] >= part.length_mm and s.size_mm[1] >= part.width_mm
-    ]
-    sku = min(fits, key=lambda s: s.price if s.price is not None else 1e6)
-    bl, bw, _ = sku.size_mm
-    cuts = int(bl > part.length_mm) + int(bw > part.width_mm)
-    offcut = "none" if cuts == 0 else f"{bl} x {bw} board, cut to {int(part.length_mm)} x {int(part.width_mm)}"
-    return StockPiece(sku=sku, parts=[part.id], labels=[part.label], cuts=cuts, offcut=offcut)
+# ---- boards: two-stage guillotine ------------------------------------------------------------------
+
+Rect = tuple[str, float, float]  # part id, length (along the grain), width
+
+
+@dataclass
+class _Strip:
+    length: float
+    used_w: float
+    items: list[Rect]
+
+
+@dataclass
+class _Board:
+    sku: Sku
+    used_l: float = 0.0
+    strips: list[_Strip] = field(default_factory=list)
+
+    @property
+    def size(self) -> tuple[float, float]:
+        assert self.sku.size_mm is not None
+        return self.sku.size_mm[0], self.sku.size_mm[1]
+
+    def place(self, r: Rect, kerf: float, new_strips: bool = True) -> bool:
+        _, l, w = r
+        bl, bw = self.size
+        if l > bl or w > bw:
+            return False
+        for s in self.strips:
+            if l <= s.length and s.used_w + kerf + w <= bw:
+                s.items.append(r)
+                s.used_w += kerf + w
+                return True
+        if not new_strips:
+            return False
+        need = l if not self.strips else self.used_l + kerf + l
+        if need <= bl:
+            self.strips.append(_Strip(length=l, used_w=w, items=[r]))
+            self.used_l = need
+            return True
+        return False
+
+    def area(self) -> float:
+        return sum(item[1] * item[2] for s in self.strips for item in s.items)
+
+
+def _fits(sku: Sku, r: Rect) -> bool:
+    return bool(sku.size_mm) and r[1] <= sku.size_mm[0] and r[2] <= sku.size_mm[1]
+
+
+def _pack_one_size(rects: list[Rect], sku: Sku, kerf: float) -> list[_Board] | None:
+    boards: list[_Board] = []
+    for r in sorted(rects, key=lambda r: (-r[1], -r[2])):
+        if not _fits(sku, r):
+            return None
+        if any(b.place(r, kerf, new_strips=False) for b in boards):
+            continue
+        if any(b.place(r, kerf) for b in boards):
+            continue
+        b = _Board(sku)
+        b.place(r, kerf)
+        boards.append(b)
+    return boards
+
+
+def _pack_greedy(rects: list[Rect], skus: list[Sku], kerf: float) -> list[_Board] | None:
+    left = sorted(rects, key=lambda r: -(r[1] * r[2]))
+    boards: list[_Board] = []
+    while left:
+        first = left[0]
+        best: tuple[float, _Board] | None = None
+        for sku in skus:
+            if not _fits(sku, first):
+                continue
+            b = _Board(sku)
+            b.place(first, kerf)
+            for r in sorted(left[1:], key=lambda r: (-r[1], -r[2])):
+                b.place(r, kerf)
+            score = (sku.price if sku.price is not None else 1e6) / b.area()
+            if best is None or score < best[0]:
+                best = (score, b)
+        if best is None:
+            return None
+        board = best[1]
+        placed = {item for s in board.strips for item in s.items}
+        left = [r for r in left if r not in placed]
+        boards.append(board)
+    return boards
+
+
+def _cost(boards: list[_Board]) -> tuple[float, int]:
+    return sum(b.sku.price if b.sku.price is not None else 1e6 for b in boards), len(boards)
+
+
+def _board_piece(b: _Board, labels: dict[str, str], kerf: float) -> StockPiece:
+    bl, bw = b.size
+    cuts = 0
+    strips = []
+    x = 0.0
+    for i, s in enumerate(b.strips):
+        last_strip = i == len(b.strips) - 1
+        if not (last_strip and bl - b.used_l < 1):
+            cuts += 1  # cross-cut that frees the strip
+        y = 0.0
+        placed = []
+        for k, (pid, l, w) in enumerate(s.items):
+            if not (k == len(s.items) - 1 and bw - s.used_w < 1):
+                cuts += 1  # rip
+            if l < s.length - 0.5:
+                cuts += 1  # shorten to length
+            placed.append({"id": pid, "label": labels[pid], "x": x, "y": y, "l": l, "w": w})
+            y += w + kerf
+        strips.append({"length_mm": s.length, "parts": placed})
+        x += s.length + kerf
+    rest = bl - b.used_l - (kerf if b.used_l else 0)
+    ids = [item[0] for s in b.strips for item in s.items]
+    offcut = f"{bl} x {bw} board, {round(max(0, rest))} mm of its length left" if rest > 1 else f"{bl} x {bw} board, used to its length"
+    return StockPiece(
+        sku=b.sku, parts=ids, labels=[labels[i] for i in ids], cuts=cuts, offcut=offcut, strips=strips,
+    )
+
+
+def _plan_boards(parts: list[Part], kerf: float) -> list[StockPiece]:
+    skus: dict[str, Sku] = {}
+    for p in parts:
+        for s in p.material.skus:
+            skus[s.sku] = s
+    rects: list[Rect] = [(p.id, p.length_mm, p.width_mm) for p in parts]
+    plans = [b for b in (_pack_one_size(rects, s, kerf) for s in skus.values()) if b]
+    greedy = _pack_greedy(rects, list(skus.values()), kerf)
+    if greedy:
+        plans.append(greedy)
+    if not plans:
+        raise ValueError(f"No board is large enough for {parts[0].material.stock_item}")
+    best = min(plans, key=_cost)
+    labels = {p.id: p.label for p in parts}
+    return [_board_piece(b, labels, kerf) for b in best]
+
+
+# ---- shopping list ---------------------------------------------------------------------------------
+
+
+def _hardware_sku(component: str, main: Shop, cat: Catalog) -> tuple[Shop, Sku] | None:
+    """The main shop's article for a component, else the first other shop that stocks it."""
+    others = sorted((s for s in cat.shops.values() if s.id != main.id), key=lambda s: (not s.hardware_only, s.id))
+    for shop in (main, *others):
+        sku = next((s for s in shop.items if s.component == component), None)
+        if sku is not None:
+            return shop, sku
+    return None
 
 
 def plan(asm: Assembly, cat: Catalog, shop: Shop) -> Purchase:
-    kerf = shop.cut_service.kerf_mm
+    assert shop.cut_service is not None
+    cut = shop.cut_service
+    kerf = cut.kerf_mm
     pieces: list[StockPiece] = []
     by_material: dict[tuple, list[Part]] = defaultdict(list)
     for p in asm.parts:
-        by_material[(p.role, p.material.stock, p.material.species, p.material.section)].append(p)
-    for group in by_material.values():
-        if cat.stock_parts[group[0].stock].category == "Board":
-            pieces.extend(_plan_board(p) for p in group)
-        else:
-            pieces.extend(_plan_timber(group, kerf))
+        board = cat.stock_parts[p.stock].category == "Board"
+        key = ("board", p.material.species, p.material.thickness_mm) if board else (
+            "timber", p.role, p.material.stock, p.material.species, p.material.section)
+        by_material[key].append(p)
+    for key, group in by_material.items():
+        pieces.extend(_plan_boards(group, kerf) if key[0] == "board" else _plan_timber(group, kerf))
 
     lines: list[BuyLine] = []
     unpriced: list[str] = []
@@ -135,7 +291,7 @@ def plan(asm: Assembly, cat: Catalog, shop: Shop) -> Purchase:
             BuyLine(
                 kind="wood", stock=sku.stock, name=sku.name, qty=qty, unit_price=sku.price,
                 total=None if sku.price is None else round(qty * sku.price, 2), sku=sku.sku, url=sku.url,
-                uses=", ".join(lb for g in group for lb in g.labels), note=sku.note,
+                uses=", ".join(lb for g in group for lb in g.labels), note=sku.note, shop=shop.shop,
             )
         )
 
@@ -144,8 +300,8 @@ def plan(asm: Assembly, cat: Catalog, shop: Shop) -> Purchase:
         for h in j.hardware:
             needed[(h.component, h.stock, h.display)] += h.qty
     for (component, stock, label), qty in needed.items():
-        sku = next((s for s in shop.items if s.component == component), None)
-        if sku is None:
+        found = _hardware_sku(component, shop, cat)
+        if found is None:
             unpriced.append(f"{qty} x {label}")
             lines.append(
                 BuyLine(
@@ -154,19 +310,21 @@ def plan(asm: Assembly, cat: Catalog, shop: Shop) -> Purchase:
                 )
             )
             continue
+        where, sku = found
         packs = math.ceil(qty / sku.pack)
         lines.append(
             BuyLine(
                 kind="hardware", stock=stock, name=sku.name, qty=packs, unit_price=sku.price,
                 total=None if sku.price is None else round(packs * sku.price, 2), sku=sku.sku, url=sku.url,
-                uses=f"{qty} needed", note=sku.note,
+                uses=f"{qty} needed", note=sku.note, shop=where.shop,
             )
         )
 
     fin = cat.materials.finish
     area = sum(p.surface_m2 for p in asm.parts)
-    oil = next((s for s in shop.items if s.component == fin.component), None)
-    if oil and oil.coverage_m2_per_l and oil.volume_l:
+    found = _hardware_sku(fin.component, shop, cat)
+    oil = found[1] if found else None
+    if found and oil and oil.coverage_m2_per_l and oil.volume_l:
         litres = area * fin.coats / oil.coverage_m2_per_l
         cans = max(1, math.ceil(litres / oil.volume_l))
         lines.append(
@@ -174,20 +332,41 @@ def plan(asm: Assembly, cat: Catalog, shop: Shop) -> Purchase:
                 kind="finish", stock=fin.stock, name=oil.name, qty=cans, unit_price=oil.price,
                 total=None if oil.price is None else round(cans * oil.price, 2), sku=oil.sku, url=oil.url,
                 uses=f"{area:.2f} m2, {fin.coats} coats (about {litres * 1000:.0f} ml)", note=oil.note,
+                shop=found[0].shop,
             )
         )
     else:
         unpriced.append("finish")
 
     totals: dict[str, float] = defaultdict(float)
+    by_shop: dict[str, float] = defaultdict(float)
     for ln in lines:
         if ln.total is not None:
             totals[ln.kind] += ln.total
+            by_shop[ln.shop] += ln.total
     totals = {k: round(v, 2) for k, v in totals.items()}
     totals["total"] = round(sum(totals.values()), 2)
-    cuts = sum(p.cuts for p in pieces)
-    notes = [shop.cut_service.note]
+    shops = [shop.shop] + sorted({ln.shop for ln in lines if ln.shop and ln.shop != shop.shop})
+
+    notes = [cut.note] if cut.note else []
+    if cut.min_piece_mm:
+        lo_l, lo_w = cut.min_piece_mm
+        small = []
+        for p in asm.parts:
+            board = cat.stock_parts[p.stock].category == "Board"
+            if p.length_mm < lo_l or (board and p.width_mm < lo_w):
+                small.append(p.label)
+        if small:
+            notes.append(
+                f"{', '.join(small)} {'is' if len(small) == 1 else 'are'} smaller than the shop saw's smallest piece "
+                f"({lo_l} x {lo_w} mm): have the longer piece cut, then saw {'it' if len(small) == 1 else 'them'} "
+                "to size at home with a hand saw and a square."
+            )
+    if len(shops) > 1:
+        extra = ", ".join(s for s in shops[1:])
+        notes.append(f"{shop.shop} does not stock every fitting; the rest comes from {extra}.")
     return Purchase(
         shop=shop.shop, currency=shop.currency, retrieved=shop.retrieved, lines=lines, pieces=pieces,
-        cuts=cuts, totals=totals, unpriced=unpriced, notes=notes,
+        cuts=sum(p.cuts for p in pieces), totals=totals, unpriced=unpriced, notes=notes, shops=shops,
+        by_shop={k: round(v, 2) for k, v in by_shop.items()},
     )

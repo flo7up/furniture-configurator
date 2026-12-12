@@ -1,0 +1,22 @@
+# Furniture products. Each product's options (compositions with a generator) live in their own file.
+products:
+- id: play-table
+  name: Play table
+  noun: table
+  blurb: A children's table sized to the child's age
+  options_file: play_table_options.yaml
+- id: desk
+  name: Desk
+  noun: desk
+  blurb: A work desk for older children, teens and adults
+  options_file: desk_options.yaml
+- id: bench
+  name: Bench
+  noun: bench
+  blurb: A bench at the matching seat height
+  options_file: bench_options.yaml
+- id: shelf
+  name: Shelf
+  noun: shelf
+  blurb: An open bookshelf, anchored to the wall
+  options_file: shelf_options.yaml

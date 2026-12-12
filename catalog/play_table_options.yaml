@@ -28,6 +28,12 @@ options:
     tagline: Legs and aprons, rigid and knock-down
     generator: ST-01
     size_marks: [1, 2, 3, 4]
+    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm, sit_on]
+    presets:
+    - {label: Compact, length_mm: 600, width_mm: 450}
+    - {label: Standard, length_mm: 800, width_mm: 600}
+    - {label: Long, length_mm: 1000, width_mm: 600}
+    - {label: Large, length_mm: 1200, width_mm: 700}
     defaults:
       size_mark: 2
       length_mm: 800
@@ -44,14 +50,17 @@ options:
       top:
         stock: [CP-02, CP-25]
         thickness_mm: [20, 28]
+        kind: surface
       legs:
         stock: [CP-06, CP-07, CP-24]
         section_mm: [44, 60]
         preferred_section_mm: 54
+        kind: leg
       aprons:
         stock: [CP-10, CP-24]
         height_mm: [60, 95]
         thickness_mm: [20, 45]
+        kind: rail
     joints:
       leg_frame:
         connection: CN-07
@@ -84,6 +93,12 @@ options:
     tagline: Thick top on screw-in legs, built in an afternoon
     generator: ST-02
     size_marks: [1, 2, 3, 4]
+    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm, sit_on]
+    presets:
+    - {label: Small, length_mm: 700, width_mm: 500}
+    - {label: Standard, length_mm: 800, width_mm: 600}
+    - {label: Long, length_mm: 1000, width_mm: 600}
+    - {label: Large, length_mm: 1200, width_mm: 700}
     defaults:
       size_mark: 2
       length_mm: 800
@@ -93,17 +108,19 @@ options:
       length_mm: [600, 1200]
       width_mm: [450, 700]
       leg_inset_mm: [40, 90]
-    leg_inset_mm: 60
+    leg_inset_mm: 50
     edge_radius_mm: 3
     roles:
       top:
         stock: [CP-02]
         thickness_mm: [27, 28]
         rule: FR-03
+        kind: surface
       legs:
         stock: [CP-06, CP-07, CP-24]
         section_mm: [44, 60]
         preferred_section_mm: 44
+        kind: leg
     joints:
       leg_top:
         connection: CN-08

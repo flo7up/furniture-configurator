@@ -1,5 +1,12 @@
 # EN 1729-1 size marks + functional rules
 # Source of truth for the configurator. Edit here, not in the Sheet.
+#
+# Body data per size mark (used by the M2 checks):
+#   knee_rise_mm  = 95th-percentile sitting knee height minus 95th-percentile popliteal height, the
+#                   larger of boys and girls, from Hafezi et al., Iran J Public Health 2010 (grades 1-5,
+#                   ages 7-11). Size marks 1-2 and 6-7 are extrapolated (project estimate).
+#   body_mass_kg  = CDC 2000 growth charts, weight-for-age, boys, 95th percentile at the upper age
+#                   of the band (wtage.csv). Size mark 7 uses age 20.
 size_marks:
 - size_mark: 0
   colour: White
@@ -11,42 +18,56 @@ size_marks:
   seat_height_mm: 260
   table_height_mm: 460
   source: Officeboffins EN 1729 guide; SATRA
+  knee_rise_mm: 65
+  body_mass_kg: 20
 - size_mark: 2
   colour: Violet
   age_indication: 4-5 years
   seat_height_mm: 310
   table_height_mm: 530
   source: Officeboffins EN 1729 guide; SATRA
+  knee_rise_mm: 70
+  body_mass_kg: 24
 - size_mark: 3
   colour: Yellow
   age_indication: 6-7 years
   seat_height_mm: 350
   table_height_mm: 590
   source: Officeboffins EN 1729 guide; SATRA
+  knee_rise_mm: 75
+  body_mass_kg: 31
 - size_mark: 4
   colour: Red
   age_indication: 8-10 years
   seat_height_mm: 380
   table_height_mm: 640
   source: Officeboffins EN 1729 guide; SATRA
+  knee_rise_mm: 95
+  body_mass_kg: 46
 - size_mark: 5
   colour: Green
   age_indication: 11-13 years
   seat_height_mm: 430
   table_height_mm: 710
   source: Officeboffins EN 1729 guide; SATRA
+  knee_rise_mm: 110
+  body_mass_kg: 66
 - size_mark: 6
   colour: Blue
   age_indication: 14-18 years
   seat_height_mm: 460
   table_height_mm: 760
   source: Officeboffins EN 1729 guide; SATRA
+  knee_rise_mm: 115
+  body_mass_kg: 92
 - size_mark: 7
   colour: Brown
   age_indication: 18+ years
   seat_height_mm: 510
   table_height_mm: 822
   source: VS sizing chart (51 cm seat; 32 3/8 in table)
+  knee_rise_mm: 120
+  body_mass_kg: 96
 functional_rules:
 - id: FR-01
   rule: Knee clearance
@@ -62,3 +83,9 @@ functional_rules:
 - id: FR-04
   rule: Seat-table pairing
   description: Seat and table come from the same size mark (Table minus seat column)
+- id: FR-05
+  rule: Side sway
+  description: Under a sideways push at the top, the piece sways no more than the project limit
+- id: FR-06
+  rule: Shelf sag
+  description: A shelf loaded with books sags no more than 1.7 mm per metre of span (Sagulator target)

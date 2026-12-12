@@ -23,6 +23,23 @@ connections:
   min_thickness: 15-18 mm
   kid_notes: Invisible, no hardware exposed
   source: OBI listing (6 mm dowels)
+  hardware:
+  - component: dowel-8x35
+    label: Beech dowel 8 x 35 mm
+    stock: CP-12
+    qty: 3
+  - component: wood-glue-d3
+    label: Wood glue D3
+    stock: CP-20
+    qty: 1
+    consumable: true
+  params:
+    dowel_d_mm: 8
+    dowel_len_mm: 35
+    edge_margin_mm: 40
+    holes:
+    - {d_mm: 8, depth_mm: 19, open: false}
+    params_source: Dowel size from Hornbach CH listing 6827614; margins typical practice
 - id: CN-03
   connection: Pocket-hole screw
   shop_term: Taschenlochschraube
@@ -56,6 +73,22 @@ connections:
   min_thickness: 34 mm legs / 18 mm rails
   kid_notes: Preferred knock-down joint for legs and rails
   source: moebel.de / OBI listings
+  hardware:
+  - component: connector-bolt-m6
+    label: Connector bolt M6 x 100 with cross dowel
+    stock: CP-14
+    qty: 2
+  params:
+    bolt_len_mm: 100
+    bolt_bore_mm: 7
+    cross_bore_mm: 10
+    cross_from_end_mm: 55
+    bolt_edge_margin_mm: 30
+    min_rail_thickness_mm: 20
+    holes:
+    - {d_mm: 7, depth_mm: 100, open: false}
+    - {d_mm: 10, depth_mm: 20, open: false}
+    params_source: Bolt length from Hornbach CH listing 8673882; bore sizes typical practice, follow the fitting's leaflet
 - id: CN-06
   connection: Threaded insert + machine screw
   shop_term: Einschraubmuffe M6/M8, Hülsenmutter
@@ -87,15 +120,28 @@ connections:
     label: Hanger bolt M8
     stock: CP-26
     qty: 1
-  - component: nut-washer-m8
-    label: Nut and washer M8
+  - component: cap-nut-m8
+    label: Cap nut M8
     stock: CP-26
     qty: 1
+  - component: washer-m8
+    label: Washer M8
+    stock: CP-26
+    qty: 1
+  - component: wood-screw-4x16
+    label: Wood screw 4 x 16 mm
+    stock: CP-28
+    qty: 4
+    length_mm: 16
+    through_mm: 1.5
+    into: rail
   params:
     bracket_reach_mm: 50
     kerf_depth_mm: 8
     pilot_bore_mm: 6
-    params_source: Typical practice, not verified; follow the bracket's own leaflet
+    holes:
+    - {d_mm: 6, depth_mm: 40, open: false}
+    params_source: Typical practice, not verified; follow the bracket's own leaflet. Cap nut covers the bolt end (SF-12)
 - id: CN-08
   connection: Leg mounting plate
   shop_term: Anschraubplatte (gerade / schräg)
@@ -116,15 +162,20 @@ connections:
     label: Hanger bolt M8
     stock: CP-18
     qty: 1
-  - component: wood-screw-plate
-    label: Wood screw for plate
-    stock: CP-18
+  - component: wood-screw-4x16
+    label: Wood screw 4 x 16 mm
+    stock: CP-28
     qty: 4
+    length_mm: 16
+    through_mm: 3
+    into: surface
   params:
     plate_size_mm: [140, 80]
     plate_thickness_mm: 3
     pilot_bore_mm: 6
     screw_margin_mm: 6
+    holes:
+    - {d_mm: 6, depth_mm: 40, open: false}
     params_source: Plate size from Hornbach CH listing 10711462; thickness and pilot bore typical practice, not verified
 - id: CN-09
   connection: Angle bracket
@@ -150,28 +201,41 @@ connections:
   source: Hornbach / OBI (Hettich) listings
 - id: CN-11
   connection: Tabletop fastener
-  shop_term: Tischplattenhalter (Z-clip / figure-8)
-  hardware_spec: Clip lets a solid-wood top move with humidity
-  drilling: Small recess in apron
+  shop_term: Tischplattenhalter (Z-clip / figure-8) or slotted angle (Verstellwinkel)
+  hardware_spec: Clip or slotted angle lets a solid-wood top move with humidity
+  drilling: Pilot holes only
   strength: Low (holds, does not carry)
   knock_down: 'Yes'
-  tool_tier: T1
+  tool_tier: T0
   min_thickness: '-'
   kid_notes: Stops Leimholz tops from splitting
   source: Typical practice
   hardware:
-  - component: tabletop-clip
-    label: Tabletop clip
+  - component: tabletop-angle
+    label: Slotted angle
     stock: CP-27
     qty: 1
-  - component: wood-screw-clip
-    label: Wood screw for clip
-    stock: CP-27
-    qty: 2
+  - component: wood-screw-4x16
+    label: Wood screw 4 x 16 mm
+    stock: CP-28
+    qty: 1
+    length_mm: 16
+    through_mm: 1.5
+    into: surface
+  - component: wood-screw-4x16
+    label: Wood screw 4 x 16 mm
+    stock: CP-28
+    qty: 1
+    length_mm: 16
+    through_mm: 1.5
+    into: rail
   params:
     max_spacing_mm: 300
     screw_margin_mm: 6
-    params_source: Typical practice, not verified
+    angle_size_mm: [32, 32, 40]
+    holes:
+    - {d_mm: 3, depth_mm: 12, open: false}
+    params_source: Spacing typical practice, not verified; angle size from Hornbach CH listing 10712297
 - id: CN-12
   connection: Confirmat screw
   shop_term: Euroschraube / Confirmat
@@ -267,4 +331,61 @@ connections:
     qty: 1
   params:
     glide_height_mm: 0
-    params_source: Felt glides compress; height ignored until measured
+    glide_diameter_mm: 24
+    panel_edge_inset_mm: 40
+    params_source: Diameter from Hornbach CH listing 6163618. Felt glides compress; height ignored until measured. Panels get one glide this far in from each end of their bottom edge
+- id: CN-20
+  connection: Shelf pins
+  shop_term: Bodenträger / Steckbodenträger 5 mm
+  hardware_spec: Steel pins in 5 mm holes carry loose shelves
+  drilling: 5 mm holes, 12 mm deep, with a drilling template
+  strength: Medium
+  knock_down: 'Yes'
+  tool_tier: T0
+  min_thickness: 15 mm
+  kid_notes: 5 mm holes are below the finger-entrapment band (SF-01)
+  source: Hornbach CH listing 8673633
+  hardware:
+  - component: shelf-pin-5
+    label: Shelf pin 5 mm
+    stock: CP-29
+    qty: 1
+  params:
+    hole_d_mm: 5
+    hole_depth_mm: 12
+    from_front_mm: 40
+    holes:
+    - {d_mm: 5, depth_mm: 12, open: true}
+    params_source: Pin size from the listing; hole depth and set-back typical practice
+- id: CN-21
+  connection: Wall anchor (anti-tip)
+  shop_term: Kippsicherung, Winkel + Dübel
+  hardware_spec: Steel angle screwed to the unit's top rail and to the wall with a plug
+  drilling: Pilot holes in the rail; wall hole for the plug
+  strength: Holds the unit upright; not a load-bearing hanger
+  knock_down: 'Yes'
+  tool_tier: T0
+  min_thickness: '-'
+  kid_notes: Fit before loading the shelves; choose plugs for your wall type (SF-15)
+  source: Project rule SF-15
+  hardware:
+  - component: anchor-angle
+    label: Steel angle
+    stock: CP-16
+    qty: 1
+  - component: wall-plug-6
+    label: Wall plug 6 mm with screw
+    stock: CP-30
+    qty: 1
+  - component: wood-screw-4x16
+    label: Wood screw 4 x 16 mm
+    stock: CP-28
+    qty: 2
+    length_mm: 16
+    through_mm: 1
+    into: rail
+  params:
+    per_unit: 2
+    holes:
+    - {d_mm: 3, depth_mm: 12, open: false}
+    params_source: Typical practice
