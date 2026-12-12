@@ -180,6 +180,9 @@ class SpecChanges(BaseModel):
     drawer_align: str | None = None
     drawer_insert: str | None = None
     compartments_mm: list[int] | None = None
+    tray: str | None = None  # set_play_top, which is not strict (the strict grammar is near the API's size limit)
+    tray_compartments: int | None = None
+    rim_height_mm: int | None = None
     hardware: list[HardwarePick] | None = None
     tier: str | None = None
     prefs: list[str] | None = None
@@ -272,7 +275,8 @@ class DesignSession:
                 keep["size_mark"] = data["size_mark"]
             if carry and "fronts" in t.controls and data.get("fronts"):
                 keep["fronts"] = data["fronts"]
-            for key in ("drawer_width_mm", "drawer_height_mm", "drawer_align", "drawer_insert", "compartments_mm"):
+            for key in ("drawer_width_mm", "drawer_height_mm", "drawer_align", "drawer_insert", "compartments_mm",
+                        "tray", "tray_compartments", "rim_height_mm"):
                 if carry and key in t.controls and data.get(key) is not None:
                     keep[key] = data[key]
             if data.get("top_shape") in t.shapes:
@@ -632,6 +636,9 @@ def options_overview(cat: Catalog, option: str | None = None) -> dict[str, Any]:
                 **({"shapes": o["shapes"]} if o.get("shapes") else {}),
                 **({"round_diameter_mm": o["round_limits"]} if o.get("round_limits") else {}),
                 **({"lid": o["lid"]} if o.get("lid") else {}),
+                # a play tray on the top: set with set_play_top
+                **({"play_top": {k["id"]: _pc(k) for k in o["tray"]["kinds"]},
+                    "rim_heights_mm": o["tray"]["rim_heights_mm"]} if o.get("tray") else {}),
                 # fittings to pick per joint (the hardware input): the first is the cost level's default
                 **({"fittings": {
                     joint: [{"id": i, "name": cat.connections[i].short or cat.connections[i].connection,
@@ -702,6 +709,39 @@ def own_part_schema(cat: Catalog) -> dict[str, Any]:
         "corner_radius_mm": {"type": "number", "description": "Corner radius of a rounded board; 0 for the default."},
         "note": {"type": "string", "description": "Under 8 words, shown on the 3D view."},
     })
+
+
+def play_top_schema(cat: Catalog) -> dict[str, Any]:
+    """set_play_top's input: the tray kinds and rim heights the catalog offers, with keep values like
+    update_design's. Not strict: the strict tools share one grammar that is close to the API's size limit."""
+    t = next((o.design for o in cat.options.values() if o.design and "tray" in o.design.controls), None)
+    p = t.params.get("tray", {}) if t else {}
+    lo, hi = t.limits.get("tray_compartments", (0, 6)) if t else (0, 6)
+    return strict_object({
+        "tray": {"type": "string", "enum": ["keep", *(p.get("kinds") or ("none", "rim", "lid"))]},
+        "compartments": {"type": "integer",
+                         "description": f"{lo}-{hi} at the ends of the tray, left end first; 0 for none, -1 keeps."},
+        "rim_height_mm": {"type": "integer", "enum": [0, *(p.get("rim_heights_mm") or (40, 55))],
+                          "description": "0 keeps."},
+        "note": {"type": "string", "description": "Under 8 words, shown on the 3D view."},
+    })
+
+
+def play_top_changes(session: DesignSession, args: dict[str, Any]) -> SpecChanges:
+    """set_play_top's input as a change to the design; only a style with a play tray takes it."""
+    option = session.current()["spec"]["option"]
+    t = session.cat.options[option].design
+    if t is None or "tray" not in t.controls:
+        offered = [o.id for o in session.cat.options.values() if o.design and "tray" in o.design.controls]
+        raise ToolError(f"{option} has no play tray. Switch to {' or '.join(offered)} with update_design first.")
+    tray, n, rim = args.get("tray"), args.get("compartments"), args.get("rim_height_mm")
+    changes = SpecChanges(tray=None if tray == "keep" else tray,
+                          tray_compartments=None if n is None or n < 0 else n,
+                          rim_height_mm=rim or None)
+    # the rim is cut from straight strips: a tray on a rounded or round top makes it rectangular again
+    if (changes.tray or session.spec.tray or "none") != "none" and (session.spec.top_shape or "rectangle") != "rectangle":
+        changes.top_shape = "rectangle"
+    return changes
 
 
 def tool_connections_text(cat: Catalog) -> str:
@@ -794,6 +834,20 @@ def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
                 "label": {"type": "string", "description": "What it is for, e.g. 'Cable outlet'."},
                 "note": {"type": "string", "description": "Under 8 words, shown on the 3D view."},
             }),
+        },
+        {
+            "name": "set_play_top",
+            "description": (
+                "Play tables in the Frame style (PT-A, rectangle top): a play tray on the top, in the manner of a "
+                "3-in-1 play table. tray: none; rim (strips standing round the edge keep pencils, marbles and "
+                "puzzle pieces on the table); or lid (the rim plus a lid in two light halves resting on it: lift it "
+                "off to play, put it back for a flat table, and an unfinished puzzle stays underneath; the table is "
+                "then built a little lower so the play surface and the lid top both suit the size mark). "
+                "compartments: storage at the ends of the tray for pencils and small toys, left end first. "
+                "rim_height_mm: the rim above the top. keep, -1 and 0 keep the current value. Returns the design "
+                "summary like update_design."
+            ),
+            "input_schema": play_top_schema(cat),
         },
         {
             "name": "remove_own",
@@ -890,6 +944,13 @@ def run_tool(session: DesignSession, name: str, args: Any) -> Any:
         if section not in SECTIONS:
             raise ToolError(f"section must be one of {SECTIONS}")
         return details(session.current(), section)
+    if name == "set_play_top":
+        note = args.get("note") if isinstance(args.get("note"), str) else ""
+        changes = play_top_changes(session, args)
+        out = session.apply(changes, by="designer", note=note[:80])
+        if changes.top_shape and out.get("applied"):
+            out["notes"].append("The top is a rectangle again: the rim is cut from straight strips.")
+        return out
     if name == "add_part":
         return session.add_part(args)
     if name == "add_opening":

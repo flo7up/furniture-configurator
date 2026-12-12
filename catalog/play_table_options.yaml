@@ -25,6 +25,8 @@ options:
   - CN-36
   - CN-37
   - CN-41
+  - CN-29
+  - CN-43
   stock_parts_note: CP-02 top 800x600x28, CP-07 legs, CP-10 aprons
   stock_parts:
   - CP-02
@@ -36,6 +38,7 @@ options:
   - CP-01
   - CP-32
   - CP-34
+  - CP-51
   size_mark: 2
   tool_tier: T1
   pros: Rigid, no exposed hardware, knock-down
@@ -45,7 +48,7 @@ options:
     tagline: Legs and aprons, rigid and knock-down
     generator: ST-01
     size_marks: [1, 2, 3, 4]
-    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm, sit_on, drawers, top_shape, corner_radius_mm, drawer_width_mm, drawer_height_mm, drawer_align, drawer_insert]
+    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm, sit_on, drawers, top_shape, corner_radius_mm, drawer_width_mm, drawer_height_mm, drawer_align, drawer_insert, tray, tray_compartments, rim_height_mm]
     presets:
     - {label: Compact, length_mm: 600, width_mm: 450}
     - {label: Standard, length_mm: 800, width_mm: 600}
@@ -59,12 +62,17 @@ options:
       width_mm: 600
       tier: premium
       drawers: 0
+      tray: none
+      tray_compartments: 0
+      rim_height_mm: 40
     limits:
       length_mm: [600, 1400]
       width_mm: [450, 800]
       corner_radius_mm: [20, 300]
       leg_inset_mm: [0, 60]
       drawers: [0, 3]
+      tray_compartments: [0, 6]
+      rim_height_mm: [40, 60]
       drawer_width_mm: [194, 494]   # drawer front: the openings below less a 3 mm reveal each side
       drawer_height_mm: [60, 140]   # from the aprons' height down to this; deeper fronts hang below the aprons
     leg_inset_mm: 15
@@ -82,6 +90,28 @@ options:
         max_width_mm: 500         # widest opening before a drawer gets heavy and floppy
         knee_zone_mm: 300         # middle of the front where knees go when sitting; drawers deeper than
                                   # the aprons there lower the knee room
+      tray:                       # a play tray on the top (generators/tray.py), rectangle tops only
+        kinds:
+          none:
+            label: Plain
+            pros: Paper and big boards lie flat right to the edge; nothing to catch crumbs
+            cons: Pencils, marbles and puzzle pieces roll off
+          rim:
+            label: Rim
+            pros: A rim of strips keeps pencils, puzzle pieces and marbles on the table
+            cons: Paper cannot hang over the edge; crumbs gather in the corners
+          lid:
+            label: Rim and lid
+            pros: Lift the lid off to play, put it back for a flat table; an unfinished puzzle or a drawing stays where it is
+            cons: The lid stands higher than the play surface, so the table is built a little lower; two lid halves to stow while playing
+        rim_heights_mm: [40, 55]  # the choices; the strip the shop stocks nearest to it is used
+        compartment_width_mm: 150 # inside width of the compartments at each end
+        min_play_mm: 300          # play surface left between the compartments
+        min_compartment_mm: 80    # smallest compartment front to back
+        divider_gap_mm: 3         # a divider across the grain stops this short of the rim at both ends
+        lid_gap_mm: 2             # between the two lid halves
+        lid_play_mm: 2            # between a lid block and the rim
+        block_length_mm: 80       # blocks under the lid that keep it in place
     roles:
       top:
         stock: [CP-02, CP-25]
@@ -119,6 +149,21 @@ options:
         stock: [CP-34]
         kind: rail
         species: [Buche]
+      rim:
+        stock: [CP-51]
+        height_mm: [40, 60]
+        thickness_mm: [20, 20]
+        kind: rail
+        tier_role: top
+      lid:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: surface
+        tier_role: top
+      lid_blocks:
+        stock: [CP-34]
+        kind: rail
+        species: [Buche]
     joints:
       leg_frame:
         connection: CN-07
@@ -145,6 +190,11 @@ options:
         connection: CN-23
       drawer_stop:
         connection: CN-24
+      tray_fixing:
+        connection: CN-43
+      tray_lid:
+        connection: CN-29
+        qty: {wood-screw-4x16: 2}
     alternatives:
       knob:
       - connection: CN-32

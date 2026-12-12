@@ -1503,7 +1503,7 @@ def manual(asm: Assembly, ctx: Context, buy: Purchase, results: list[CheckResult
     build = {"ST-01": m.frame, "ST-02": m.direct_legs, "ST-03": m.slab, "ST-04": box}.get(asm.structure)
     if build is None:
         raise ValueError(f"No manual for {asm.structure} yet")
-    return _with_prefs(_with_custom(build(), m), asm, ctx)
+    return _with_prefs(_with_custom(_with_tray(build(), m), m), asm, ctx)
 
 
 # ---- shapes, openings and own parts: steps added to any manual ---------------------------------------------
@@ -1524,6 +1524,157 @@ def _with_custom(steps: list[Step], m: _Manual) -> list[Step]:
         at = next((i for i, s in enumerate(steps) if s.id == "finish"), len(steps))
         steps[at:at] = own
     return steps
+
+
+def _with_tray(steps: list[Step], m: _Manual) -> list[Step]:
+    """A play tray (generators/tray.py): the rim and the lid blocks go on the bare top and lid before the oil, so
+    the glue holds; the top step and the final check mention the rim and the lid."""
+    tray = m.asm.analysis.get("tray")
+    if not tray:
+        return steps
+    new = [_tray_step(m, tray)]
+    if tray.get("lid"):
+        new.append(_lid_step(m, tray))
+    at = next((i for i, s in enumerate(steps) if s.id == "oil"), None)
+    if at is None:
+        at = next((i for i, s in enumerate(steps) if s.id == "top"), len(steps))
+    steps[at:at] = new
+    for s in steps:
+        if s.id == "top":
+            at = next((i + 1 for i, it in enumerate(s.items) if it.startswith("Lay the")), 1)
+            s.items.insert(at, "The rim rests on the blanket" + ("; keep the lid halves aside until the end."
+                                                                 if tray.get("lid") else "."))
+        if s.id == "finish" and tray.get("lid"):
+            s.items.insert(len(s.items) - 2, "Put the two lid halves on the rim, outer edges flush: the blocks under "
+                                             "them drop just inside the rim and keep them in place.")
+    return steps
+
+
+def _spots_words(spots: list[float], length: float) -> str:
+    """'5 screws, 30 mm from each end and 125 mm apart' for screws along a strip."""
+    if len(spots) < 2:
+        return f"{len(spots)} screw in the middle"
+    end = length / 2 + spots[0]
+    return f"{len(spots)} screws, {mm(end)} from each end and {mm(spots[1] - spots[0])} apart"
+
+
+def _labels(parts: list) -> str:
+    return ", ".join(p.label for p in parts)
+
+
+def _tray_step(m: _Manual, tray: dict) -> Step:
+    asm, cat = m.asm, m.cat
+    top = asm.part("top")
+    strips = [asm.part(pid) for pid in tray["strips"]]
+    joints = asm.joints_by_kind("tray_fixing")
+    by_part = {j.parts[0]: j for j in joints}
+    cp = cat.connections[joints[0].connection].params
+    rim = [p for p in strips if p.id.startswith("rim")]
+    walls = [p for p in strips if p.id.startswith("wall")]
+    dividers = [p for p in strips if p.id.startswith("divider")]
+    along = [p for p in strips if by_part[p.id].params["along"] == "x"]
+    across = [p for p in strips if by_part[p.id].params["along"] == "y"]
+    screw = next(h for h in joints[0].hardware if h.length_mm)
+    bite = screw.length_mm - top.thickness_mm
+    ends = [p for p in rim if p.grain == "y"]
+    sides = [p for p in rim if p.grain == "x"]
+    items = [
+        (f"Lay the {m.surface} face up on two trestles or a table, its edges free. The strips go on now, before the "
+         f"{m.surface} goes on the frame, because they are screwed from below."),
+        (f"Rim: the end strips {_labels(ends)} ({mm(ends[0].length_mm)}) go flush with the ends of the {m.surface}; "
+         f"the front and back strips {_labels(sides)} ({mm(sides[0].length_mm)}) fit between them, flush with the "
+         "long edges. The corners only butt together: no glue there, so they can slide when the top moves."),
+    ]
+    rows = tray.get("rows", {})
+    for w in walls:
+        side = "left" if w.center[0] < 0 else "right"
+        row = rows.get(side, {})
+        gap = (asm.width_mm - 2 * tray["rim_thickness_mm"] - w.length_mm) / 2
+        line = (f"Compartment wall {w.label}: {mm(row.get('width_mm', 0))} in from the {side} end strip, stopping "
+                f"{mm(gap)} short of the front and back strips so the top can move.")
+        mine = [d for d in dividers if (d.center[0] < 0) == (w.center[0] < 0)]
+        if mine:
+            front = -asm.width_mm / 2 + tray["rim_thickness_mm"]
+            at = ", ".join(mm(d.center[1] - d.size[1] / 2 - front) for d in mine)
+            line += (f" Dividers {_labels(mine)} ({mm(mine[0].length_mm)}) run from the wall to the end strip, "
+                     f"{at} behind the front strip, which makes {row.get('count', 0)} compartments of "
+                     f"{mm(row.get('depth_mm', 0))}.")
+        items.append(line)
+    spot_lines = []
+    for group in (along, across):
+        seen: set[tuple[float, int]] = set()
+        for p in group:
+            j = by_part[p.id]
+            key = (round(p.length_mm), len(j.params["screws_mm"]))
+            if key in seen:
+                continue
+            seen.add(key)
+            same = [q for q in group if (round(q.length_mm), len(by_part[q.id].params["screws_mm"])) == key]
+            spot_lines.append(f"{_labels(same)}: {_spots_words(j.params['screws_mm'], p.length_mm)}")
+    items.append("Draw round each strip in pencil, then mark its screws on the centre line between the pencil lines: "
+                 + "; ".join(spot_lines) + ".")
+    hole, wide, pilot = cp.get("clearance_hole_mm", 4.5), cp.get("slot_hole_mm", 9), cp.get("pilot_mm", 2.5)
+    if across:
+        items.append(f"Drill straight through the {m.surface} at each mark: {hole:g} mm under {_labels(along)} and under "
+                     f"the middle screw of {_labels(across)}; {wide:g} mm under the other screws of {_labels(across)}, "
+                     f"which run across the grain: the {m.surface} moves around those screws with the seasons.")
+    else:
+        items.append(f"Drill straight through the {m.surface} at each mark with a {hole:g} mm bit.")
+    items.append(f"Turn the {m.surface} over and countersink the {hole:g} mm holes so the screw heads sit flush."
+                 + (f" Leave the {wide:g} mm holes as they are: a washer goes under each of those screws." if across else ""))
+    glue_mid = cp.get("glue_middle_mm", 60)
+    items.append(f"Turn it face up again. Glue {_labels(along)} along their whole length"
+                 + (f"; glue {_labels(across)} only on the middle {mm(glue_mid)}" if across else "")
+                 + ". Set each strip on its lines and clamp it down.")
+    items.append(f"From below, drill a {pilot:g} mm pilot hole through each hole {mm(bite)} into the "
+                 f"strip (tape on the bit {mm(top.thickness_mm + bite)} from its tip) and drive a "
+                 f"{_screw(cat, joints)} screw"
+                 + (f"; under each {wide:g} mm hole put a washer and centre the screw in the hole, snug, not tight" if across else "")
+                 + ".")
+    items.append("Wipe off glue squeeze-out with a damp cloth straight away and let the glue dry as the bottle says.")
+    return Step(
+        id="tray", title="Glue and screw the rim" + (" and the compartments" if walls else "") + f" onto the {m.surface}",
+        summary=(f"A rim of {tray['rim_height_mm']} mm strips keeps pencils and puzzle pieces on the {m.noun}. "
+                 + ("Strips across the grain are fixed only in the middle, so the top can still swell and shrink."
+                    if across else "")),
+        items=items,
+        tools=["Drill/driver", f"Wood drill {pilot:g}, {hole:g}" + (f" and {wide:g} mm" if across else " mm"),
+               "Countersink bit", "Clamps", "Pencil", "Tape measure", "Damp cloth"],
+        hardware=_hardware(joints),
+        show=["top", *[p.id for p in strips]],
+        focus=[p.id for p in strips],
+        joints=[j.id for j in joints],
+        explode=0.0,
+    )
+
+
+def _lid_step(m: _Manual, tray: dict) -> Step:
+    asm = m.asm
+    lid = tray["lid"]
+    halves = [asm.part(pid) for pid in lid["parts"]]
+    blocks = asm.parts_by_role("lid_blocks")
+    joints = asm.joints_by_kind("tray_lid")
+    play = joints[0].params.get("play_mm", 2)
+    inset = tray["rim_thickness_mm"] + play
+    pilot = m.cat.connections[asm.joints_by_kind("tray_fixing")[0].connection].params.get("pilot_mm", 2.5)
+    return Step(
+        id="lid", title="Fit the blocks under the lid halves",
+        summary=(f"The lid lies on the rim in two halves of {lid['mass_kg']:.1f} kg each; a block under each outer "
+                 "corner keeps a half from sliding off."),
+        items=[
+            f"Lay the lid halves {_labels(halves)} face down.",
+            (f"Glue and screw a block ({_labels(blocks)}) under each outer corner, {mm(inset)} in from the end and "
+             f"from the long outer edge, its {mm(blocks[0].length_mm)} length along the lid's grain: two "
+             f"{_screw(m.cat, joints)} screws each, in {pilot:g} mm pilot holes."),
+            f"Try each half on the rim: the blocks should drop just inside the rim with about {mm(play)} to spare.",
+        ],
+        tools=["Drill/driver", f"Wood drill {pilot:g} mm", "Clamps", "Tape measure"],
+        hardware=_hardware(joints),
+        show=[*[p.id for p in halves], *[b.id for b in blocks]],
+        focus=[b.id for b in blocks],
+        joints=[j.id for j in joints],
+        explode=0.0,
+    )
 
 
 def _shape_step(m: _Manual) -> Step | None:

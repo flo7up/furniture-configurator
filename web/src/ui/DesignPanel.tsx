@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import type {
   CatalogInfo, Control, CutoutSpec, DesignResult, DesignSpec, DrawerAlign, DrawerInsert, HardwareChoice, Layout,
-  OptionInfo, Preset, ProsCons, TopShape,
+  OptionInfo, Preset, ProsCons, TopShape, TrayKind,
 } from "../types";
 import { HandleGlyph, ProductPictogram, StructurePictogram } from "./icons";
 
@@ -30,6 +30,10 @@ export interface Values {
   drawer_align: DrawerAlign | null;
   drawer_insert: DrawerInsert | null;
   compartments_mm: number[] | null;
+  /** The play tray; null where the style has none. */
+  tray: TrayKind | null;
+  tray_compartments: number | null;
+  rim_height_mm: number | null;
   species: Record<string, string>;
   prefs: string[];
   top_shape: TopShape | null;
@@ -325,6 +329,132 @@ function InsertGlyph({ id }: { id: DrawerInsert }) {
         return <line key={"a" + k} x1={x} y1={1} x2={x} y2={13} {...s} />;
       })}
       {across > 0 && <line x1={1} y1={7} x2={19} y2={7} {...s} />}
+    </svg>
+  );
+}
+
+/** A play tray on a table top: plain, a rim, or a rim with a lid in two halves; compartments and the rim height
+ * folded away. */
+function PlayTop({ option, values, result, update }: {
+  option: OptionInfo;
+  values: Values;
+  result: DesignResult | null;
+  update: (patch: Partial<DesignSpec>) => void;
+}) {
+  const tray = option.tray;
+  const layout = useLayout(result, option.id);
+  if (!tray || values.tray === null) return null;
+  const kind = values.tray;
+  const now = tray.kinds.find((k) => k.id === kind);
+  const [lo, hi] = option.limits.tray_compartments ?? [0, 6];
+  const most = Math.min(hi, layout.tray_compartments_max ?? hi);
+  const n = values.tray_compartments ?? 0;
+  const rim = values.rim_height_mm ?? tray.rim_heights_mm[0];
+  const straight = (values.top_shape ?? "rectangle") === "rectangle";
+  // the rim is cut from straight strips: a rim on a rounded or round top makes it rectangular again
+  const pick = (id: TrayKind) =>
+    update(id === "none" || straight ? { tray: id } : { tray: id, top_shape: "rectangle", corner_radius_mm: null });
+  return (
+    <section>
+      <h3>Play top</h3>
+      <div className="field">
+        <div className="seg" role="radiogroup" aria-label="Play top">
+          {tray.kinds.map((k) => (
+            <button
+              key={k.id}
+              role="radio"
+              aria-checked={kind === k.id}
+              className={kind === k.id ? "active" : ""}
+              onClick={() => pick(k.id)}
+            >
+              <TrayGlyph id={k.id} /> {k.label}
+            </button>
+          ))}
+        </div>
+        <ProsConsLine item={now} />
+        {kind === "none" && !straight && (
+          <p className="fine">A rim makes the top rectangular again: it is cut from straight strips.</p>
+        )}
+        {kind === "lid" && <LidNote option={option} values={values} result={result} />}
+      </div>
+      {kind !== "none" && (
+        <details className="disclose">
+          <summary>
+            Compartments and rim
+            <span className="disclose-value">
+              {n === 0 ? "no compartments" : `${n} compartment${n > 1 ? "s" : ""}`}, rim {rim} mm
+            </span>
+          </summary>
+          <div className="field">
+            <label>Compartments at the ends</label>
+            <div className="seg" role="radiogroup" aria-label="Compartments">
+              {Array.from({ length: hi - lo + 1 }, (_, k) => lo + k).map((k) => (
+                <button
+                  key={k}
+                  role="radio"
+                  aria-checked={n === k}
+                  className={n === k ? "active" : ""}
+                  disabled={k > most && k !== n}
+                  title={k > most ? "Leaves too little room to play on this top" : undefined}
+                  onClick={() => update({ tray_compartments: k })}
+                >
+                  {k === 0 ? "None" : k}
+                </button>
+              ))}
+            </div>
+            <p className="fine">
+              For crayons, puzzle pieces and small toys, split between the two ends; the middle stays free to play.
+            </p>
+          </div>
+          {tray.rim_heights_mm.length > 1 && (
+            <div className="field">
+              <label>Rim height</label>
+              <div className="seg" role="radiogroup" aria-label="Rim height">
+                {tray.rim_heights_mm.map((h) => (
+                  <button
+                    key={h}
+                    role="radio"
+                    aria-checked={rim === h}
+                    className={rim === h ? "active" : ""}
+                    onClick={() => update({ rim_height_mm: h })}
+                  >
+                    {h} mm
+                  </button>
+                ))}
+              </div>
+              <p className="fine">A higher rim keeps marbles in and makes deeper compartments; the lid then sits higher.</p>
+            </div>
+          )}
+        </details>
+      )}
+    </section>
+  );
+}
+
+/** Where the play surface and the lid top end up: the table is built lower, so they sit either side of the
+ * table height for the child's age. */
+function LidNote({ option, values, result }: { option: OptionInfo; values: Values; result: DesignResult | null }) {
+  const m = (id: string) => result?.measurements?.find((x) => x.id === id);
+  const surface = m("table_height");
+  const lid = m("lid_height");
+  if (!surface || !lid) return null;
+  const table = values.size_mark !== null ? option.heights[String(values.size_mark)]?.table_height_mm : undefined;
+  return (
+    <p className="field-note">
+      Play surface at {Math.round(surface.value_mm)} mm, lid top at {Math.round(lid.value_mm)} mm
+      {table ? `: either side of the ${table} mm table height for this age.` : "."}
+    </p>
+  );
+}
+
+/** A table top seen from the side: plain, with a rim, with a rim and a lid in two halves. */
+function TrayGlyph({ id }: { id: TrayKind }) {
+  const s = { fill: "none", stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round" as const };
+  return (
+    <svg viewBox="0 0 24 14" width="22" height="13" aria-hidden>
+      <rect x="2" y="9" width="20" height="2.6" rx="0.5" {...s} />
+      {id !== "none" && <path d="M2.7 9 V5.4 M21.3 9 V5.4" {...s} />}
+      {id === "lid" && <path d="M2 3.8 H11.4 M12.6 3.8 H22" {...s} />}
     </svg>
   );
 }
@@ -859,6 +989,8 @@ export function DesignPanel({
       </section>
 
       {has("fronts") && <Fronts catalog={catalog} option={option} values={values} result={result} update={update} />}
+
+      {has("tray") && <PlayTop option={option} values={values} result={result} update={update} />}
 
       {has("drawers") && values.drawers !== null && lim.drawers && (
         <Drawers catalog={catalog} option={option} values={values} result={result} update={update} />

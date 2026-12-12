@@ -290,6 +290,21 @@ items:
   pack: 200
   price: 7.05
   url: https://www.hornbach.ch/de/p/heco-topix-plus-holzschraube-senkkopf-mit-fraestaschen-tx-vollgewinde-4-x-16-mm-blau-verzinkt-200-stueck/10434668/
+- sku: '10434391'
+  stock: CP-28
+  component: wood-screw-4x45
+  name: HECO-TOPIX-plus Holzschraube Senkkopf TX Teilgewinde 4 x 45 mm, 200 Stück
+  pack: 200
+  price: 12.70
+  url: https://www.hornbach.ch/de/p/heco-topix-plus-holzschraube-senkkopf-mit-fraestaschen-tx-teilgewinde-4-x-45-mm-blau-verzinkt-200-stueck/10434391/
+- sku: '10316942'
+  stock: CP-52
+  component: fender-washer-4
+  name: Reyher Kotflügelscheibe 4,3 x 15 mm galv. verzinkt, 100 Stück
+  pack: 100
+  price: 5.10
+  url: https://www.hornbach.ch/de/c/eisenwaren/befestigungstechnik/scheiben-ringe/kotfluegelscheiben/S6811/
+  note: Price from the category page
 - sku: '10712297'
   stock: CP-27
   component: tabletop-angle
@@ -478,6 +493,52 @@ items:
   size_mm: [950, 23, 8]
   price: 4.00
   url: https://www.hornbach.ch/de/p/rechteckleiste-buche-roh-950-x-23-x-8-mm/8867532/
+# Rim strips for a play tray (added 2026-12-12, prices from the product pages)
+- sku: '7845578'
+  stock: CP-51
+  name: Rechteckleiste Buche roh 950 x 40 x 20 mm
+  species: Buche
+  size_mm: [950, 40, 20]
+  price: 8.20
+  url: https://www.hornbach.ch/de/p/rechteckleiste-buche-roh-950-x-40-x-20-mm/7845578/
+- sku: '6274884'
+  stock: CP-51
+  name: Rechteckleiste Buche roh 1900 x 40 x 20 mm
+  species: Buche
+  size_mm: [1900, 40, 20]
+  price: 16.40
+  url: https://www.hornbach.ch/de/p/rechteckleiste-buche-roh-20x40x1900-mm/6274884/
+  note: The listing says in store only
+- sku: '6274885'
+  stock: CP-51
+  name: Rechteckleiste Buche roh 950 x 55 x 20 mm
+  species: Buche
+  size_mm: [950, 55, 20]
+  price: 8.80
+  url: https://www.hornbach.ch/de/p/rechteckleiste-buche-roh-20x55x950-mm/6274885/
+- sku: '6274887'
+  stock: CP-51
+  name: Flachleiste Buche roh 2100 x 55 x 20 mm
+  species: Buche
+  size_mm: [2100, 55, 20]
+  price: 18.00
+  url: https://www.hornbach.ch/de/p/flachleiste-buche-roh-20x55x2100-mm/6274887/
+- sku: '5485738'
+  stock: CP-51
+  name: Konsta Rechteckleiste Kiefer/Fichte roh 2000 x 40 x 20 mm
+  species: Fichte
+  size_mm: [2000, 40, 20]
+  price: 7.60
+  url: https://www.hornbach.ch/de/p/konsta-rechteckleiste-kiefer-fichte-roh-2000-x-40-x-20-mm/5485738/
+  note: Pine or spruce; the listing says in store only
+- sku: '5485740'
+  stock: CP-51
+  name: Konsta Rechteckleiste Kiefer/Fichte roh 2000 x 60 x 20 mm
+  species: Fichte
+  size_mm: [2000, 60, 20]
+  price: 9.80
+  url: https://www.hornbach.ch/de/p/konsta-rechteckleiste-kiefer-fichte-roh-2000-x-60-x-20-mm/5485740/
+  note: Pine or spruce
 # Doors and flaps (added 2026-12-12, prices from the product pages; pack prices)
 - sku: '7781516'
   stock: CP-35
