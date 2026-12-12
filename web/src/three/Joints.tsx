@@ -2,7 +2,7 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef, type MutableRefObject, type ReactNode } from "react";
 import * as THREE from "three";
 import type { JointData, PartData } from "../types";
-import { M, toThree, type LiveState } from "./Model";
+import { applyPose, M, toThree, type LiveState } from "./Model";
 
 /**
  * Fittings drawn at their real size. Sizes come from the connection's catalog params, the joint's
@@ -14,6 +14,8 @@ const darkSteel = new THREE.MeshStandardMaterial({ color: "#5d636a", metalness: 
 const brass = new THREE.MeshStandardMaterial({ color: "#c8a45c", metalness: 0.7, roughness: 0.35 });
 const dowelWood = new THREE.MeshStandardMaterial({ color: "#d9bd8c", roughness: 0.8 });
 const felt = new THREE.MeshStandardMaterial({ color: "#6a625a", roughness: 1 });
+const knobWood = new THREE.MeshStandardMaterial({ color: "#e2c393", roughness: 0.62 });
+const runnerSteel = new THREE.MeshStandardMaterial({ color: "#aab0b6", metalness: 0.7, roughness: 0.38 });
 
 const UP = new THREE.Vector3(0, 1, 0);
 const num = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
@@ -193,6 +195,76 @@ function body(j: JointData, parts: Map<string, PartData>, params: Record<string,
         </Local>
       );
     }
+    case "CN-01":
+      return null; // screws hidden inside the joint
+    case "CN-09": {
+      // Steel angle in the inside corner where a bearer meets an apron: one flange on each face.
+      const [a, , w] = nums(params.angle_size_mm).length === 3 ? nums(params.angle_size_mm) : [32, 32, 40];
+      const corner = nums(j.params.corner);
+      if (corner.length !== 2) return null;
+      const dx = num(j.params.dx, 1);
+      const dy = num(j.params.dy, 1);
+      const t = 1.6;
+      const c = off(corner[0] - P[0], corner[1] - P[1], 0);
+      const alongBearer = off(t / 2 * dx, (a / 2) * dy, 0).add(c);
+      const alongApron = off((a / 2) * dx, (t / 2) * dy, 0).add(c);
+      return (
+        <>
+          <mesh material={steel} position={alongBearer} castShadow>
+            <boxGeometry args={[t * M, w * M, a * M]} />
+          </mesh>
+          <mesh material={steel} position={alongApron} castShadow>
+            <boxGeometry args={[a * M, w * M, t * M]} />
+          </mesh>
+        </>
+      );
+    }
+    case "CN-22": {
+      // Drawer runners: a steel rail along each side of the drawer (drawn on the bearer side).
+      const rails = (j.params.rails as number[][] | undefined) ?? [];
+      const len = num(j.params.length_mm, 400) * M;
+      const h = num(j.params.height_mm, 45) * M;
+      const w = Math.min(num(j.params.width_mm, 12.7), 12.7) * M;
+      return rails.map((r, i) => (
+        <group key={i} position={off(r[0] - P[0], r[1] - P[1], r[2] - P[2])}>
+          <mesh material={runnerSteel} castShadow>
+            <boxGeometry args={[w * 0.9, h, len]} />
+          </mesh>
+          <mesh material={darkSteel} position={[0, 0, 0]}>
+            <boxGeometry args={[w * 0.95, h * 0.28, len * 0.995]} />
+          </mesh>
+        </group>
+      ));
+    }
+    case "CN-23": {
+      // Wooden knob: a short neck and a flattened ball, out from the front face.
+      const d = num(j.params.diameter_mm, num(params.diameter_mm, 40)) * M;
+      const proj = num(j.params.projection_mm, num(params.projection_mm, 28)) * M;
+      const neck = proj * 0.42;
+      return (
+        <>
+          <Rod a={new THREE.Vector3()} b={d3.clone().multiplyScalar(neck)} r={d * 0.22} mat={knobWood} seg={20} />
+          <mesh
+            material={knobWood}
+            position={d3.clone().multiplyScalar(neck + (proj - neck) / 2)}
+            quaternion={new THREE.Quaternion().setFromUnitVectors(UP, d3)}
+            scale={[1, (proj - neck) / d, 1]}
+            castShadow
+          >
+            <sphereGeometry args={[d / 2, 24, 16]} />
+          </mesh>
+        </>
+      );
+    }
+    case "CN-24": {
+      // Travel stop: a small block under the top.
+      const [bx, by, bz] = nums(j.params.block_mm).length === 3 ? nums(j.params.block_mm) : [40, 20, 12];
+      return (
+        <mesh material={dowelWood} castShadow>
+          <boxGeometry args={[bx * M, bz * M, by * M]} />
+        </mesh>
+      );
+    }
     default:
       return (
         <mesh material={steel}>
@@ -231,6 +303,11 @@ export function JointGlyph({
     }
     const k = n ? f / n : (live.current.factor.get("*") ?? 0);
     ref.current.position.copy(base).addScaledVector(ex, k);
+    const pose = live.current.moved?.get(joint.id);
+    if (pose) {
+      applyPose(ref.current.position, pose);
+      ref.current.quaternion.copy(pose.q);
+    } else ref.current.quaternion.identity();
   });
   return (
     <group ref={ref} position={base}>

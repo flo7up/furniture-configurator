@@ -150,7 +150,7 @@ class Catalog:
             if not self._exists(ref):
                 errors.append(f"checks.rough_stock: unknown stock {ref}")
         for key in ("lean", "sit_on", "knee_room", "top_sag", "shelf_sag", "sway", "storage", "edges",
-                    "holes", "screws", "finish", "rough_stock", "age"):
+                    "holes", "screws", "finish", "rough_stock", "age", "drawer_tip", "moving_gaps"):
             if key not in c:
                 errors.append(f"checks: missing section {key}")
         return errors
@@ -166,7 +166,7 @@ class Catalog:
             for ref in spec.stock:
                 if ref not in o.stock_parts:
                     errors.append(f"{o.id}: role {role} uses {ref}, not in the option's stock_parts")
-            if (spec.tier_role or role) not in tier_roles:
+            if not spec.species and (spec.tier_role or role) not in tier_roles:
                 errors.append(f"{o.id}: role {role} has no species in the material tiers (set tier_role)")
         for name, joint in d.joints.items():
             if joint.connection not in o.connections:
@@ -187,7 +187,7 @@ class Catalog:
                 errors.append(f"{o.id}: height override for size mark {mark}, which it does not offer")
         for control in d.controls:
             if control not in {"size_mark", "length_mm", "width_mm", "height_mm", "shelves",
-                               "leg_section_mm", "leg_inset_mm", "sit_on"}:
+                               "leg_section_mm", "leg_inset_mm", "sit_on", "drawers"}:
                 errors.append(f"{o.id}: unknown control {control}")
         return errors
 

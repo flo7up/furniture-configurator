@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ..assembly import Assembly
 from ..catalog import Catalog
@@ -25,6 +25,7 @@ class Context:
     tier: Tier
     table_height_mm: int  # 0 when the product has no size mark
     seat_height_mm: int
+    auto: dict = field(default_factory=dict)  # values the pipeline settles after a first check run
 
     @property
     def height_mm(self) -> int:
@@ -42,6 +43,8 @@ class Context:
 
     def species(self, role: str) -> list[str]:
         r = self.template.roles[role]
+        if r.species and role not in self.spec.species:
+            return list(r.species)
         return species_order(role, self.tier, self.spec.species, r.tier_role)
 
     def hardware(self, joint: str) -> list[HardwareReq]:

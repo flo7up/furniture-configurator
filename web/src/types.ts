@@ -15,11 +15,14 @@ export interface DesignSpec {
   species?: Record<string, string>;
   leg_section_mm?: number | null;
   leg_inset_mm?: number | null;
+  drawers?: number | null;
+  drawer_travel_mm?: number | null;
   shop?: string;
 }
 
 export type Control =
-  | "size_mark" | "length_mm" | "width_mm" | "height_mm" | "shelves" | "leg_section_mm" | "leg_inset_mm" | "sit_on";
+  | "size_mark" | "length_mm" | "width_mm" | "height_mm" | "shelves" | "leg_section_mm" | "leg_inset_mm" | "sit_on"
+  | "drawers";
 
 export interface Preset {
   label: string;
@@ -42,7 +45,7 @@ export interface OptionInfo {
   structure: { id: string; pattern: string };
   defaults: {
     size_mark?: number; length_mm: number; width_mm: number; height_mm?: number; shelves?: number;
-    tier: string; leg_inset_mm: number;
+    tier: string; leg_inset_mm: number; drawers?: number;
   };
   limits: Record<string, [number, number]>;
   size_marks: number[];
@@ -126,6 +129,19 @@ export interface JointData {
   direction: Vec3;
   explode: Vec3;
   hardware: { component: string; label: string; stock: string; qty: number; length_mm?: number | null }[];
+  params: Record<string, unknown>;
+}
+
+export interface MoverData {
+  id: string;
+  kind: "slide" | "hinge";
+  label: string;
+  parts: string[];
+  joints: string[];
+  axis: Vec3; // unit direction (API frame: z up, front is -y)
+  travel_mm: number;
+  origin: Vec3;
+  angle_deg: number;
   params: Record<string, unknown>;
 }
 
@@ -250,6 +266,7 @@ export interface DesignResult {
   materials?: Record<string, MaterialInfo>;
   parts?: PartData[];
   joints?: JointData[];
+  movers?: MoverData[];
   measurements?: Measurement[];
   notes?: string[];
   purchase?: Purchase;

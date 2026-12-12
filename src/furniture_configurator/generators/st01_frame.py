@@ -6,6 +6,7 @@ import math
 from ..assembly import Assembly, Joint, Measurement, Part
 from ..materials import resolve_board, resolve_timber
 from . import CORNERS, Context, DesignError, height_measurements
+from .fronts import Bay, Drawer, drawer, drawer_layout, drawer_measurements
 
 
 def generate(ctx: Context) -> Assembly:
@@ -58,12 +59,15 @@ def generate(ctx: Context) -> Assembly:
     z_apron = H - tt - ah / 2
     y_long = W / 2 - inset - setback - at / 2
     x_short = L / 2 - inset - setback - at / 2
+    n_drawers = spec.drawers or 0
+    openings = drawer_layout(ctx, long_len, n_drawers, 2 * at) if n_drawers else []
     aprons = [
-        ("1", "Apron, front (long)", (0, -y_long), (long_len, at), "x", (0, -170, 30)),
         ("2", "Apron, right (short)", (x_short, 0), (at, short_len), "y", (170, 0, 30)),
         ("3", "Apron, back (long)", (0, y_long), (long_len, at), "x", (0, 170, 30)),
         ("4", "Apron, left (short)", (-x_short, 0), (at, short_len), "y", (-170, 0, 30)),
     ]
+    if not openings:
+        aprons.insert(0, ("1", "Apron, front (long)", (0, -y_long), (long_len, at), "x", (0, -170, 30)))
     for label, name, (x, y), (dx, dy), grain, ex in aprons:
         parts.append(
             Part(
@@ -72,13 +76,31 @@ def generate(ctx: Context) -> Assembly:
                 center=(x, y, z_apron), size=(dx, dy, ah), grain=grain, explode=ex,
             )
         )
+    # With drawers the front apron is cut into segments around the openings; the drawer fronts come from
+    # the same apron stock, so the grain runs on across the front.
+    front_ids = ["apron-1"]
+    if openings:
+        edges = [-long_len / 2] + [x for o in openings for x in o] + [long_len / 2]
+        segs = list(zip(edges[::2], edges[1::2]))
+        front_ids = []
+        for k, (a, b) in enumerate(segs):
+            where = "left" if k == 0 else "right" if k == len(segs) - 1 else "middle"
+            sid = f"apron-1{'abcdefgh'[k]}"
+            front_ids.append(sid)
+            parts.append(
+                Part(
+                    id=sid, label=f"A1{'abcdefgh'[k]}", role="aprons", name=f"Apron, front {where}",
+                    material=aprons_m, length_mm=b - a, width_mm=ah, thickness_mm=at,
+                    center=((a + b) / 2, -y_long, z_apron), size=(b - a, at, ah), grain="x", explode=(0, -170, 30),
+                )
+            )
 
     joints: list[Joint] = []
     frame = t.joints["leg_frame"]
     cn_frame = cat.connections[frame.connection]
     reach = cn_frame.params.get("bracket_reach_mm", 50)
     for label, sx, sy, _ in CORNERS:
-        long_id = "apron-1" if sy < 0 else "apron-3"
+        long_id = (front_ids[0] if sx < 0 else front_ids[-1]) if sy < 0 else "apron-3"
         short_id = "apron-2" if sx > 0 else "apron-4"
         a = (sx * (L / 2 - inset - s - reach), sy * (W / 2 - inset - setback - at))
         b = (sx * (L / 2 - inset - setback - at), sy * (W / 2 - inset - s - reach))
@@ -93,15 +115,70 @@ def generate(ctx: Context) -> Assembly:
             )
         )
 
+    drawers: list[Drawer] = []
+    if openings:
+        y_front = -(W / 2 - inset - setback)  # front face of the front aprons
+        y_back_in = W / 2 - inset - setback - at  # inside face of the back apron
+        bearer_len = y_back_in - (y_front + at)
+        ends = t.joints["bearer_end"]
+        box_m = resolve_board(
+            cat, ctx.shop, "drawer_box", t.roles["drawer_box"], ctx.species("drawer_box"),
+            runner_room(ctx, y_back_in - y_front - at), ah,
+        )
+        bottom_m = resolve_board(
+            cat, ctx.shop, "drawer_bottoms", t.roles["drawer_bottoms"], ctx.species("drawer_bottoms"),
+            100, 100,
+        )
+        travel = spec.drawer_travel_mm if spec.drawer_travel_mm is not None else ctx.auto.get("drawer_travel_mm")
+        for i, (x0, x1) in enumerate(openings, start=1):
+            bearer_ids = []
+            for side, bx, sgn in (("left", x0 - at / 2, -1), ("right", x1 + at / 2, 1)):
+                bid = f"bearer-{i}{side[0]}"
+                bearer_ids.append(bid)
+                seg = front_ids[i - 1] if sgn < 0 else front_ids[i]
+                parts.append(
+                    Part(
+                        id=bid, label=f"B{i}{side[0].upper()}", role="bearers",
+                        name=f"Bearer, drawer {i} {side}" if n_drawers > 1 else f"Bearer, {side}",
+                        material=aprons_m, length_mm=bearer_len, width_mm=ah, thickness_mm=at,
+                        center=(bx, y_front + at + bearer_len / 2, z_apron), size=(at, bearer_len, ah), grain="y",
+                        explode=(sgn * 60, 0, -120),
+                    )
+                )
+                face = bx + sgn * at / 2  # outer face, away from the drawer
+                for end, y, other in (("front", y_front + at, seg), ("back", y_back_in, "apron-3")):
+                    joints.append(
+                        Joint(
+                            id=f"{bid}-{end}", kind="bearer_end", connection=ends.connection, parts=[bid, other],
+                            position=(face, y + (20 if end == "front" else -20), z_apron),
+                            hardware=ctx.hardware("bearer_end"), direction=(sgn, 0, 0), explode=(sgn * 60, 0, -120),
+                            params={"corner": [face, y], "dx": sgn, "dy": 1 if end == "front" else -1},
+                        )
+                    )
+            bay = Bay(
+                index=i, x0=x0, x1=x1, z0=H - tt - ah, z1=H - tt, y_face=y_front, y_back=y_back_in,
+                sides=(bearer_ids[0], bearer_ids[1]), above="top",
+                front_drop=t.params["drawers"]["reveal_mm"], reveal=t.params["drawers"]["reveal_mm"],
+            )
+            d = drawer(ctx, bay, aprons_m, box_m, bottom_m, travel)
+            drawers.append(d)
+            parts.extend(d.parts)
+            joints.extend(d.joints)
+
     fix = t.joints["top_fixing"]
     cn_fix = cat.connections[fix.connection]
     spacing = cn_fix.params.get("max_spacing_mm", 300)
     for p in parts:
-        if p.role != "aprons":
+        if p.role not in ("aprons", "bearers"):
             continue
+        if p.role == "aprons" and p.id in front_ids and len(front_ids) > 1 and p.length_mm < spacing:
+            continue  # short front segments: the corner bracket and the bearer behind hold them
         n = max(2, math.ceil(p.length_mm / spacing))
         along_x = p.grain == "x"
         inward = -1 if (p.center[1] if along_x else p.center[0]) > 0 else 1
+        if p.role == "bearers":
+            inward = 1 if p.id.endswith("l") else -1
+            inward = -inward  # slotted angles go on the outer face; the runner takes the inner one
         for k in range(n):
             u = -p.length_mm / 2 + p.length_mm * (k + 0.5) / n
             face = (p.center[1] if along_x else p.center[0]) + inward * at / 2
@@ -125,8 +202,13 @@ def generate(ctx: Context) -> Assembly:
             )
         )
 
-    knee = H - tt - ah
-    return Assembly(
+    knee = H - tt - ah - (t.params["drawers"]["reveal_mm"] if drawers else 0)
+    top_note = "between the legs, over the front apron"
+    top_span, helpers = L - 2 * inset - s, [front_ids[0]] if not drawers else []
+    if drawers:
+        top_span = max(b - a for a, b in openings) + 2 * at
+        top_note = "over the drawer opening, between the bearers"
+    asm = Assembly(
         option=ctx.option.id, structure=t.generator, parts=parts, joints=joints,
         length_mm=L, width_mm=W, height_mm=H, seat_height_mm=ctx.seat_height_mm,
         materials={"top": top_m, "legs": legs_m, "aprons": aprons_m},
@@ -135,6 +217,7 @@ def generate(ctx: Context) -> Assembly:
             Measurement("leg_span_x", "Leg span (length)", L - 2 * inset - s, "Leg centre to leg centre"),
             Measurement("leg_span_y", "Leg span (depth)", W - 2 * inset - s, "Leg centre to leg centre"),
             Measurement("overhang", f"{t.surface.label} overhang past legs", inset),
+            *drawer_measurements(drawers),
         ],
         notes=[n for n in (cn_frame.kid_notes, cn_fix.kid_notes) if n],
         analysis={
@@ -146,8 +229,18 @@ def generate(ctx: Context) -> Assembly:
             ],
             # A load at the front edge sits over the front apron, which carries it with the top between
             # the legs (one-way beam, top strip plus apron, not glued so not composite).
-            "top_span_mm": L - 2 * inset - s,
-            "top_span_note": "between the legs, over the front apron",
-            "top_helpers": ["apron-1"],
+            "top_span_mm": top_span,
+            "top_span_note": top_note,
+            "top_helpers": helpers,
+            "drawers": [d.info | {"mover": d.mover.id} for d in drawers],
         },
+        movers=[d.mover for d in drawers],
     )
+    return asm
+
+
+def runner_room(ctx: Context, behind_front: float) -> int:
+    """Board length the drawer sides need: the runner that fits behind the front (front thickness included)."""
+    from .fronts import runner_length
+
+    return runner_length(ctx, behind_front)

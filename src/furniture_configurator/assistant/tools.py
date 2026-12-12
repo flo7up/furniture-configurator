@@ -37,6 +37,16 @@ def spec_fields(cat: Catalog) -> dict[str, dict[str, Any]]:
         "leg_section_mm": nullable("integer", "Square leg section in mm (framed styles)."),
         "leg_inset_mm": nullable("integer", "How far the legs sit in from the top's edge."),
         "sit_on": nullable("boolean", "Children may sit or stand on the top: it is then checked as a seat."),
+        "drawers": nullable(
+            "integer",
+            "Drawers under the top, side by side at the front (frame styles that list 'drawers' in their controls). "
+            "0 removes them.",
+        ),
+        "drawer_travel_mm": nullable(
+            "integer",
+            "How far the drawers may open. 0 = automatic: as far as the runners go while the open-drawer tip check "
+            "passes (a travel stop is fitted when needed). Leave null unless the person asks.",
+        ),
         "tier": nullable("string", "Cost level.", enum=tiers),
     }
 
@@ -55,6 +65,8 @@ class SpecChanges(BaseModel):
     leg_section_mm: int | None = None
     leg_inset_mm: int | None = None
     sit_on: bool | None = None
+    drawers: int | None = None
+    drawer_travel_mm: int | None = None
     tier: str | None = None
 
 
@@ -108,7 +120,7 @@ class DesignSession:
             old = self.cat.options[data["option"]].design
             if "sit_on" in t.controls and old is not None and "sit_on" in old.controls:
                 keep["sit_on"] = data.get("sit_on", False)
-            for key in ("length_mm", "width_mm", "height_mm", "shelves", "leg_section_mm"):
+            for key in ("length_mm", "width_mm", "height_mm", "shelves", "leg_section_mm", "drawers"):
                 lo, hi = t.limits.get(key, (None, None))
                 value = data.get(key)
                 if value is not None and lo is not None and lo <= value <= hi:
@@ -118,6 +130,8 @@ class DesignSession:
             data = keep
             notes.append("Switched style; sizes the new style does not allow went back to its defaults.")
         data.update(given)
+        if data.get("drawer_travel_mm") == 0 or not data.get("drawers"):
+            data["drawer_travel_mm"] = None  # automatic
         tiers = {t.id for t in self.cat.materials.tiers}
         if data.get("tier") not in (None, *tiers):
             raise ToolError(f"Unknown tier {data['tier']}. Use one of {sorted(tiers)}.")
@@ -167,7 +181,10 @@ def summary(r: dict[str, Any]) -> dict[str, Any]:
                          for c in checks if c["status"] == "warn"],
             "passed": sum(1 for c in checks if c["status"] == "pass"),
         },
-        "measurements": [f"{m['label']}: {m['value_mm']:g} mm" for m in r.get("measurements", [])],
+        "measurements": [
+            f"{m['label']}: {m['value_mm']:g} mm" + (f" ({m['note']})" if m.get("note") else "")
+            for m in r.get("measurements", [])
+        ],
         "cost_levels": [
             {"id": t["id"], "label": t["label"], "materials": t.get("materials", {}),
              "total": money(t.get("total")), "buildable": t.get("ok", False), "reason": t.get("reason", "")}

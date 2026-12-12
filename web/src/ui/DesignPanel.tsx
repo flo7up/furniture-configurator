@@ -19,7 +19,23 @@ export interface Values {
   tier: string;
   leg_section_mm: number | null;
   leg_inset_mm: number;
+  drawers: number | null;
   species: Record<string, string>;
+}
+
+/** What the drawers came out as: inside size and how far they open (a travel stop when the piece could tip). */
+function DrawerNote({ result }: { result: DesignResult | null }) {
+  const m = (id: string) => result?.measurements?.find((x) => x.id === id);
+  const inside = m("drawer_inside");
+  const travel = m("drawer_travel");
+  if (!inside || !travel) return null;
+  const stop = travel.note.includes("stop");
+  return (
+    <p className="field-note">
+      Inside {inside.note}. Opens {travel.value_mm} mm
+      {stop ? ": a travel stop keeps a child leaning on it from tipping the piece." : " on soft-close runners."}
+    </p>
+  );
 }
 
 function Slider({
@@ -246,6 +262,26 @@ export function DesignPanel({
           </div>
         )}
       </section>
+
+      {has("drawers") && values.drawers !== null && lim.drawers && (
+        <section>
+          <h3>Drawers</h3>
+          <div className="field">
+            <div className="seg">
+              {Array.from({ length: lim.drawers[1] - lim.drawers[0] + 1 }, (_, k) => lim.drawers[0] + k).map((n) => (
+                <button
+                  key={n}
+                  className={values.drawers === n ? "active" : ""}
+                  onClick={() => update({ drawers: n, drawer_travel_mm: null })}
+                >
+                  {n === 0 ? "None" : n}
+                </button>
+              ))}
+            </div>
+            {values.drawers > 0 && <DrawerNote result={result} />}
+          </div>
+        </section>
+      )}
 
       {(has("leg_section_mm") || has("leg_inset_mm")) && (
         <section>

@@ -23,6 +23,11 @@ class DesignSpec(BaseModel):
     species: dict[str, str] = Field(default_factory=dict, description="Per-role species override")
     leg_section_mm: int | None = None
     leg_inset_mm: int | None = None
+    drawers: int | None = Field(default=None, description="Drawers under the top, side by side at the front")
+    drawer_travel_mm: int | None = Field(
+        default=None,
+        description="How far the drawers open; unset = as far as the runners allow while the tip check passes",
+    )
     shop: str = "hornbach-ch"
 
 
@@ -51,6 +56,7 @@ def with_defaults(spec: DesignSpec, cat: Catalog) -> DesignSpec:
             "width_mm": pick("width_mm"),
             "height_mm": pick("height_mm") if t.height_from == "free" else None,
             "shelves": pick("shelves") if "shelves" in t.limits else None,
+            "drawers": pick("drawers", 0) if "drawers" in t.limits else (spec.drawers or None),
             "tier": pick("tier"),
             "leg_inset_mm": spec.leg_inset_mm if spec.leg_inset_mm is not None else t.leg_inset_mm,
             # a bench is always checked as a seat; other products only when the user says so
@@ -63,6 +69,7 @@ def label(t: DesignTemplate, key: str) -> str:
     defaults = {
         "length_mm": "Length", "width_mm": "Depth", "height_mm": "Height", "shelves": "Shelves",
         "leg_inset_mm": "Leg inset", "leg_section_mm": "Leg section", "size_mark": "Size mark",
+        "drawers": "Drawers", "drawer_travel_mm": "Drawer travel",
     }
     return t.labels.get(key, defaults.get(key, key))
 
@@ -76,19 +83,25 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
         return [str(e)]
     if t.size_marks and spec.size_mark not in t.size_marks:
         errors.append(f"Size mark {spec.size_mark} is not offered for {option.id} (choose {t.size_marks})")
-    for key in ("length_mm", "width_mm", "height_mm", "leg_inset_mm", "shelves"):
+    for key in ("length_mm", "width_mm", "height_mm", "leg_inset_mm", "shelves", "drawers"):
         lo, hi = t.limits.get(key, (None, None))
         value = getattr(spec, key)
         if lo is None or value is None:
             continue
         if not lo <= value <= hi:
-            unit = "" if key == "shelves" else " mm"
+            unit = "" if key in ("shelves", "drawers") else " mm"
             errors.append(f"{label(t, key)} {value}{unit} is outside {lo}-{hi}{unit}")
     if spec.width_mm is not None and spec.length_mm is not None and spec.width_mm > spec.length_mm:
         errors.append(
             f"{label(t, 'width_mm')} must not exceed {label(t, 'length_mm').lower()} "
             "(the grain runs along the length)"
         )
+    if spec.drawers and "drawers" not in t.limits:
+        errors.append(f"The {t.name} style ({option.id}) cannot take drawers yet")
+    if not spec.drawers and spec.drawer_travel_mm is not None:
+        errors.append(f"{option.id} has no drawers, so it has no drawer travel")
+    if spec.drawer_travel_mm is not None and spec.drawer_travel_mm <= 0:
+        errors.append("Drawer travel must be more than 0 mm")
     if spec.sit_on and t.height_from == "free":
         errors.append(f"{option.id} is not a seat or table, so it cannot be checked for sitting on")
     if spec.tier not in {x.id for x in cat.materials.tiers}:

@@ -263,3 +263,29 @@ stock_parts:
   notes: Pick plugs that suit the wall (masonry, concrete or plasterboard)
   source: Hornbach CH listing 8244917
 
+- id: CP-31
+  category: Fitting
+  item: Schubladenschiene Vollauszug mit Dämpfung (ball-bearing drawer runner, full extension, soft close)
+  standard_sizes: 300 / 350 / 400 / 450 / 500 mm long, 45 mm high, 12.7 mm side space, sold as a pair
+  material_grade: Steel, ball bearings; 35 kg per pair
+  used_in:
+  - CN-22
+  notes: Has an end stop and an anti-roll-out catch, so a child cannot pull the drawer out
+  source: Hornbach CH listings 8663041 (300), 8663043 (400), 8663045 (500) (Hettich)
+- id: CP-32
+  category: Sheet
+  solid_wood: false
+  item: Sperrholz Buche 6 mm (drawer bottoms)
+  standard_sizes: 1200x600x6 (Fixmass)
+  material_grade: Beech plywood
+  used_in: []
+  notes: The one plywood part; thin solid wood would split or swell as a drawer bottom
+  source: Hornbach CH listing 6571167
+- id: CP-33
+  category: Fitting
+  item: Möbelknopf Holz (wooden knob)
+  standard_sizes: Ø 40 x 28 mm with screw
+  material_grade: Pine, unfinished (oil it with the rest)
+  used_in:
+  - CN-23
+  source: Hornbach CH listing 8095217

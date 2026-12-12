@@ -26,6 +26,9 @@ export const IconRuler = (p: SVGProps<SVGSVGElement>) => (
 export const IconChair = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="M6 11h12M7 11v9M17 11v9M7 15h10" /></svg>
 );
+export const IconDrawer = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><rect x="3" y="5" width="18" height="6" rx="1" /><path d="M5 11v8h14v-8" /><path d="M10 15h4" /></svg>
+);
 export const IconReset = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="M4 12a8 8 0 1 0 2.3-5.6" /><path d="M4 4v4h4" /></svg>
 );

@@ -59,6 +59,26 @@ class Joint:
 
 
 @dataclass
+class Mover:
+    """Parts that move together when the piece is used: a drawer slides, a door or flap swings.
+
+    slide: the parts move `travel_mm` along `axis` (a unit vector) when fully open.
+    hinge: the parts turn `angle_deg` about the line through `origin` along `axis` (right-hand rule).
+    """
+
+    id: str
+    kind: Literal["slide", "hinge"]
+    label: str
+    parts: list[str]
+    joints: list[str] = field(default_factory=list)  # hardware that moves with the parts (knobs, stops)
+    axis: Vec = (0.0, -1.0, 0.0)
+    travel_mm: float = 0.0
+    origin: Vec = (0.0, 0.0, 0.0)
+    angle_deg: float = 0.0
+    params: dict = field(default_factory=dict)
+
+
+@dataclass
 class Measurement:
     id: str
     label: str
@@ -80,6 +100,7 @@ class Assembly:
     measurements: list[Measurement] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     analysis: dict = field(default_factory=dict)  # structure-specific geometry the checks read
+    movers: list[Mover] = field(default_factory=list)
 
     def measurement(self, mid: str) -> float | None:
         return next((m.value_mm for m in self.measurements if m.id == mid), None)

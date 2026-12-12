@@ -12,6 +12,19 @@ connections:
   min_thickness: 15 mm
   kid_notes: Countersink and plug or cap screw heads
   source: Typical practice
+  hardware:
+  - component: wood-screw-4x16
+    label: Wood screw 4 x 16 mm
+    stock: CP-28
+    qty: 4
+    length_mm: 16
+    through_mm: 0
+    into: rail
+  - component: wood-glue-d3
+    label: Wood glue D3
+    stock: CP-20
+    qty: 1
+    consumable: true
 - id: CN-02
   connection: Dowel joint
   shop_term: Holzdübel geriffelt
@@ -188,6 +201,23 @@ connections:
   min_thickness: 15 mm
   kid_notes: Inside only; edges need covering
   source: OBI (Hettich) listing
+  hardware:
+  - component: anchor-angle
+    label: Steel angle
+    stock: CP-16
+    qty: 1
+  - component: wood-screw-4x16
+    label: Wood screw 4 x 16 mm
+    stock: CP-28
+    qty: 4
+    length_mm: 16
+    through_mm: 1.5
+    into: rail
+  params:
+    angle_size_mm: [32, 32, 40]
+    holes:
+    - {d_mm: 3, depth_mm: 12, open: false}
+    params_source: Angle size from Hornbach CH listing 6826230 (Hettich Verbindungswinkel)
 - id: CN-10
   connection: Flat plate connector
   shop_term: Verbindungsblech
@@ -391,3 +421,94 @@ connections:
     holes:
     - {d_mm: 3, depth_mm: 12, open: false}
     params_source: Typical practice; angle size from Hornbach CH listing 8244917
+- id: CN-22
+  connection: Drawer runner, ball-bearing, full extension, soft close
+  shop_term: Schubladenschiene Vollauszug mit Dämpfung
+  hardware_spec: One runner per side, screwed to the bearer (or cabinet side) and to the drawer side
+  drilling: Pilot holes only; screw positions from the runner's leaflet
+  strength: 35 kg per pair (Hettich listing)
+  knock_down: 'Yes'
+  tool_tier: T0
+  min_thickness: Drawer sides 12 mm+
+  kid_notes: >-
+    End stop and anti-roll-out catch keep the drawer in; soft close stops fingers being slammed.
+    A travel stop (CN-24) can make it open less far when the piece could tip
+  source: Hornbach CH listings 8663041, 8663043, 8663045 (Hettich Vollauszug mit Anschlagdämpfung)
+  hardware:
+  - component: drawer-runner-{length}
+    label: Drawer runner pair {length} mm
+    stock: CP-31
+    qty: 1
+  - component: wood-screw-4x16
+    label: Wood screw 4 x 16 mm
+    stock: CP-28
+    qty: 12
+    length_mm: 16
+    through_mm: 1.5
+    into: rail
+  params:
+    lengths_mm: [300, 400, 500]   # lengths with a price at the shop; 350 and 450 exist too (8663042, 8663044)
+    depth_extra_mm: 4             # free depth behind the front needed beyond the runner length
+    side_space_mm: 12.7           # per side, between the drawer side and the bearer
+    height_mm: 45
+    min_side_mm: 45               # drawer side at least as high as the runner
+    bottom_space_mm: 3            # the box floats this far above the opening's floor
+    travel: full                  # opens by the runner length
+    load_kg: 35
+    params_source: >-
+      Lengths, minimum depth and load from the Hornbach CH listings; 45 mm height and 12.7 mm side space are
+      typical for this runner type, check the leaflet in store
+- id: CN-23
+  connection: Wooden knob
+  shop_term: Möbelknopf Holz
+  hardware_spec: Wooden knob screwed from the inside of the front
+  drilling: One through hole for the knob screw
+  strength: '-'
+  knock_down: 'Yes'
+  tool_tier: T0
+  min_thickness: '-'
+  kid_notes: Round, no sharp edges; nothing to catch clothes on
+  source: Hornbach CH listing 8095217
+  hardware:
+  - component: knob-wood-40
+    label: Wooden knob 40 mm
+    stock: CP-33
+    qty: 1
+  params:
+    diameter_mm: 40
+    projection_mm: 28
+    max_drawer_width_for_one_mm: 600
+    holes:
+    - {d_mm: 4, depth_mm: 0, open: false}
+    params_source: Knob size from the Hornbach CH listing
+- id: CN-24
+  connection: Drawer travel stop
+  shop_term: Anschlagklotz + Vorreiber (stop block and turn button, from offcuts)
+  hardware_spec: >-
+    A small block glued and screwed under the top, and a turn button on the drawer back that is turned up
+    after the drawer is in. The drawer then opens only until the button meets the block
+  drilling: Pilot holes only
+  strength: Low (stops a child pulling the drawer far out, carries no load)
+  knock_down: 'Yes'
+  tool_tier: T0
+  min_thickness: '-'
+  kid_notes: Keeps a drawer from opening so far that a child leaning on it could tip the piece (FR-07)
+  source: Typical cabinet-making practice
+  hardware:
+  - component: wood-screw-4x16
+    label: Wood screw 4 x 16 mm
+    stock: CP-28
+    qty: 2
+    length_mm: 16
+    through_mm: 12
+    into: surface
+  - component: wood-glue-d3
+    label: Wood glue D3
+    stock: CP-20
+    qty: 1
+    consumable: true
+  params:
+    block_mm: [40, 20, 12]   # length x width x height, cut from an offcut
+    button_mm: [60, 20, 12]  # turn button: length x width x thickness, one screw near one end
+    back_drop_mm: 15         # the drawer back is this much lower than the sides so it passes the block
+

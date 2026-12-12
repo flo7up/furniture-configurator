@@ -47,6 +47,27 @@ top_sag:
   basis: project
   source: Simple beam model; span/300 and the strength factor are project values
 
+# FR-07 Tip-over with the drawers open: every drawer fully open and filled, a vertical force on the
+# middle of the front edge of the worst drawer.
+drawer_tip:
+  rule: FR-07
+  vertical_n: 200             # pressing down on the open drawer
+  contents_kg_per_dm3: 0.2    # drawers filled to this density
+  min_ratio: 1.0              # restoring moment / tipping moment
+  min_travel_mm: 120          # a travel stop shorter than this makes the drawer pointless: fail instead
+  basis: secondary
+  source: >-
+    EN 1730 clause 7.3 (stability of tables with extension elements: 200 N, drawers loaded with 0.2 kg/dm3) as
+    summarised in the CATAS requirements table; the load point on the drawer's front edge is the project's
+    conservative reading until the standard is bought
+
+# SF-02 Gaps around moving fronts (drawer fronts, doors, flaps).
+moving_gaps:
+  rule: SF-02
+  finger_band_mm: [8, 18]     # gaps in this band can trap fingers
+  basis: secondary
+  source: CATAS summary of CEN/TR 17202
+
 # FR-06 Shelf sag under books.
 shelf_sag:
   rule: FR-06

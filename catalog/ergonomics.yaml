@@ -99,3 +99,7 @@ functional_rules:
 - id: FR-06
   rule: Shelf sag
   description: A shelf loaded with books sags no more than 1.7 mm per metre of span (Sagulator target)
+- id: FR-07
+  rule: Open drawers and flaps
+  description: With every drawer open and filled, a child pressing down on the open drawer (or flap) must not tip the
+    piece; a travel stop limits how far a drawer opens when it would

@@ -108,8 +108,9 @@ class RoleSpec(_Base):
     preferred_section_mm: int | None = None
     height_mm: tuple[int, int] | None = None
     rule: str | None = None
-    kind: Literal["surface", "leg", "rail", "panel", "shelf"] | None = None
+    kind: Literal["surface", "leg", "rail", "panel", "shelf", "front", "drawer"] | None = None
     tier_role: str | None = None  # material tiers list species for top/legs/aprons; other roles borrow one
+    species: list[str] | None = None  # fixed species, whatever the tier (e.g. beech plywood drawer bottoms)
 
 
 class JointSpec(_Base):

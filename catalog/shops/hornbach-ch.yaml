@@ -360,3 +360,38 @@ items:
   url: https://www.hornbach.ch/de/p/remmers-hartwachsoel-farblos-375-ml/8842244/
   declared: [EN 71-3]
   note: Listed as suitable for children's toys; the hornbach.de listing shows an EN 71-3 seal. Check the can.
+# Drawers (added 2026-12-12). Article numbers and prices from hornbach.ch search results; no product
+# page URL recorded, search the article number on hornbach.ch.
+- sku: '6571167'
+  stock: CP-32
+  name: Sperrholz Buche Fixmass 1200 x 600 x 6 mm
+  species: Buche
+  size_mm: [1200, 600, 6]
+  price: 24.60
+- sku: '8663041'
+  stock: CP-31
+  component: drawer-runner-300
+  name: Hettich Schubladenschiene Vollauszug mit Anschlagdämpfung 300 mm, 1 Paar
+  pack: 1
+  price: 47.95
+  note: Needs at least 304 mm free depth behind the front; 35 kg per pair
+- sku: '8663043'
+  stock: CP-31
+  component: drawer-runner-400
+  name: Hettich Schubladenschiene Vollauszug mit Anschlagdämpfung 400 mm, 1 Paar
+  pack: 1
+  price: 53.90
+  note: Needs at least 404 mm free depth behind the front; 35 kg per pair
+- sku: '8663045'
+  stock: CP-31
+  component: drawer-runner-500
+  name: Hettich Schubladenschiene Vollauszug mit Anschlagdämpfung 500 mm, 1 Paar
+  pack: 1
+  price: 59.90
+  note: Needs at least 504 mm free depth behind the front; 35 kg per pair
+- sku: '8095217'
+  stock: CP-33
+  component: knob-wood-40
+  name: Möbelknopf Holz Kiefer roh Ø 40 x 28 mm
+  pack: 1
+  price: 1.85

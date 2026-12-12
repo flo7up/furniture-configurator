@@ -62,7 +62,16 @@ def _context(spec: DesignSpec, cat: Catalog) -> Context:
 def _build_core(spec: DesignSpec, cat: Catalog) -> tuple[Context, Assembly, list[CheckResult]]:
     ctx = _context(spec, cat)
     asm = generate(ctx)
-    return ctx, asm, checks_engine.run(asm, ctx)
+    results = checks_engine.run(asm, ctx)
+    # Drawers with no travel chosen open as far as the runners allow while FR-07 passes: when a full
+    # opening could tip the piece, fit a travel stop at the longest safe travel and build again.
+    if spec.drawers and spec.drawer_travel_mm is None:
+        safe = checks_engine.safe_drawer_travel(asm, ctx)
+        if safe is not None and safe >= cat.checks["drawer_tip"]["min_travel_mm"]:
+            ctx.auto["drawer_travel_mm"] = safe
+            asm = generate(ctx)
+            results = checks_engine.run(asm, ctx)
+    return ctx, asm, results
 
 
 def _material_summary(asm: Assembly, cat: Catalog) -> dict[str, str]:
@@ -210,6 +219,7 @@ def to_json(r: DesignResult, cat: Catalog) -> dict[str, Any]:
             },
             "parts": [_part_json(p, cat) for p in a.parts],
             "joints": [_joint_json(j) for j in a.joints],
+            "movers": [asdict(m) for m in a.movers],
             "measurements": [asdict(m) for m in a.measurements],
             "notes": a.notes,
         }
