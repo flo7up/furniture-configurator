@@ -4,10 +4,10 @@ from furniture_configurator.catalog import Catalog
 def test_catalog_loads_and_references_resolve():
     cat = Catalog.load()
     assert len(cat.structures) == 16
-    assert len(cat.connections) == 21
-    assert len(cat.stock_parts) == 30
+    assert len(cat.connections) == 28
+    assert len(cat.stock_parts) == 39
     assert set(cat.products) == {"play-table", "desk", "bench", "shelf"}
-    assert {o for o in cat.options if cat.options[o].design} >= {"PT-A", "PT-B", "DK-A", "DK-B", "BN-A", "BN-B", "SH-A"}
+    assert {o for o in cat.options if cat.options[o].design} >= {"PT-A", "PT-B", "DK-A", "DK-B", "BN-A", "BN-B", "SH-A", "SH-B"}
     assert cat.errors == []
 
 
@@ -24,6 +24,15 @@ def test_size_mark_0_has_no_verified_heights():
     except ValueError:
         return
     raise AssertionError("size mark 0 should not have heights until verified")
+
+
+def test_size_marks_carry_a_rising_stature_band_for_the_size_figures():
+    cat = Catalog.load()
+    marks = sorted(cat.size_marks.values(), key=lambda m: m.size_mark)
+    bands = [m.stature_mm for m in marks]
+    assert all(b is not None and b[0] < b[1] for b in bands)
+    assert [b[0] for b in bands] == sorted(b[0] for b in bands)
+    assert [b[1] for b in bands] == sorted(b[1] for b in bands)
 
 
 def test_play_table_options_use_kid_suitable_structures():

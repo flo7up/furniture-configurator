@@ -2,7 +2,7 @@ import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, type MutableRefObject } from "react";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import type { CatalogInfo, ModelResult, PartData, Vec3 } from "../types";
+import type { CatalogInfo, ModelResult, MoverData, PartData, Vec3 } from "../types";
 import { JointGlyph } from "./Joints";
 import { END_V_M, TEX_LENGTH_M, pieceCentres, texWidth, woodForm, woodMaterials } from "./wood";
 
@@ -26,6 +26,7 @@ export interface ViewState {
   fail: Set<string>; // parts named by a failing check, drawn in red
   joints: Set<string> | null; // hardware drawn; null = all
   labels: boolean;
+  open?: number; // drawers, doors and flaps: target 0 closed .. 1 open (only when assembled)
 }
 
 /** Live positions and explode factors, written once per frame before anything reads them. */
@@ -34,6 +35,38 @@ export interface LiveState {
   position: Map<string, THREE.Vector3>;
   /** How far the whole model is raised so exploded parts never sink through the floor. */
   lift: number;
+  /** Parts and joints on an open drawer, door or flap: turn `q` about `pivot`, then move by `offset`. */
+  moved?: Map<string, Moved>;
+}
+
+export interface Moved {
+  q: THREE.Quaternion;
+  pivot: THREE.Vector3;
+  offset: THREE.Vector3;
+}
+
+/** A direction in the API frame (z up, front is -y) as a three.js unit vector. */
+const dirThree = (v: Vec3) => new THREE.Vector3(v[0], v[2], -v[1]).normalize();
+
+/** Where a mover's parts are when it is open by `o` (0..1). */
+export function moverPose(m: MoverData, o: number, out?: Moved): Moved {
+  const r = out ?? { q: new THREE.Quaternion(), pivot: new THREE.Vector3(), offset: new THREE.Vector3() };
+  const axis = dirThree(m.axis);
+  if (m.kind === "slide") {
+    r.q.identity();
+    r.pivot.set(0, 0, 0);
+    r.offset.copy(axis).multiplyScalar(m.travel_mm * M * o);
+  } else {
+    r.q.setFromAxisAngle(axis, ((m.angle_deg * Math.PI) / 180) * o);
+    r.pivot.copy(toThree(m.origin));
+    r.offset.set(0, 0, 0);
+  }
+  return r;
+}
+
+/** Apply a pose to a point in place. */
+export function applyPose(v: THREE.Vector3, p: Moved) {
+  return v.sub(p.pivot).applyQuaternion(p.q).add(p.pivot).add(p.offset);
 }
 
 function hashId(id: string) {
@@ -131,6 +164,7 @@ function PartMesh({
     [sizeKey, part.grain, part.id, part.species, part.stock_category, radiusMm],
   );
   useEffect(() => () => geom.dispose(), [geom]);
+  const baseQ = useMemo(() => new THREE.Quaternion().setFromEuler(rot), [rot]);
 
   const gl = useThree((s) => s.gl);
   const form = woodForm(part.stock_category);
@@ -154,6 +188,9 @@ function PartMesh({
     if (!mesh) return;
     const p = live.current.position.get(part.id);
     if (p) mesh.position.copy(p);
+    const moved = live.current.moved?.get(part.id);
+    if (moved) mesh.quaternion.copy(moved.q).multiply(baseQ);
+    else mesh.quaternion.copy(baseQ);
     // Tint the wood itself (the map is multiplied by the colour) and add a little glow, so the
     // highlight reads under filmic tone mapping on light and dark species alike.
     let tint = WHITE;
@@ -196,6 +233,7 @@ function PartMesh({
 
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const DURATION = 1.05; // seconds for one explode or assemble move
+const OPEN_DURATION = 0.9; // seconds to open or close the drawers, doors and flaps
 const STAGGER = 0.38; // share of the move spent starting parts one after another
 
 /**
@@ -206,6 +244,21 @@ const STAGGER = 0.38; // share of the move spent starting parts one after anothe
 function useExplode(result: ModelResult, view: ViewState, live: MutableRefObject<LiveState>) {
   const invalidate = useThree((s) => s.invalidate);
   const state = useRef({ from: new Map<string, number>(), to: 0, t: 1 });
+  const opening = useRef({ from: 0, to: 0, t: 1, now: 0 });
+  const openTarget = view.explode > 0.05 ? 0 : (view.open ?? 0);
+  const movers = useMemo(() => result.movers ?? [], [result.movers]);
+  const byMover = useMemo(() => {
+    const parts = new Map<string, MoverData>();
+    for (const m of movers) for (const id of [...m.parts, ...m.joints]) parts.set(id, m);
+    return parts;
+  }, [movers]);
+  useEffect(() => {
+    const o = opening.current;
+    o.from = o.now;
+    o.to = openTarget;
+    o.t = view.instant ? 1 : 0;
+    invalidate();
+  }, [openTarget, view.instant, invalidate]);
   const order = useMemo(() => {
     const mags = result.parts.map((p) => [p.id, Math.hypot(...p.explode)] as const);
     const out = [...mags].sort((a, b) => b[1] - a[1]).map(([id]) => id);
@@ -230,6 +283,16 @@ function useExplode(result: ModelResult, view: ViewState, live: MutableRefObject
   useFrame((_, dt) => {
     const s = state.current;
     if (s.t < 1) s.t = Math.min(1, s.t + Math.min(dt, 0.1) / DURATION);
+    const o = opening.current;
+    if (o.t < 1) o.t = Math.min(1, o.t + Math.min(dt, 0.1) / OPEN_DURATION);
+    o.now = o.from + (o.to - o.from) * easeInOutCubic(o.t);
+    if (!live.current.moved) live.current.moved = new Map();
+    const moved = live.current.moved;
+    moved.clear();
+    if (o.now > 1e-4) {
+      const poses = new Map(movers.map((m) => [m.id, moverPose(m, o.now)]));
+      for (const [id, m] of byMover) moved.set(id, poses.get(m.id)!);
+    }
     let mean = 0;
     let any = false;
     for (const p of result.parts) {
@@ -245,6 +308,8 @@ function useExplode(result: ModelResult, view: ViewState, live: MutableRefObject
         let v = live.current.position.get(p.id);
         if (!v) live.current.position.set(p.id, (v = new THREE.Vector3()));
         v.copy(b.c).addScaledVector(b.e, f);
+        const pose = moved.get(p.id);
+        if (pose) applyPose(v, pose);
       }
       mean += f;
       any = true;
@@ -258,7 +323,7 @@ function useExplode(result: ModelResult, view: ViewState, live: MutableRefObject
     }
     const sink = Math.max(0, -bottom);
     live.current.lift = sink + Math.min(0.012, sink);
-    if (s.t < 1) invalidate();
+    if (s.t < 1 || o.t < 1) invalidate();
   }, -1);
 }
 

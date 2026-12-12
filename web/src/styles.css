@@ -404,6 +404,64 @@ a.btn {
   color: #3f6b57;
   border-color: #bfd6ca;
 }
+.dim.figure {
+  color: var(--muted);
+  font-weight: 550;
+}
+.fig-wrap {
+  position: relative;
+}
+.fig-menu {
+  position: absolute;
+  top: 46px;
+  left: 0;
+  width: 250px;
+  padding: 10px 12px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 5;
+}
+.fig-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+.fig-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  min-height: 30px;
+}
+.fig-row select {
+  margin-left: auto;
+  max-width: 132px;
+  font-size: 12.5px;
+  padding: 3px 4px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #fff;
+}
+.fig-note {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.fig-reset {
+  align-self: flex-start;
+  font-size: 12.5px;
+  color: var(--accent);
+  background: none;
+  border: none;
+  padding: 2px 0;
+  cursor: pointer;
+}
 .tip {
   display: flex;
   flex-direction: column;
@@ -2011,6 +2069,10 @@ input[type="range"]::-moz-range-thumb {
 .stage-step {
   z-index: 3;
 }
+/* Its popovers (size figures) open over the camera row below it. */
+.stage-tools {
+  z-index: 4;
+}
 
 /* ---- details panel and summary actions -------------------------------------------------------- */
 .tabs .tabs-close {
@@ -3205,4 +3267,81 @@ input[type="range"]::-moz-range-thumb {
   background: transparent;
   font: inherit;
   cursor: pointer;
+}
+.field-note {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+/* ---- how you build (build preferences) ------------------------------------------------------- */
+.how .switch + .switch {
+  margin-top: 12px;
+}
+.pref-report {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.pref-report li + li {
+  margin-top: 6px;
+}
+.pref-report li {
+  padding-left: 16px;
+  position: relative;
+}
+.pref-report li::before {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.pref-report li.changed::before {
+  content: "✓";
+  color: var(--accent);
+}
+.pref-report li.kept::before {
+  content: "·";
+  font-weight: 700;
+  color: var(--muted);
+}
+
+/* Fronts per compartment (shelf with fronts): a small elevation, top compartment first */
+.fronts {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.fronts li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fronts-n {
+  width: 18px;
+  flex: none;
+  text-align: right;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.side .seg.fronts-seg {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.seg.fronts-seg button {
+  flex: 1;
+  justify-content: center;
+  height: 28px;
+  padding: 0 4px;
+  font-size: 12px;
+  white-space: nowrap;
 }

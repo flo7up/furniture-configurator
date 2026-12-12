@@ -1,0 +1,82 @@
+# Build preferences the user can switch on (design spec field `prefs`).
+#
+# Each preference avoids connections with one property (`avoid`):
+#   metal        the connection needs bought metal fittings (connections.yaml `metal`)
+#   other_shop   a fitting is not stocked by the main shop
+#   power_tools  the connection cannot be done well without a power tool (connections.yaml `power_tools`)
+#   above_t0     the connection needs more than tool tier T0
+# A design option lists alternative connections per joint (design.alternatives). The first alternative that
+# breaks fewer of the active preferences replaces the default; what stays is reported with the joint's
+# keep_note. `tools` renames tools in the build manual; `tips` are added before the first step.
+preferences:
+- id: wood
+  label: Wooden joints instead of metal fittings
+  short: Wood joints
+  help: >-
+    Dowels and glue instead of brackets, wooden runners instead of metal slides. Screws and glue stay, and a
+    few fittings stay where wood cannot do the job; the design says which.
+  avoid: metal
+  avoids: metal fittings
+- id: one_shop
+  label: Everything from one store
+  short: One store
+  help: >-
+    Every part comes from the main store, so one trip is enough. Joints switch to parts that store stocks;
+    anything it does not stock is marked so you can ask for an equivalent.
+  avoid: other_shop
+  avoids: a second shop
+- id: hand_tools
+  label: No power tools
+  short: Hand tools
+  help: >-
+    The store's saw makes every straight cut. You drill pilot and dowel holes with a hand drill and drive the
+    screws with a screwdriver.
+  avoid: power_tools
+  avoids: power tools
+  tools:
+    Drill/driver: [Hand drill (crank), Screwdriver]
+    Hand saw or jigsaw: Hand saw
+    Saw: Hand saw
+  tips:
+  - >-
+    A hand drill (Handbohrer, the crank kind) drills pilot and dowel holes well; clamp a wooden block with a
+    straight hole next to the mark as a guide to keep a dowel hole square.
+  - Rub screw threads on a candle before you drive them by hand; they go in with half the effort.
+- id: beginner
+  label: First build (beginner-friendly)
+  short: Beginner
+  help: >-
+    Simpler joints where the design allows, extra tips in the build guide, and a dry fit before anything is
+    glued.
+  avoid: above_t0
+  avoids: joints beyond simple screwing
+  tips:
+  - Read the whole guide once before you start, and lay out every part with its pencil mark facing up.
+  - >-
+    Dry-fit before you glue: put each assembly together without glue first, check it is square, then take it
+    apart and glue it the same way.
+  - >-
+    Pre-drill every screw hole. Wrap tape around the drill bit at the hole depth so you never drill through a
+    visible face.
+  - Wipe glue squeeze-out with a damp cloth straight away; dried glue keeps the oil out and shows as pale spots.
+
+# Plain names for the joints a design option defines, for the preferences report and the build guide.
+joint_labels:
+  leg_frame: Legs to aprons
+  leg_top: Legs to the top
+  top_fixing: Top fixing
+  floor: Feet
+  bearer_end: Drawer bearers
+  drawer_runner: Drawer runners
+  drawer_box: Drawer boxes
+  drawer_bottom: Drawer bottoms
+  knob: Knobs
+  drawer_stop: Drawer stops
+  rail_end: Rails to end panels
+  fixed_shelf: Fixed shelves
+  rail: Back rails
+  loose_shelf: Loose shelves
+  wall: Wall anchor
+  door_hinge: Door hinges
+  flap_down: Flap that opens down
+  flap_up: Flap that opens up

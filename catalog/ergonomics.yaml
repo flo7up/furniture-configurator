@@ -7,17 +7,21 @@
 #                   ages 7-11). Size marks 1-2 and 6-7 are extrapolated (project estimate).
 #   body_mass_kg  = CDC 2000 growth charts, weight-for-age, boys, 95th percentile at the upper age
 #                   of the band (wtage.csv). Size mark 7 uses age 20.
+#   stature_mm    = body height band of the size mark as commonly quoted from EN 1729-1 Table A.1
+#                   (secondary; check against the standard). Used for the size figures in the 3D view.
 size_marks:
 - size_mark: 0
   colour: White
   age_indication: Under 4 years
   source: 'Size mark and colour: SATRA. Heights not in sources found - check EN 1729-1'
+  stature_mm: [800, 950]
 - size_mark: 1
   colour: Orange
   age_indication: 3-4 years
   seat_height_mm: 260
   table_height_mm: 460
   source: Officeboffins EN 1729 guide; SATRA
+  stature_mm: [930, 1160]
   knee_rise_mm: 65
   body_mass_kg: 20
 - size_mark: 2
@@ -26,6 +30,7 @@ size_marks:
   seat_height_mm: 310
   table_height_mm: 530
   source: Officeboffins EN 1729 guide; SATRA
+  stature_mm: [1080, 1210]
   knee_rise_mm: 70
   body_mass_kg: 24
 - size_mark: 3
@@ -34,6 +39,7 @@ size_marks:
   seat_height_mm: 350
   table_height_mm: 590
   source: Officeboffins EN 1729 guide; SATRA
+  stature_mm: [1190, 1420]
   knee_rise_mm: 75
   body_mass_kg: 31
 - size_mark: 4
@@ -42,6 +48,7 @@ size_marks:
   seat_height_mm: 380
   table_height_mm: 640
   source: Officeboffins EN 1729 guide; SATRA
+  stature_mm: [1330, 1590]
   knee_rise_mm: 95
   body_mass_kg: 46
 - size_mark: 5
@@ -50,6 +57,7 @@ size_marks:
   seat_height_mm: 430
   table_height_mm: 710
   source: Officeboffins EN 1729 guide; SATRA
+  stature_mm: [1460, 1765]
   knee_rise_mm: 110
   body_mass_kg: 66
 - size_mark: 6
@@ -58,6 +66,7 @@ size_marks:
   seat_height_mm: 460
   table_height_mm: 760
   source: Officeboffins EN 1729 guide; SATRA
+  stature_mm: [1590, 1880]
   knee_rise_mm: 115
   body_mass_kg: 92
 - size_mark: 7
@@ -66,6 +75,7 @@ size_marks:
   seat_height_mm: 510
   table_height_mm: 822
   source: VS sizing chart (51 cm seat; 32 3/8 in table)
+  stature_mm: [1740, 2070]
   knee_rise_mm: 120
   body_mass_kg: 96
 functional_rules:
@@ -89,3 +99,10 @@ functional_rules:
 - id: FR-06
   rule: Shelf sag
   description: A shelf loaded with books sags no more than 1.7 mm per metre of span (Sagulator target)
+- id: FR-07
+  rule: Open drawers and flaps
+  description: With every drawer open and filled, a child pressing down on the open drawer (or flap) must not tip the
+    piece; a travel stop limits how far a drawer opens when it would
+- id: FR-08
+  rule: Flap load
+  description: A flap that opens down carries its own weight plus things put on it within its stays' rating

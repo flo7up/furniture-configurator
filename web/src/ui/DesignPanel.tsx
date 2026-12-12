@@ -19,7 +19,73 @@ export interface Values {
   tier: string;
   leg_section_mm: number | null;
   leg_inset_mm: number;
+  drawers: number | null;
+  fronts: string[] | null;
   species: Record<string, string>;
+  prefs: string[];
+}
+
+/** What the drawers came out as: inside size and how far they open (a travel stop when the piece could tip). */
+function DrawerNote({ result }: { result: DesignResult | null }) {
+  const m = (id: string) => result?.measurements?.find((x) => x.id === id);
+  const inside = m("drawer_inside");
+  const travel = m("drawer_travel");
+  if (!inside || !travel) return null;
+  const stop = travel.note.includes("stop");
+  return (
+    <p className="field-note">
+      Inside {inside.note}. Opens {travel.value_mm} mm
+      {stop ? ": a travel stop keeps a child leaning on it from tipping the piece." : " on soft-close runners."}
+    </p>
+  );
+}
+
+/** Build preferences: four switches, then what they changed and what stayed (and why). */
+function HowYouBuild({
+  catalog, values, result, update,
+}: {
+  catalog: CatalogInfo;
+  values: Values;
+  result: DesignResult | null;
+  update: (patch: Partial<DesignSpec>) => void;
+}) {
+  const prefs = catalog.preferences ?? [];
+  if (!prefs.length) return null;
+  const on = new Set(values.prefs);
+  const report = result?.preferences && result.spec.option === values.option ? result.preferences : null;
+  const toggle = (id: string, checked: boolean) => {
+    const next = prefs.map((p) => p.id).filter((p) => (p === id ? checked : on.has(p)));
+    update({ prefs: next });
+  };
+  return (
+    <section className="how">
+      <h3>How you build</h3>
+      {prefs.map((p) => (
+        <label key={p.id} className="switch">
+          <input type="checkbox" checked={on.has(p.id)} onChange={(e) => toggle(p.id, e.target.checked)} />
+          <span className="switch-track" aria-hidden />
+          <span>
+            <b>{p.label}</b>
+            <small>{p.help}</small>
+          </span>
+        </label>
+      ))}
+      {report && (report.changes.length > 0 || report.kept.length > 0) && (
+        <ul className="pref-report" aria-label="What your settings changed">
+          {report.changes.map((c) => (
+            <li key={"c" + c.joint} className="changed">
+              <b>{c.label}:</b> {c.now_name.toLowerCase()} instead of {c.was_name.toLowerCase()}
+            </li>
+          ))}
+          {report.kept.map((k) => (
+            <li key={"k" + k.joint} className="kept">
+              <b>{k.label} stays:</b> {k.note}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 function Slider({
@@ -73,7 +139,58 @@ function presetMatches(p: Preset, v: Values) {
     (p.length_mm === undefined || p.length_mm === v.length_mm) &&
     (p.width_mm === undefined || p.width_mm === v.width_mm) &&
     (p.height_mm === undefined || p.height_mm === v.height_mm) &&
-    (p.shelves === undefined || p.shelves === v.shelves)
+    (p.shelves === undefined || p.shelves === v.shelves) &&
+    (p.fronts === undefined || p.fronts.join() === alignFronts(v.fronts ?? [], (v.shelves ?? 2) - 1).join())
+  );
+}
+
+/** One front per compartment, as the server does it: a changed shelf count keeps the bottom end. */
+export function alignFronts(fronts: string[], n: number): string[] {
+  if (n <= 0) return [];
+  const padded = [...Array(Math.max(0, n - fronts.length)).fill("open"), ...fronts];
+  return padded.slice(padded.length - n);
+}
+
+const FRONT_HINT: Record<string, string> = {
+  open: "Open shelves",
+  doors: "On cup hinges",
+  drawer: "On runners",
+  flap_down: "Opens to a small desk",
+  flap_up: "Only above a child's reach",
+};
+
+/** A front per compartment, drawn as a small elevation of the shelf: top compartment first. */
+function Fronts({ option, values, update }: { option: OptionInfo; values: Values; update: (p: Partial<DesignSpec>) => void }) {
+  const kinds = option.fronts ?? [];
+  const n = (values.shelves ?? 2) - 1;
+  const list = alignFronts(values.fronts ?? [], n);
+  if (!kinds.length || n <= 0) return null;
+  return (
+    <section>
+      <h3>Fronts</h3>
+      <p className="field-note">Top to bottom, one per compartment. The shelves around a front are glued in.</p>
+      <ol className="fronts">
+        {list.map((f, i) => (
+          <li key={i}>
+            <span className="fronts-n" aria-hidden>{i + 1}</span>
+            <div className="seg fronts-seg" role="radiogroup" aria-label={`Compartment ${i + 1}`}>
+              {kinds.map((k) => (
+                <button
+                  key={k.id}
+                  role="radio"
+                  aria-checked={f === k.id}
+                  className={f === k.id ? "active" : ""}
+                  title={FRONT_HINT[k.id] ?? k.label}
+                  onClick={() => update({ fronts: list.map((x, j) => (j === i ? k.id : x)), drawer_travel_mm: null })}
+                >
+                  {k.label}
+                </button>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -134,7 +251,7 @@ export function DesignPanel({
                 className={"card option" + (o.id === option.id ? " active" : "")}
                 onClick={() => setOption(o.id)}
               >
-                <StructurePictogram structure={o.structure.id} product={o.product} />
+                <StructurePictogram structure={o.structure.id} product={o.product} fronts={o.controls.includes("fronts")} />
                 <div className="card-title">{o.name}</div>
                 <div className="card-sub">{o.tagline}</div>
                 <div className="badges">
@@ -247,6 +364,28 @@ export function DesignPanel({
         )}
       </section>
 
+      {has("fronts") && <Fronts option={option} values={values} update={update} />}
+
+      {has("drawers") && values.drawers !== null && lim.drawers && (
+        <section>
+          <h3>Drawers</h3>
+          <div className="field">
+            <div className="seg">
+              {Array.from({ length: lim.drawers[1] - lim.drawers[0] + 1 }, (_, k) => lim.drawers[0] + k).map((n) => (
+                <button
+                  key={n}
+                  className={values.drawers === n ? "active" : ""}
+                  onClick={() => update({ drawers: n, drawer_travel_mm: null })}
+                >
+                  {n === 0 ? "None" : n}
+                </button>
+              ))}
+            </div>
+            {values.drawers > 0 && <DrawerNote result={result} />}
+          </div>
+        </section>
+      )}
+
       {(has("leg_section_mm") || has("leg_inset_mm")) && (
         <section>
           <h3>{slab ? "End panels" : "Legs"}</h3>
@@ -291,6 +430,8 @@ export function DesignPanel({
           </label>
         </section>
       )}
+
+      <HowYouBuild catalog={catalog} values={values} result={result} update={update} />
 
       {measurements.length > 0 && (
         <section>

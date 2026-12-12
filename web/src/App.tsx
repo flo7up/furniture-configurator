@@ -16,9 +16,10 @@ import { AgentAvatar, ChatPanel, FALLBACK_AGENT } from "./ui/ChatPanel";
 import { checkVerdict, ChecksPanel, StatusIcon } from "./ui/ChecksPanel";
 import { DesignPanel, MARK_COLOURS, type Values } from "./ui/DesignPanel";
 import { DesignsDrawer } from "./ui/DesignsDrawer";
+import { figureSpecs, FiguresMenu, loadFigureChoice, type FigureChoice } from "./ui/FiguresMenu";
 import { GuidePanel } from "./ui/GuidePanel";
 import {
-  IconChair, IconChart, IconCheck, IconClose, IconCube, IconExplode, IconFolder, IconReset, IconRuler, IconSave,
+  IconChair, IconChart, IconCheck, IconClose, IconCube, IconDrawer, IconExplode, IconFolder, IconReset, IconRuler, IconSave,
   IconShare, IconWarn,
 } from "./ui/icons";
 import { quality } from "./quality";
@@ -71,8 +72,10 @@ export default function App() {
   const [tab, setTab] = useState<Tab>("design");
   const [step, setStep] = useState(0);
   const [exploded, setExploded] = useState(false);
+  const [opened, setOpened] = useState(false); // drawers, doors and flaps shown open
   const [dims, setDims] = useState(true);
   const [pair, setPair] = useState(true);
+  const [figures, setFigures] = useState<FigureChoice>(() => loadFigureChoice());
   const [hovered, setHovered] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [checkFocus, setCheckFocus] = useState<string | null>(null);
@@ -153,7 +156,10 @@ export default function App() {
       tier: spec.tier ?? resolved?.tier ?? d.tier,
       leg_section_mm: spec.leg_section_mm ?? null,
       leg_inset_mm: spec.leg_inset_mm ?? resolved?.leg_inset_mm ?? d.leg_inset_mm,
+      drawers: option.controls.includes("drawers") ? (spec.drawers ?? resolved?.drawers ?? d.drawers ?? 0) : null,
+      fronts: option.controls.includes("fronts") ? (spec.fronts ?? resolved?.fronts ?? d.fronts ?? []) : null,
       species: spec.species ?? {},
+      prefs: spec.prefs ?? resolved?.prefs ?? [],
     };
   }, [option, spec, result]);
 
@@ -285,8 +291,11 @@ export default function App() {
         height_mm: o.controls.includes("height_mm") && within(o, "height_mm", values.height_mm) ? values.height_mm : null,
         shelves: o.controls.includes("shelves") && within(o, "shelves", values.shelves) ? values.shelves : null,
         sit_on: o.controls.includes("sit_on") && option?.controls.includes("sit_on") ? values.sit_on : undefined,
+        drawers: o.controls.includes("drawers") && within(o, "drawers", values.drawers) ? values.drawers : null,
+        fronts: o.controls.includes("fronts") && values.fronts?.length ? values.fronts : null,
         tier: values.tier,
         species: {},
+        prefs: values.prefs,
       });
       resetView();
       reframe();
@@ -300,12 +309,12 @@ export default function App() {
       if (!catalog || pid === option?.product) return;
       const first = catalog.options.find((o) => o.product === pid);
       if (!first) return;
-      setSpec({ option: first.id });
+      setSpec({ option: first.id, prefs: values?.prefs ?? [] });
       resetView();
       setExploded(false);
       reframe("persp");
     },
-    [catalog, option, resetView, reframe],
+    [catalog, option, values, resetView, reframe],
   );
 
   const good = isGood(result) ? result : null;
@@ -444,8 +453,9 @@ export default function App() {
       fail,
       joints: null,
       labels: focusedCheck ? focusedCheck.focus.length > 0 : !selected && agentFocus.length > 0,
+      open: capture ? 0 : opened ? 1 : 0,
     };
-  }, [good, guideStep, exploded, selected, capture, failing, focusedCheck, agentFocus]);
+  }, [good, guideStep, exploded, selected, capture, failing, focusedCheck, agentFocus, opened]);
   const viewerPins: Pin[] = useMemo(
     () =>
       showPins && !capture && guideStep === null
@@ -476,6 +486,9 @@ export default function App() {
   const total = good?.purchase.totals.total;
   const okTiers = result?.tiers.filter((t) => t.ok) ?? [];
   const pairable = option.product !== "shelf";
+  // what the open toggle moves: drawers only, or doors and flaps too
+  const openWhat = (current?.movers ?? []).some((m) => m.kind === "hinge") ? "doors, flaps and drawers" : "drawers";
+  const figureSpecsFor = capture ? [] : figureSpecs(figures, catalog.size_marks, values.size_mark);
   const pairTitle = option.product === "bench" ? "Matching table height" : "Matching seat height";
   const tabs: [Tab, string][] = [
     ["design", "Adjust"],
@@ -556,6 +569,7 @@ export default function App() {
               frameKey={frameKey}
               insetTop={inset}
               pins={viewerPins}
+              figures={figureSpecsFor}
             />
           ) : (
             <div className="stage-empty">{blocked ? "" : `Building your ${product?.noun ?? "design"}…`}</div>
@@ -578,6 +592,22 @@ export default function App() {
                 <IconChair width={16} height={16} />
               </button>
             )}
+            {(current?.movers?.length ?? 0) > 0 && (
+              <button
+                className={"toggle" + (opened ? " on" : "")}
+                onClick={() => {
+                  setOpened(!opened);
+                  if (!opened) setExploded(false);
+                }}
+                title={`${opened ? "Close" : "Open"} the ${openWhat}`}
+                aria-label={`${opened ? "Close" : "Open"} the ${openWhat}`}
+                aria-pressed={opened}
+                disabled={guideStep !== null}
+              >
+                <IconDrawer width={16} height={16} />
+              </button>
+            )}
+            <FiguresMenu value={figures} onChange={setFigures} sizeMarks={catalog.size_marks} designMark={values.size_mark} />
             {pins.length > 0 && (
               <button
                 className={"toggle notes-toggle" + (showPins ? " on" : "")}

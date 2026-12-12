@@ -263,3 +263,81 @@ stock_parts:
   notes: Pick plugs that suit the wall (masonry, concrete or plasterboard)
   source: Hornbach CH listing 8244917
 
+- id: CP-31
+  category: Fitting
+  item: Schubladenschiene Vollauszug mit Dämpfung (ball-bearing drawer runner, full extension, soft close)
+  standard_sizes: 300 / 350 / 400 / 450 / 500 mm long, 45 mm high, 12.7 mm side space, sold as a pair
+  material_grade: Steel, ball bearings; 35 kg per pair
+  used_in:
+  - CN-22
+  notes: Has an end stop and an anti-roll-out catch, so a child cannot pull the drawer out
+  source: Hornbach CH listings 8663041 (300), 8663043 (400), 8663045 (500) (Hettich)
+- id: CP-32
+  category: Sheet
+  solid_wood: false
+  item: Sperrholz Buche 6 mm (drawer bottoms)
+  standard_sizes: 1200x600x6 (Fixmass)
+  material_grade: Beech plywood
+  used_in: []
+  notes: The one plywood part; thin solid wood would split or swell as a drawer bottom
+  source: Hornbach CH listing 6571167
+- id: CP-33
+  category: Fitting
+  item: Möbelknopf Holz (wooden knob)
+  standard_sizes: Ø 40 x 28 mm with screw
+  material_grade: Pine, unfinished (oil it with the rest)
+  used_in:
+  - CN-23
+  source: Hornbach CH listing 8095217
+- id: CP-34
+  category: Timber
+  solid_wood: true
+  item: Rechteckleiste Buche roh (runner strips)
+  standard_sizes: 950 x 23 x 8 mm
+  material_grade: Beech, unplaned smooth (roh)
+  used_in:
+  - CN-25
+  source: Hornbach CH listing 8867532
+- id: CP-35
+  category: Fitting
+  item: Topfscharnier Ø 35 mm für innenliegende Türen (cup hinge, inset)
+  standard_sizes: Cup Ø 35 mm, 12 mm deep; doors 15-22 mm thick; opens 110°
+  material_grade: Steel, nickel-plated; clip-on arm, cross mounting plate and screws in the pack
+  used_in:
+  - CN-26
+  - CN-28
+  source: Hornbach CH listing 7781516 (Hettich)
+- id: CP-36
+  category: Fitting
+  item: Stangenscharnier 32 mm (piano hinge)
+  standard_sizes: 32 x 600 mm, 32 x 1200 mm; cut to length with a hacksaw
+  material_grade: Steel, nickel-plated
+  used_in:
+  - CN-27
+  source: Hornbach CH listings 5651967 (600 mm), 5651968 (1200 mm) (Hettich)
+- id: CP-37
+  category: Fitting
+  item: Universal-Klappenbeschlag 180 mm (flap stays, a pair)
+  standard_sizes: 180 mm long, 2 per pack
+  material_grade: Steel, nickel-plated; 12 kg per the listing
+  used_in:
+  - CN-27
+  notes: The listing does not say the stays brake the flap, so the checks treat them as unbraked
+  source: Hornbach CH listing 6794604 (Hettich)
+- id: CP-38
+  category: Fitting
+  item: XXL-Magnetschnäpper (magnetic catch)
+  standard_sizes: 75 x 19 x 17 mm, 10 per pack
+  material_grade: Plastic housing, steel counter plate; holds up to 10 kg
+  used_in:
+  - CN-27
+  source: Hornbach CH listing 8673890 (Hettich)
+- id: CP-39
+  category: Fitting
+  item: Klappenstütze Lift Basic (lift-up flap stay)
+  standard_sizes: 250 mm, spring; one for flaps up to 300 x 500 mm and 1.6 kg, two up to 500 x 600 mm and 3.2 kg
+  material_grade: Steel and plastic
+  used_in:
+  - CN-28
+  notes: Hettich gives 400 mm high and 600 mm wide as the most for a flap, hinged at the top with cup hinges
+  source: Hornbach CH listing 7832616; Hettich product page 9079593

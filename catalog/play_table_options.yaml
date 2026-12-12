@@ -11,6 +11,13 @@ options:
   - CN-07
   - CN-11
   - CN-19
+  - CN-01
+  - CN-02
+  - CN-09
+  - CN-22
+  - CN-23
+  - CN-24
+  - CN-25
   stock_parts_note: CP-02 top 800x600x28, CP-07 legs, CP-10 aprons
   stock_parts:
   - CP-02
@@ -19,6 +26,9 @@ options:
   - CP-06
   - CP-24
   - CP-25
+  - CP-01
+  - CP-32
+  - CP-34
   size_mark: 2
   tool_tier: T1
   pros: Rigid, no exposed hardware, knock-down
@@ -28,7 +38,7 @@ options:
     tagline: Legs and aprons, rigid and knock-down
     generator: ST-01
     size_marks: [1, 2, 3, 4]
-    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm, sit_on]
+    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm, sit_on, drawers]
     presets:
     - {label: Compact, length_mm: 600, width_mm: 450}
     - {label: Standard, length_mm: 800, width_mm: 600}
@@ -39,13 +49,24 @@ options:
       length_mm: 800
       width_mm: 600
       tier: premium
+      drawers: 0
     limits:
       length_mm: [600, 1400]
       width_mm: [450, 800]
       leg_inset_mm: [0, 60]
+      drawers: [0, 3]
     leg_inset_mm: 15
     apron_setback_mm: 6
     edge_radius_mm: 3
+    params:
+      drawers:
+        reveal_mm: 3              # gap around an inset drawer front (SF-02: well under 8 mm)
+        top_space_mm: 5           # between the drawer box and the underside of the top
+        back_space_mm: 5          # between the drawer box and the back apron
+        min_end_mm: 110            # front apron left between a leg and the first opening (bracket + bearer)
+        min_middle_mm: 60         # front apron between two openings (two bearers behind it)
+        min_width_mm: 200         # narrowest useful opening
+        max_width_mm: 500         # widest opening before a drawer gets heavy and floppy
     roles:
       top:
         stock: [CP-02, CP-25]
@@ -61,15 +82,65 @@ options:
         height_mm: [60, 95]
         thickness_mm: [20, 45]
         kind: rail
+      fronts:
+        stock: [CP-10, CP-24]
+        kind: front
+        tier_role: aprons
+      bearers:
+        stock: [CP-10, CP-24]
+        kind: rail
+        tier_role: aprons
+      drawer_box:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: drawer
+        tier_role: top
+      drawer_bottoms:
+        stock: [CP-32]
+        thickness_mm: [6, 6]
+        kind: drawer
+        species: [Buche]
+      runners:
+        stock: [CP-34]
+        kind: rail
+        species: [Buche]
     joints:
       leg_frame:
         connection: CN-07
         per: leg
+        keep_note: The frame corners take the most strain, and both joints the frame offers need careful drilling. The guide walks you through it, with a dry fit first.
       top_fixing:
         connection: CN-11
+        keep_note: A solid top swells and shrinks across its width with the seasons; the slotted angles let it move without splitting. Wooden buttons would need a groove routed into the aprons.
       floor:
         connection: CN-19
         per: leg
+      bearer_end:
+        connection: CN-09
+      drawer_runner:
+        connection: CN-22
+      drawer_box:
+        connection: CN-02
+        qty: {dowel-8x35: 2}
+        keep_note: Dowels keep the drawer box square and strong; a dowel jig places the holes for you.
+      drawer_bottom:
+        connection: CN-01
+        qty: {wood-screw-4x16: 6}
+      knob:
+        connection: CN-23
+      drawer_stop:
+        connection: CN-24
+    alternatives:
+      leg_frame:
+      - connection: CN-02
+        per: leg
+        qty: {dowel-8x35: 2}
+      bearer_end:
+      - connection: CN-02
+        qty: {dowel-8x35: 2}
+      drawer_runner:
+      - connection: CN-25
+
 - id: PT-B
   concept: 'Fast: thick top on screw-in legs'
   structures:
@@ -124,6 +195,9 @@ options:
     joints:
       leg_top:
         connection: CN-08
+        keep_note: >-
+          The legs screw into steel plates under the top; this style has no wooden joint. For glued wooden joints
+          choose the Frame style.
         per: leg
       floor:
         connection: CN-19

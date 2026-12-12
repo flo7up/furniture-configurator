@@ -75,6 +75,10 @@ def catalog_json(cat: Catalog) -> dict:
                 "labels": {k: label(d, k) for k in
                            ("length_mm", "width_mm", "height_mm", "shelves", "leg_inset_mm", "leg_section_mm")},
                 "roles": {k: {"kind": r.kind, "tier_role": r.tier_role or k} for k, r in d.roles.items()},
+                # what each compartment can have in front of it (SH-B), in the order to offer them
+                "fronts": [{"id": k, "label": v.get("label", k)}
+                           for k, v in d.params.get("fronts", {}).get("kinds", {}).items()]
+                if "fronts" in d.controls else [],
             }
         )
     products = [
@@ -87,6 +91,9 @@ def catalog_json(cat: Catalog) -> dict:
         "options": options,
         "size_marks": [m.model_dump() for m in cat.size_marks.values()],
         "tiers": [t.model_dump() for t in cat.materials.tiers],
+        "preferences": [
+            {"id": p.id, "label": p.label, "short": p.short, "help": p.help} for p in cat.preferences.values()
+        ],
         "species": [s.model_dump() for s in cat.materials.species],
         "shops": [
             {"id": s.id, "shop": s.shop, "currency": s.currency, "retrieved": s.retrieved,

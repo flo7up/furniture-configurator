@@ -15,11 +15,17 @@ export interface DesignSpec {
   species?: Record<string, string>;
   leg_section_mm?: number | null;
   leg_inset_mm?: number | null;
+  drawers?: number | null;
+  drawer_travel_mm?: number | null;
+  /** One per compartment, top to bottom (shelf with fronts). */
+  fronts?: string[] | null;
+  prefs?: string[];
   shop?: string;
 }
 
 export type Control =
-  | "size_mark" | "length_mm" | "width_mm" | "height_mm" | "shelves" | "leg_section_mm" | "leg_inset_mm" | "sit_on";
+  | "size_mark" | "length_mm" | "width_mm" | "height_mm" | "shelves" | "leg_section_mm" | "leg_inset_mm" | "sit_on"
+  | "drawers" | "fronts";
 
 export interface Preset {
   label: string;
@@ -28,6 +34,7 @@ export interface Preset {
   height_mm?: number;
   shelves?: number;
   leg_inset_mm?: number;
+  fronts?: string[];
 }
 
 export interface OptionInfo {
@@ -42,7 +49,7 @@ export interface OptionInfo {
   structure: { id: string; pattern: string };
   defaults: {
     size_mark?: number; length_mm: number; width_mm: number; height_mm?: number; shelves?: number;
-    tier: string; leg_inset_mm: number;
+    tier: string; leg_inset_mm: number; drawers?: number; fronts?: string[];
   };
   limits: Record<string, [number, number]>;
   size_marks: number[];
@@ -53,6 +60,8 @@ export interface OptionInfo {
   presets: Preset[];
   labels: Record<string, string>;
   roles: Record<string, { kind: string | null; tier_role: string }>;
+  /** What a compartment can have in front of it, in the order to offer them. */
+  fronts?: { id: string; label: string }[];
 }
 
 export interface ProductInfo {
@@ -69,6 +78,7 @@ export interface SizeMark {
   age_indication: string;
   seat_height_mm: number | null;
   table_height_mm: number | null;
+  stature_mm?: [number, number] | null;
 }
 
 export interface TierInfo {
@@ -85,11 +95,26 @@ export interface SpeciesInfo {
   note: string;
 }
 
+export interface PreferenceInfo {
+  id: string;
+  label: string;
+  short: string;
+  help: string;
+}
+
+/** What the build preferences did: joints that changed, and joints that stayed with the reason. */
+export interface PreferenceReport {
+  active: string[];
+  changes: { joint: string; label: string; was: string; now: string; was_name: string; now_name: string; because: string[] }[];
+  kept: { joint: string; label: string; connection: string; name: string; against: string[]; note: string }[];
+}
+
 export interface CatalogInfo {
   products: ProductInfo[];
   options: OptionInfo[];
   size_marks: SizeMark[];
   tiers: TierInfo[];
+  preferences?: PreferenceInfo[];
   species: SpeciesInfo[];
   shops: { id: string; shop: string; currency: string; retrieved: string; hardware_only: boolean }[];
   connections: Record<string, { name: string; params: Record<string, unknown> }>;
@@ -125,6 +150,19 @@ export interface JointData {
   direction: Vec3;
   explode: Vec3;
   hardware: { component: string; label: string; stock: string; qty: number; length_mm?: number | null }[];
+  params: Record<string, unknown>;
+}
+
+export interface MoverData {
+  id: string;
+  kind: "slide" | "hinge";
+  label: string;
+  parts: string[];
+  joints: string[];
+  axis: Vec3; // unit direction (API frame: z up, front is -y)
+  travel_mm: number;
+  origin: Vec3;
+  angle_deg: number;
   params: Record<string, unknown>;
 }
 
@@ -239,6 +277,7 @@ export interface DesignResult {
   tiers: TierQuote[];
   leg_sections: number[];
   checks: CheckResult[];
+  preferences?: PreferenceReport;
   title?: string;
   product?: string;
   preview?: boolean;
@@ -249,6 +288,7 @@ export interface DesignResult {
   materials?: Record<string, MaterialInfo>;
   parts?: PartData[];
   joints?: JointData[];
+  movers?: MoverData[];
   measurements?: Measurement[];
   notes?: string[];
   purchase?: Purchase;

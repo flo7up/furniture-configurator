@@ -26,6 +26,9 @@ export const IconRuler = (p: SVGProps<SVGSVGElement>) => (
 export const IconChair = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="M6 11h12M7 11v9M17 11v9M7 15h10" /></svg>
 );
+export const IconDrawer = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><rect x="3" y="5" width="18" height="6" rx="1" /><path d="M5 11v8h14v-8" /><path d="M10 15h4" /></svg>
+);
 export const IconReset = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="M4 12a8 8 0 1 0 2.3-5.6" /><path d="M4 4v4h4" /></svg>
 );
@@ -82,7 +85,7 @@ const WOOD_3 = "#a8743f";
 const STEEL = "#9aa0a6";
 
 /** Pictogram of a design option, drawn from its structure and product. */
-export function StructurePictogram({ structure, product }: { structure: string; product?: string }) {
+export function StructurePictogram({ structure, product, fronts }: { structure: string; product?: string; fronts?: boolean }) {
   const low = product === "bench";
   const top = low ? 18 : 8;
   if (structure === "ST-04") {
@@ -93,6 +96,17 @@ export function StructurePictogram({ structure, product }: { structure: string; 
         {[2, 12, 22, 31].map((y) => (
           <rect key={y} x="22" y={y} width="20" height="3" rx="0.8" fill={y === 2 || y === 31 ? WOOD_2 : WOOD} />
         ))}
+        {fronts && (
+          <>
+            {/* two doors in the middle, a drawer at the bottom */}
+            <rect x="22.6" y="15.6" width="9.2" height="5.8" rx="0.6" fill={WOOD_2} />
+            <rect x="32.2" y="15.6" width="9.2" height="5.8" rx="0.6" fill={WOOD_2} />
+            <rect x="22.6" y="25.6" width="18.8" height="4.8" rx="0.6" fill={WOOD_2} />
+            <circle cx="30.4" cy="18.5" r="0.7" fill={WOOD_3} />
+            <circle cx="33.6" cy="18.5" r="0.7" fill={WOOD_3} />
+            <circle cx="32" cy="28" r="0.7" fill={WOOD_3} />
+          </>
+        )}
       </svg>
     );
   }

@@ -47,6 +47,46 @@ top_sag:
   basis: project
   source: Simple beam model; span/300 and the strength factor are project values
 
+# FR-07 Tip-over with the drawers open: every drawer fully open and filled, a vertical force on the
+# middle of the front edge of the worst drawer.
+drawer_tip:
+  rule: FR-07
+  vertical_n: 200             # pressing down on the open drawer
+  contents_kg_per_dm3: 0.2    # drawers filled to this density
+  min_ratio: 1.0              # restoring moment / tipping moment
+  min_travel_mm: 120          # a travel stop shorter than this makes the drawer pointless: fail instead
+  basis: secondary
+  source: >-
+    EN 1730 clause 7.3 (stability of tables with extension elements: 200 N, drawers loaded with 0.2 kg/dm3) as
+    summarised in the CATAS requirements table; the load point on the drawer's front edge is the project's
+    conservative reading until the standard is bought
+
+# SF-02 Gaps around moving fronts (drawer fronts, doors, flaps).
+moving_gaps:
+  rule: SF-02
+  finger_band_mm: [8, 18]     # gaps in this band can trap fingers
+  basis: secondary
+  source: CATAS summary of CEN/TR 17202
+
+# SF-03 Flaps that fall: a flap must not fall shut (or open) on a child by itself. A flap that opens up must
+# stay where it is let go, the way toy-box lids must; one within a child's reach (SF-06) fails if its stay is
+# not sold as doing that. A flap that opens down and drops freely is flagged as a warning.
+flap_hold:
+  rule: SF-03
+  reach_mm: 1000              # SF-06: parts lower than this above the floor count as reachable
+  basis: secondary
+  source: >-
+    CATAS summary of CEN/TR 17202 (movement only where the user controls it); ASTM F834 lid support rule for toy
+    chests (a lid must not drop more than 12.7 mm from any position between 50.8 mm open and 60 degrees), as
+    summarised by the US CPSC, applied here to flaps that open up
+
+# FR-08 Load on a flap that opens down: its own weight plus what is put on it, within the stays' rating.
+flap_load:
+  rule: FR-08
+  load_kg: 5                  # things on the open flap, or a child's arms leaning on it
+  basis: project
+  source: Stay rating from the Hornbach CH listing; the load on the flap is a project value
+
 # FR-06 Shelf sag under books.
 shelf_sag:
   rule: FR-06

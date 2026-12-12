@@ -7,11 +7,13 @@ from pathlib import Path
 import yaml
 
 from .models import (
+    FRONT_KINDS,
     Connection,
     DesignOption,
     DesignTemplate,
     FunctionalRule,
     Materials,
+    Preference,
     Product,
     SafetyRule,
     Shop,
@@ -45,6 +47,8 @@ class Catalog:
     materials: Materials
     shops: dict[str, Shop]
     checks: dict  # parameters of the checks engine (checks.yaml)
+    preferences: dict[str, Preference] = field(default_factory=dict)  # build preferences, in catalog order
+    joint_labels: dict[str, str] = field(default_factory=dict)
     errors: list[str] = field(default_factory=list)
 
     @property
@@ -76,6 +80,9 @@ class Catalog:
             },
             checks=_read(d / "checks.yaml"),
         )
+        prefs = _read(d / "preferences.yaml")
+        cat.preferences = {p["id"]: Preference(**p) for p in prefs["preferences"]}
+        cat.joint_labels = prefs.get("joint_labels", {})
         cat.errors = cat.check_references()
         return cat
 
@@ -150,7 +157,7 @@ class Catalog:
             if not self._exists(ref):
                 errors.append(f"checks.rough_stock: unknown stock {ref}")
         for key in ("lean", "sit_on", "knee_room", "top_sag", "shelf_sag", "sway", "storage", "edges",
-                    "holes", "screws", "finish", "rough_stock", "age"):
+                    "holes", "screws", "finish", "rough_stock", "age", "drawer_tip", "moving_gaps"):
             if key not in c:
                 errors.append(f"checks: missing section {key}")
         return errors
@@ -166,11 +173,19 @@ class Catalog:
             for ref in spec.stock:
                 if ref not in o.stock_parts:
                     errors.append(f"{o.id}: role {role} uses {ref}, not in the option's stock_parts")
-            if (spec.tier_role or role) not in tier_roles:
+            if not spec.species and (spec.tier_role or role) not in tier_roles:
                 errors.append(f"{o.id}: role {role} has no species in the material tiers (set tier_role)")
-        for name, joint in d.joints.items():
+        for name in d.alternatives:
+            if name not in d.joints:
+                errors.append(f"{o.id}: alternatives for unknown joint {name}")
+        joints = [(name, j) for name, j in d.joints.items()]
+        joints += [(name, j) for name, alts in d.alternatives.items() for j in alts]
+        for name, joint in joints:
             if joint.connection not in o.connections:
                 errors.append(f"{o.id}: joint {name} uses {joint.connection}, not in the option's connections")
+                continue
+            if name not in self.joint_labels:
+                errors.append(f"{o.id}: joint {name} has no label in preferences.yaml joint_labels")
             components = {h.component for h in self.connections[joint.connection].hardware}
             for comp in joint.qty:
                 if comp not in components:
@@ -187,8 +202,22 @@ class Catalog:
                 errors.append(f"{o.id}: height override for size mark {mark}, which it does not offer")
         for control in d.controls:
             if control not in {"size_mark", "length_mm", "width_mm", "height_mm", "shelves",
-                               "leg_section_mm", "leg_inset_mm", "sit_on"}:
+                               "leg_section_mm", "leg_inset_mm", "sit_on", "drawers", "fronts"}:
                 errors.append(f"{o.id}: unknown control {control}")
+        if "fronts" in d.controls:
+            kinds = d.params.get("fronts", {}).get("kinds", {})
+            if "open" not in kinds:
+                errors.append(f"{o.id}: params.fronts.kinds needs 'open'")
+            for kind, k in kinds.items():
+                if kind not in FRONT_KINDS:
+                    errors.append(f"{o.id}: unknown front kind {kind} (known: {', '.join(FRONT_KINDS)})")
+                if k.get("joint") and k["joint"] not in d.joints:
+                    errors.append(f"{o.id}: front {kind} uses joint {k['joint']}, which the design does not define")
+            if "shelves" not in d.limits:
+                errors.append(f"{o.id}: fronts go in compartments, so the design needs a shelves limit")
+            for f in d.defaults.get("fronts", []):
+                if f not in kinds:
+                    errors.append(f"{o.id}: default front {f} is not one of its kinds")
         return errors
 
     def species_name(self, species_id: str) -> str:

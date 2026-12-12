@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from ..catalog import Catalog
 from ..design import build, to_json
+from ..models import FRONT_KINDS
 from ..spec import DesignSpec
 
 
@@ -37,7 +38,34 @@ def spec_fields(cat: Catalog) -> dict[str, dict[str, Any]]:
         "leg_section_mm": nullable("integer", "Square leg section in mm (framed styles)."),
         "leg_inset_mm": nullable("integer", "How far the legs sit in from the top's edge."),
         "sit_on": nullable("boolean", "Children may sit or stand on the top: it is then checked as a seat."),
+        "drawers": nullable(
+            "integer",
+            "Drawers under the top, side by side at the front (frame styles that list 'drawers' in their controls). "
+            "0 removes them.",
+        ),
+        "drawer_travel_mm": nullable(
+            "integer",
+            "How far the drawers may open. 0 = automatic: as far as the runners go while the open-drawer tip check "
+            "passes (a travel stop is fitted when needed). Leave null unless the person asks.",
+        ),
+        "fronts": nullable(
+            "array",
+            "Shelf with fronts (styles that list 'fronts' in their controls) only: what is in front of each "
+            "compartment, top to bottom, the whole list, one per compartment (shelves - 1). open; doors (cup hinges, "
+            "two doors when the opening is wide); drawer; flap_down (opens down to a small desk); flap_up (opens up; "
+            "it fails the safety check below a child's reach). Switch to the style with fronts first when the person "
+            "wants doors, drawers or flaps in a shelf.",
+            items={"type": "string", "enum": list(FRONT_KINDS)},
+        ),
         "tier": nullable("string", "Cost level.", enum=tiers),
+        "prefs": nullable(
+            "array",
+            "Build preferences, the whole list (replaces the current one; [] clears them): "
+            + "; ".join(f"{p.id} = {p.label}" for p in cat.preferences.values())
+            + ". Set them when the person says how they want to build (no metal, one shop trip, no power tools, "
+            "first build). The design reports which joints changed and which stayed, and why.",
+            items={"type": "string", "enum": list(cat.preferences)},
+        ),
     }
 
 
@@ -55,7 +83,11 @@ class SpecChanges(BaseModel):
     leg_section_mm: int | None = None
     leg_inset_mm: int | None = None
     sit_on: bool | None = None
+    drawers: int | None = None
+    drawer_travel_mm: int | None = None
+    fronts: list[str] | None = None
     tier: str | None = None
+    prefs: list[str] | None = None
 
 
 def strict_object(properties: dict[str, Any]) -> dict[str, Any]:
@@ -102,22 +134,29 @@ class DesignSession:
         if option_id != data["option"]:
             t = self.cat.options[option_id].design
             assert t is not None
-            keep: dict[str, Any] = {"option": option_id, "tier": data.get("tier")}
+            keep: dict[str, Any] = {"option": option_id, "tier": data.get("tier"), "prefs": data.get("prefs", [])}
             # Carry "children may sit on it" only when it was a choice before and is one now: a bench is
             # always a seat, which says nothing about sitting on a table.
             old = self.cat.options[data["option"]].design
             if "sit_on" in t.controls and old is not None and "sit_on" in old.controls:
                 keep["sit_on"] = data.get("sit_on", False)
-            for key in ("length_mm", "width_mm", "height_mm", "shelves", "leg_section_mm"):
+            for key in ("length_mm", "width_mm", "height_mm", "shelves", "leg_section_mm", "drawers"):
                 lo, hi = t.limits.get(key, (None, None))
                 value = data.get(key)
                 if value is not None and lo is not None and lo <= value <= hi:
                     keep[key] = value
             if data.get("size_mark") in t.size_marks:
                 keep["size_mark"] = data["size_mark"]
+            if "fronts" in t.controls and data.get("fronts"):
+                keep["fronts"] = data["fronts"]
             data = keep
             notes.append("Switched style; sizes the new style does not allow went back to its defaults.")
         data.update(given)
+        if data.get("drawer_travel_mm") == 0 or not data.get("drawers"):
+            data["drawer_travel_mm"] = None  # automatic
+        unknown = [p for p in data.get("prefs") or [] if p not in self.cat.preferences]
+        if unknown:
+            raise ToolError(f"Unknown build preference {unknown[0]}. Use any of {list(self.cat.preferences)}.")
         tiers = {t.id for t in self.cat.materials.tiers}
         if data.get("tier") not in (None, *tiers):
             raise ToolError(f"Unknown tier {data['tier']}. Use one of {sorted(tiers)}.")
@@ -167,13 +206,26 @@ def summary(r: dict[str, Any]) -> dict[str, Any]:
                          for c in checks if c["status"] == "warn"],
             "passed": sum(1 for c in checks if c["status"] == "pass"),
         },
-        "measurements": [f"{m['label']}: {m['value_mm']:g} mm" for m in r.get("measurements", [])],
+        "measurements": [
+            f"{m['label']}: {m['value_mm']:g} mm" + (f" ({m['note']})" if m.get("note") else "")
+            for m in r.get("measurements", [])
+        ],
         "cost_levels": [
             {"id": t["id"], "label": t["label"], "materials": t.get("materials", {}),
              "total": money(t.get("total")), "buildable": t.get("ok", False), "reason": t.get("reason", "")}
             for t in r.get("tiers", [])
         ],
     }
+    prefs = r.get("preferences") or {}
+    if prefs.get("active"):
+        out["build_preferences"] = {
+            "active": prefs["active"],
+            "changed": [f"{c['label']}: {c['now_name'].lower()} instead of {c['was_name'].lower()}"
+                        for c in prefs.get("changes", [])],
+            "stays": [f"{k['label']}: {k['name'].lower()}. {k['note']}" for k in prefs.get("kept", [])],
+        }
+    if r["spec"].get("fronts"):
+        out["fronts_top_to_bottom"] = r["spec"]["fronts"]
     if r.get("purchase"):
         p = r["purchase"]
         out["price"] = {"currency": p["currency"], **{k: money(v) for k, v in p["totals"].items()}}

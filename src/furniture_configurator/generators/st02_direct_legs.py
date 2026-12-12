@@ -13,7 +13,7 @@ def generate(ctx: Context) -> Assembly:
 
     top_m = resolve_board(cat, ctx.shop, "top", t.roles["top"], ctx.species("top"), L, W)
     tt = top_m.thickness_mm
-    mount = t.joints["leg_top"]
+    mount = ctx.joint("leg_top")
     cn_mount = cat.connections[mount.connection]
     plate_len, plate_wid = cn_mount.params.get("plate_size_mm", (0, 0))
     plate_t = cn_mount.params.get("plate_thickness_mm", 0)
@@ -42,7 +42,7 @@ def generate(ctx: Context) -> Assembly:
         )
     ]
     joints: list[Joint] = []
-    floor = t.joints["floor"]
+    floor = ctx.joint("floor")
     for label, sx, sy, where in CORNERS:
         x = sx * (L / 2 - inset - s / 2)
         y = sy * (W / 2 - inset - s / 2)

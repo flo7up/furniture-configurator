@@ -54,6 +54,8 @@ catalog/*.yaml ──► DesignSpec ──► Generator (per ST pattern) ──�
 | `instructions.py` | Assembly steps per structure with 3D view hints | First version (M5) |
 | `design.py`, `api.py`, `web/` | FastAPI backend, React + three.js (react-three-fiber) designer | First version (M6) |
 | `assistant/` | Chat design assistant: tools for Claude over the core (`tools.py`), reviewer and specialists (`team.py`), the lead designer's streamed loop (`agent.py`) | First version (M9) |
+| `preferences.py`, `catalog/preferences.yaml` | Build preferences (wooden joints, one store, no power tools, first build): pick a joint's alternative connection, report what changed and what stays | First version |
+| `generators/fronts.py` | Moving fronts: drawers on bought or wooden runners, travel stop, doors on cup hinges, flaps that open down (piano hinge, stays, magnet) or up (cup hinges, spring stays), movers for the 3D view | Drawers, doors and flaps done; storage-bench lid next |
 | `evals/`, `quality_api.py` | Feedback store (`store.py`), owner-edited criteria (`criteria.py`), Claude grader (`grader.py`), regression suite (`suite.py`), `fc eval` (`cli.py`), `/api/quality` | First version (M10) |
 
 ## Milestones
@@ -84,6 +86,10 @@ Size: S = an evening, M = a weekend, L = several weekends.
 - **Shopping list** across Hornbach CH and OBI CH with article numbers and dated indicative prices, CSV export and a cut list for the cutting service.
 - **Build guide** with one 3D view per step and a printable manual (browser print to PDF).
 - **Saving.** Autosaved draft, named designs in the browser with thumbnails, share links that carry the whole design, design files to download and import.
+- **Drawers** under the top of frame tables and desks (0 to 3): bought ball-bearing runners or wooden strips, an open-drawer tip check (FR-07) and a travel stop sized automatically when a full opening could tip the piece.
+- **How you build.** Four switches: wooden joints instead of metal fittings, everything from one store, no power tools, first build. Each design option lists alternative connections per joint in its catalog block (`design.alternatives`); the preferences pick among them (an earlier preference outweighs all later ones), and the result names every joint that changed and every joint that stayed, with the reason (`keep_note`). Example, frame play table with a drawer and wooden joints: glued dowels instead of corner brackets, a dowelled drawer ladder instead of steel angles, beech runner strips instead of metal runners; the slotted angles under the top stay because a solid top must move. The build guide follows: glued frame and ladder steps, tool names for hand tools, and a "Before you start" step with tips.
+- **Size figures** (child, adult, chair, cat) beside the piece for scale.
+- **Shelf with fronts** (SH-B): one front per compartment, top to bottom: open, doors, drawer, flap that opens down, flap that opens up. Doors hang inset on 35 mm cup hinges (one door up to 600 mm wide, two above; 2 to 4 hinges by height). A flap that opens down is a small desk on a piano hinge cut to length, two stays and a magnetic catch; a flap that opens up hangs on cup hinges with one or two spring stays. Shelves around a front are glued in, the rest stay loose on pins. Checks: SF-03 (a flap that opens up must hold in any position below 1000 mm, otherwise it fails; an unbraked flap that opens down is a warning) and FR-08 (flap weight plus 5 kg within the stays' rating); the open-front tip check passes because the shelf is anchored. The build guide fits runner halves and hinge plates while the sides lie flat, then hangs doors, flaps and drawers after the frame stands.
 
 ### M9 detail: the design assistant
 

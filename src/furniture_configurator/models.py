@@ -60,6 +60,8 @@ class Connection(_Base):
     drilling: str = ""
     hardware: list[HardwareReq] = []
     params: dict = {}
+    metal: bool = False  # needs bought metal fittings (screws and glue alone do not count)
+    power_tools: bool = False  # cannot be done well without a power tool
 
 
 class StockPart(_Base):
@@ -90,6 +92,7 @@ class SizeMark(_Base):
     source: str
     knee_rise_mm: int | None = None  # 95th-percentile knee height minus popliteal height (FR-01)
     body_mass_kg: float | None = None  # 95th-percentile body mass at the top of the band (FR-02, SF-10)
+    stature_mm: tuple[int, int] | None = None  # body height band (size figures in the 3D view)
 
 
 class FunctionalRule(_Base):
@@ -107,14 +110,16 @@ class RoleSpec(_Base):
     preferred_section_mm: int | None = None
     height_mm: tuple[int, int] | None = None
     rule: str | None = None
-    kind: Literal["surface", "leg", "rail", "panel", "shelf"] | None = None
+    kind: Literal["surface", "leg", "rail", "panel", "shelf", "front", "drawer"] | None = None
     tier_role: str | None = None  # material tiers list species for top/legs/aprons; other roles borrow one
+    species: list[str] | None = None  # fixed species, whatever the tier (e.g. beech plywood drawer bottoms)
 
 
 class JointSpec(_Base):
     connection: str
     per: Literal["leg"] | None = None
     qty: dict[str, int] = {}  # per-component quantity overrides for this joint
+    keep_note: str = ""  # why this joint stays when a build preference would avoid it
 
 
 class HeightOverride(_Base):
@@ -152,6 +157,27 @@ class DesignTemplate(_Base):
     params: dict = {}
     roles: dict[str, RoleSpec]
     joints: dict[str, JointSpec]
+    alternatives: dict[str, list[JointSpec]] = {}  # other connections a joint may use (build preferences)
+
+
+Avoid = Literal["metal", "other_shop", "power_tools", "above_t0"]
+
+# What a shelf compartment can have in front of it; an option lists the ones it offers in params.fronts.kinds.
+FrontKind = Literal["open", "doors", "drawer", "flap_down", "flap_up"]
+FRONT_KINDS: tuple[str, ...] = ("open", "doors", "drawer", "flap_down", "flap_up")
+
+
+class Preference(_Base):
+    """A build preference the user can switch on (preferences.yaml)."""
+
+    id: str
+    label: str
+    short: str
+    help: str = ""
+    avoid: Avoid
+    avoids: str  # plain words for what it avoids, e.g. "metal fittings"
+    tools: dict[str, str | list[str]] = {}  # tool renames in the build manual (a list: several tools)
+    tips: list[str] = []
 
 
 class Product(_Base):

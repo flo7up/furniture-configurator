@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ..assembly import Assembly
 from ..catalog import Catalog
 from ..materials import species_order
-from ..models import DesignOption, DesignTemplate, HardwareReq, Shop, Tier
+from ..models import DesignOption, DesignTemplate, HardwareReq, JointSpec, Shop, Tier
+from ..preferences import Choices
 from ..spec import DesignSpec
 
 
@@ -25,6 +26,17 @@ class Context:
     tier: Tier
     table_height_mm: int  # 0 when the product has no size mark
     seat_height_mm: int
+    auto: dict = field(default_factory=dict)  # values the pipeline settles after a first check run
+    choices: Choices | None = None  # joints after the build preferences (None: the template's own)
+
+    def joint(self, name: str) -> JointSpec:
+        """The joint as built: the template's, or the alternative a build preference chose."""
+        if self.choices is not None:
+            return self.choices.joints[name]
+        return self.template.joints[name]
+
+    def connection(self, name: str):
+        return self.cat.connections[self.joint(name).connection]
 
     @property
     def height_mm(self) -> int:
@@ -38,15 +50,17 @@ class Context:
         return self.table_height_mm
 
     def connection_params(self, joint: str) -> dict:
-        return self.cat.connections[self.template.joints[joint].connection].params
+        return self.connection(joint).params
 
     def species(self, role: str) -> list[str]:
         r = self.template.roles[role]
+        if r.species and role not in self.spec.species:
+            return list(r.species)
         return species_order(role, self.tier, self.spec.species, r.tier_role)
 
     def hardware(self, joint: str) -> list[HardwareReq]:
         """The connection's hardware for one joint, with the template's quantity overrides applied."""
-        js = self.template.joints[joint]
+        js = self.joint(joint)
         hw = self.cat.connections[js.connection].hardware
         if not js.qty:
             return hw

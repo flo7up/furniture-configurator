@@ -18,5 +18,5 @@ products:
 - id: shelf
   name: Shelf
   noun: shelf
-  blurb: An open bookshelf, anchored to the wall
+  blurb: A bookshelf anchored to the wall, open or with doors, drawers and flaps
   options_file: shelf_options.yaml

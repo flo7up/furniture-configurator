@@ -3,7 +3,7 @@ options:
 - id: BN-A
   concept: 'Frame bench: legs and aprons under a solid seat'
   structures: [ST-01]
-  connections: [CN-07, CN-11, CN-19]
+  connections: [CN-07, CN-11, CN-19, CN-02]
   stock_parts: [CP-02, CP-25, CP-06, CP-07, CP-24, CP-10]
   size_mark: 2
   tool_tier: T1
@@ -53,11 +53,18 @@ options:
       leg_frame:
         connection: CN-07
         per: leg
+        keep_note: The frame corners take the most strain, and both joints the frame offers need careful drilling. The guide walks you through it, with a dry fit first.
       top_fixing:
         connection: CN-11
+        keep_note: A solid seat swells and shrinks across its width with the seasons; the slotted angles let it move without splitting. Wooden buttons would need a groove routed into the aprons.
       floor:
         connection: CN-19
         per: leg
+    alternatives:
+      leg_frame:
+      - connection: CN-02
+        per: leg
+        qty: {dowel-8x35: 2}
 - id: BN-B
   concept: 'Slab bench: two end panels, seat and a stretcher'
   structures: [ST-03]
@@ -116,7 +123,11 @@ options:
     joints:
       rail_end:
         connection: CN-05
+        keep_note: >-
+          The connector bolts let the end panels come off, so the bench packs flat for a move. For glued wooden
+          joints choose the Frame style.
       top_fixing:
         connection: CN-11
+        keep_note: A solid seat swells and shrinks across its width with the seasons; the slotted angles let it move without splitting. Wooden buttons would need a groove routed into the panels.
       floor:
         connection: CN-19
