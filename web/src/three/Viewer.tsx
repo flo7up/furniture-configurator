@@ -19,7 +19,7 @@ import { easeInOutCubic, fitDistance, PRESET_DIRS, type CameraPreset } from "./c
 import { dimMid, Dimensions, dimSpecs } from "./Dimensions";
 import { figureTop, Figures, placeFigures, type FigureSpec } from "./Figures";
 import { extents, M, Model, toThree, type LiveState, type ViewState } from "./Model";
-import { noteContextLost } from "./wood";
+import { noteContextLost, safeMode } from "./wood";
 
 /** `?debug` in the address exposes the scene to test scripts (camera moves, texture dumps). */
 const DEBUG = typeof location !== "undefined" && new URLSearchParams(location.search).has("debug");
@@ -407,14 +407,14 @@ function Wall({ z, width, height }: { z: number; width: number; height: number }
   );
 }
 
-function KeyLight({ reach }: { reach: number }) {
+function KeyLight({ reach, shadow }: { reach: number; shadow: boolean }) {
   const r = Math.max(1.4, reach);
   return (
     <directionalLight
       position={[1.7 * r * 0.6, 3.2 * r * 0.6, 2.1 * r * 0.6]}
       intensity={2.0}
       color="#fff6ea"
-      castShadow
+      castShadow={shadow}
       shadow-mapSize={[2048, 2048]}
       shadow-bias={-0.0003}
       shadow-normalBias={0.015}
@@ -427,6 +427,14 @@ function KeyLight({ reach }: { reach: number }) {
       shadow-camera-far={r * 6}
     />
   );
+}
+
+/** In safe mode the canvas draws only on demand: one frame whenever something it shows changes. */
+function Redraw({ deps }: { deps: unknown[] }) {
+  const invalidate = useThree((s) => s.invalidate);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => invalidate(), deps);
+  return null;
 }
 
 // ---- viewer -----------------------------------------------------------------------------------------
@@ -447,6 +455,18 @@ class GlBoundary extends Component<{ onError: (error: Error) => void; children: 
 
 type GlProblem = null | "lost" | "failed";
 
+/** One console line naming the GPU and mode, so a screenshot of the console says what ran. */
+function logRenderer(gl: THREE.WebGLRenderer, safe: boolean) {
+  try {
+    const ctx = gl.getContext();
+    const info = ctx.getExtension("WEBGL_debug_renderer_info");
+    const name = info ? ctx.getParameter(info.UNMASKED_RENDERER_WEBGL) : ctx.getParameter(ctx.RENDERER);
+    console.info(`3D view: ${name}${safe ? " (safe mode)" : ""}`);
+  } catch {
+    // diagnostics only
+  }
+}
+
 function GlNotice({ problem, onRetry }: { problem: GlProblem; onRetry: () => void }) {
   if (!problem) return null;
   return (
@@ -454,7 +474,7 @@ function GlNotice({ problem, onRetry }: { problem: GlProblem; onRetry: () => voi
       {problem === "lost" ? (
         <>
           <b>The 3D view paused</b>
-          <span>The graphics card stopped responding. The view comes back with lighter wood textures.</span>
+          <span>The browser dropped the 3D graphics. The view comes back in a simpler, safer mode.</span>
         </>
       ) : (
         <>
@@ -492,6 +512,9 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
     setProblem(null);
     setAttempt((n) => n + 1);
   };
+  // Decided per canvas: a context lost on this page switches the next canvas to safe mode.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const safe = useMemo(() => safeMode(), [attempt]);
   useEffect(() => {
     // A browser that blocks 3D after a loss never restores the context: say so instead of waiting.
     if (problem !== "lost") return;
@@ -625,16 +648,14 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
       >
       <Canvas
         key={attempt}
-        shadows={{ type: THREE.PCFShadowMap }}
-        dpr={[1, 2]}
-        gl={{ preserveDrawingBuffer: true, antialias: true, toneMapping: THREE.AgXToneMapping, toneMappingExposure: 1.12 }}
-        camera={{ fov: 32, near: 0.05, far: 60, position: [1.2, 1.1, 1.6] }}
-        onPointerMissed={() => onSelect(null)}
-        onCreated={(s) => {
-          if (DEBUG) Object.assign(window, { __fcDebug: s });
-          const canvas = s.gl.domElement;
+        shadows={safe ? false : { type: THREE.PCFShadowMap }}
+        dpr={safe ? 1 : [1, 2]}
+        frameloop={safe ? "demand" : "always"}
+        gl={(defaults) => {
+          // Listen before the context exists: a loss while the first frame and its wood are made
+          // must still reach the notice. three.js keeps the context restorable (preventDefault).
+          const canvas = defaults.canvas as HTMLCanvasElement;
           const mine = current.current;
-          // three.js keeps the context restorable (preventDefault); the generated wood went with it.
           canvas.addEventListener("webglcontextlost", () => {
             if (mine !== current.current) return;
             noteContextLost();
@@ -643,9 +664,22 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
           canvas.addEventListener("webglcontextrestored", () => {
             if (mine === current.current) retry();
           });
+          return new THREE.WebGLRenderer({ ...defaults, antialias: !safe, preserveDrawingBuffer: true });
+        }}
+        camera={{ fov: 32, near: 0.05, far: 60, position: [1.2, 1.1, 1.6] }}
+        onPointerMissed={() => onSelect(null)}
+        onCreated={(s) => {
+          if (DEBUG) Object.assign(window, { __fcDebug: s });
+          s.gl.toneMapping = THREE.AgXToneMapping;
+          s.gl.toneMappingExposure = 1.12;
+          logRenderer(s.gl, safe);
+          if (s.gl.getContext().isContextLost()) setProblem("lost");
         }}
         className="canvas"
       >
+        {safe && (
+          <Redraw deps={[result, view, dims, pair, hovered, selected, labels, insetTop, camera, frameKey, stale]} />
+        )}
         <Snapshotter handle={snap} />
         <OrbitControls
           makeDefault
@@ -656,8 +690,9 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
           maxPolarAngle={Math.PI * 0.495}
         />
         <CameraDirector bounds={bounds} command={camera} frameKey={frameKey} instant={view.instant} insetTop={insetTop} />
-        <hemisphereLight args={["#fffaf0", "#d6cfc2", 0.5]} />
-        <KeyLight reach={reach} />
+        <hemisphereLight args={["#fffaf0", "#d6cfc2", safe ? 1.6 : 0.5]} />
+        <KeyLight reach={reach} shadow={!safe} />
+        {!safe && (
         <Environment resolution={256} frames={1}>
           <Lightformer intensity={1.5} position={[0, 5, 0]} rotation-x={Math.PI / 2} scale={[8, 8, 1]} />
           <Lightformer intensity={1.1} position={[-4, 2, 3]} rotation-y={Math.PI / 4} scale={[5, 3, 1]} color="#fff1dc" />
@@ -665,6 +700,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
           <Lightformer intensity={0.5} position={[0, 1, 5]} scale={[8, 1.5, 1]} color="#fffaf2" />
           <Lightformer form="ring" intensity={2} position={[3, 4, 4]} scale={1.2} color="#fff4e4" />
         </Environment>
+        )}
         <Model
           result={result}
           view={view}
@@ -684,6 +720,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
         )}
         <LabelProjector labels={labels} nodes={labelNodes} live={live} />
         <Floor radius={Math.max(2.2, span * 1.6)} />
+        {!safe && (
         <ContactShadows
           position={[0, 0.0006, 0]}
           scale={Math.max(2, span * 2.2)}
@@ -694,6 +731,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
           frames={Infinity}
           color="#3b3026"
         />
+        )}
       </Canvas>
       </GlBoundary>
       <GlNotice problem={problem} onRetry={retry} />
