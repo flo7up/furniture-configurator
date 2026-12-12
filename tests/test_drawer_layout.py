@@ -324,3 +324,22 @@ def test_lid_supports_hold_the_open_lid_straight(cat):
         opened = swing(tuple(lk["moving"]), m.origin, m.axis[0], m.angle_deg)
         assert math.dist(opened, lk["fixed"]) == pytest.approx(lk["length_mm"], abs=0.5)
         assert opened[2] > lk["moving"][2]  # the lid's end of the support rises with the lid
+
+
+def test_the_chat_sets_drawers_and_compartments_with_its_own_tool(cat):
+    # set_layout is not strict, so update_design's compiled grammar stays the size the API accepts
+    from furniture_configurator.assistant.tools import STRICT_TOOLS, run_tool, schema_errors, tool_definitions
+
+    tools = {t["name"]: t for t in tool_definitions(cat)}
+    assert "set_layout" not in STRICT_TOOLS and not tools["set_layout"].get("strict")
+    layout = {"drawer_width_mm", "drawer_height_mm", "drawer_align", "drawer_insert", "compartments_mm"}
+    assert not layout & set(tools["update_design"]["input_schema"]["properties"])
+    s = DesignSession(cat=cat)
+    s.apply(SpecChanges(option="DK-A", drawers=2, length_mm=1600), by="test")
+    args = {"drawer_width_mm": 0, "drawer_height_mm": 160, "drawer_align": "sides", "drawer_insert": "grid",
+            "compartments_mm": [], "note": "Deep drawers at the ends"}
+    assert schema_errors(tools["set_layout"]["input_schema"], args) == []
+    out = run_tool(s, "set_layout", args)
+    assert out["design"]["buildable"], out
+    assert (s.spec.drawer_align, s.spec.drawer_height_mm, s.spec.drawer_insert) == ("sides", 160, "grid")
+    assert s.spec.drawer_width_mm is None  # 0 kept it: at both ends the width leaves the middle free

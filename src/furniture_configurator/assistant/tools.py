@@ -38,6 +38,45 @@ def choosable(cat: Catalog) -> dict[str, dict[str, list[str]]]:
     return out
 
 
+def layout_fields(cat: Catalog) -> dict[str, dict[str, Any]]:
+    """Inputs of set_layout: drawer sizes, place and dividers, shelf compartment heights. Plain types with keep
+    values (0, keep or [] = no change). They live in a tool of their own, outside the strict update_design,
+    so its compiled grammar stays the size that works with the API ("compiled grammar is too large")."""
+    return {
+        "drawer_width_mm": {
+            "type": "integer",
+            "description": "Table or desk drawers (styles that list drawer_width_mm in their controls): width of "
+                           "each drawer front in mm. 0 keeps it; -1 = as wide as fits. The design says the range that "
+                           "fits when a width does not.",
+        },
+        "drawer_height_mm": {
+            "type": "integer",
+            "description": "Table or desk drawers: height of the drawer fronts in mm, from the aprons' height up "
+                           "(deeper drawers hang below the aprons and take knee room in the middle). 0 keeps it; "
+                           "-1 = as high as the aprons.",
+        },
+        "drawer_align": {
+            "type": "string",
+            "enum": ["keep", *cat.drawer_options.get("aligns", {})],
+            "description": "Table or desk drawers: where they sit along the front. center; left; right; sides "
+                           "(half at each end, two or more drawers: keeps the middle free for knees). keep leaves it.",
+        },
+        "drawer_insert": {
+            "type": "string",
+            "enum": ["keep", *cat.drawer_options.get("inserts", {})],
+            "description": "Loose plywood dividers in every drawer (styles that list drawer_insert): none; two "
+                           "(halves); three (lanes); grid (six trays). keep leaves it.",
+        },
+        "compartments_mm": {
+            "type": "array",
+            "items": {"type": "integer"},
+            "description": "Shelves (styles that list compartments_mm): clear height of each compartment, top to "
+                           "bottom, the whole list (shelves - 1 values); 0 = an equal share of what is left, so "
+                           "leave at least one 0. All 0 makes them equal again. [] keeps the current heights.",
+        },
+    }
+
+
 def spec_fields(cat: Catalog) -> dict[str, dict[str, Any]]:
     """The inputs Claude may set, with the catalog's option and tier ids as enums."""
     options = sorted(o.id for o in cat.options.values() if o.design is not None)
@@ -90,38 +129,6 @@ def spec_fields(cat: Catalog) -> dict[str, dict[str, Any]]:
             "type": "integer",
             "description": "Corner radius of a rounded top in mm; 0 keeps the current one. Half the depth gives "
                            "fully round ends.",
-        },
-        # Drawer and compartment fields: plain types too (0, keep or [] = no change).
-        "drawer_width_mm": {
-            "type": "integer",
-            "description": "Table or desk drawers (styles that list drawer_width_mm in their controls): width of "
-                           "each drawer front in mm. 0 keeps it; -1 = as wide as fits. The design says the range that "
-                           "fits when a width does not.",
-        },
-        "drawer_height_mm": {
-            "type": "integer",
-            "description": "Table or desk drawers: height of the drawer fronts in mm, from the aprons' height up "
-                           "(deeper drawers hang below the aprons and take knee room in the middle). 0 keeps it; "
-                           "-1 = as high as the aprons.",
-        },
-        "drawer_align": {
-            "type": "string",
-            "enum": ["keep", *cat.drawer_options.get("aligns", {})],
-            "description": "Table or desk drawers: where they sit along the front. center; left; right; sides "
-                           "(half at each end, two or more drawers: keeps the middle free for knees). keep leaves it.",
-        },
-        "drawer_insert": {
-            "type": "string",
-            "enum": ["keep", *cat.drawer_options.get("inserts", {})],
-            "description": "Loose plywood dividers in every drawer (styles that list drawer_insert): none; two "
-                           "(halves); three (lanes); grid (six trays). keep leaves it.",
-        },
-        "compartments_mm": {
-            "type": "array",
-            "items": {"type": "integer"},
-            "description": "Shelves (styles that list compartments_mm): clear height of each compartment, top to "
-                           "bottom, the whole list (shelves - 1 values); 0 = an equal share of what is left, so "
-                           "leave at least one 0. All 0 makes them equal again. [] keeps the current heights.",
         },
         "hardware": nullable(
             "array",
@@ -826,6 +833,19 @@ def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
                           "description": "The user's goal and hard requirements in one or two sentences."},
             }),
         },
+        {
+            "name": "set_layout",
+            "description": (
+                "Size and place the drawers of a table or desk (front width and height, centred, left, right or at "
+                "both ends, dividers inside) and set the heights of a shelf's compartments. Only for styles that "
+                "list these inputs in their controls (list_options). Every field is required; 0, keep or [] leaves "
+                "it as it is. Returns the same summary as update_design, with the layout: the ranges that fit."
+            ),
+            "input_schema": strict_object({
+                **layout_fields(cat),
+                "note": {"type": "string", "description": "Under 8 words, shown on the 3D view."},
+            }),
+        },
     ]
     for t in tools:
         if t["name"] in STRICT_TOOLS:
@@ -878,7 +898,7 @@ def run_tool(session: DesignSession, name: str, args: Any) -> Any:
         raise ToolError("Tool input must be a JSON object.")
     if name == "list_options":
         return options_overview(session.cat)
-    if name == "update_design":
+    if name in ("update_design", "set_layout"):
         try:
             changes = SpecChanges.model_validate(args)
         except ValidationError as e:
