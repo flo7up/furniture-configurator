@@ -37,6 +37,7 @@ from typing import Any
 
 from ..catalog import Catalog
 from ..provider import credentials_hint, fallback_args, make_client, provider_name
+from ..room import resolve
 from ..spec import DesignSpec
 from . import references
 from .team import (
@@ -85,6 +86,7 @@ How to work:
 - Only for what no tool can come close to (upholstery, metalwork, a wardrobe, a bed) say so plainly, offer the closest piece it can build, and note the wish.
 - The person may also change the design by hand; an <editor_state> block in their message then shows what they have open now. Work from that.
 - The person can attach photos or sketches as a reference: a piece they like, a drawing with sizes, the spot where it will stand. Take from the image what the catalog can build: the kind of piece, its proportions, open or closed storage, leg and top shapes, rounded corners, handles, the wood tone or paint colour, and any sizes written on a sketch. A photo has no scale: estimate sizes from things of known size in it (a door, a chair seat about 45 cm high, a person) and say they are estimates, unless the person gives sizes. Build the closest piece from solid wood with the catalog's parts, then say in one or two sentences what you took from the image and what differs (metal legs become wooden ones, a veneered board becomes solid wood). Use people in a photo only to judge scale. The review team does not see images: put what matters from the reference into the brief you give review_with_team.
+- The person can show the piece in a room of their size: the 3D view then draws floor, walls, a window and daylight. A <room> block in their message gives the room they set up (width along the wall the piece stands at, depth, ceiling height, where it stands) and whether the piece fits; tool results then carry room_fit. When they give a room size, a ceiling height or a wall width, or ask whether it fits or how it looks at home, set it with set_room and pass the fit notes on in a sentence: a tall cabinet that cannot be tipped up under their ceiling must be put together standing, and a piece that leaves too little floor in front may want to be shallower or stand elsewhere. The room never changes the design by itself.
 - The person can click a part in the 3D view. A <selected_part> block then names it, and "this", "it" or "the leg" in their message mean that part. A part's size comes from the input that drives it (a leg's length from the size mark, a top's length from length_mm), and parts of a group change together: say so when a change reaches more than the part they picked, such as all four legs. Your own parts change with add_part (same id) or remove_own.
 
 Writing: the person is a home builder, not an engineer. Reply in their language, in a few short sentences or a short list; no headings and no tables. Give sizes in cm in prose (120 x 60 cm, 73 cm high). Say "checked against the project's safety rules", never that something complies with a standard. Prices are indicative, in CHF, from Swiss DIY stores."""
@@ -205,6 +207,8 @@ class Conversation:
     session: DesignSession
     messages: list[dict[str, Any]] = field(default_factory=list)
     known_spec: dict[str, Any] | None = None  # the design the designer last saw
+    known_room: dict[str, Any] | None = None  # the room the designer last heard of (room.resolve)
+    room_in: dict[str, Any] | None = None  # the room the browser sent with this message
     turn_start: DesignSpec | None = None  # the design when the current turn began
     turns: int = 0
     log: TurnLog = field(default_factory=TurnLog)
@@ -282,11 +286,13 @@ class Assistant:
         self, conversation_id: str | None, message: str, spec: dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None, part: str | None = None,
         images: list[dict[str, Any]] | None = None, picked: list[str] | None = None,
+        room: dict[str, Any] | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Run one user turn; yields events until `done`. `meta` tags the stored generation (eval runs);
         `part` is the part the person selected in the 3D view, if any; `images` are reference images
         ({media_type, data, thumb}, base64), checked with references.check; `picked` names the choice cards
-        the person tapped since the last reply."""
+        the person tapped since the last reply; `room` is the room the 3D view shows the piece in (see
+        room.RoomSettings), sent along whenever the browser has one."""
         conv = self.conversation(conversation_id)
         images = list(images or [])
         yield {"type": "start", "conversation_id": conv.id, "model": self.model}
@@ -306,6 +312,7 @@ class Assistant:
             conv.turns += 1
             conv.log = TurnLog()
             conv.turn_start = None
+            conv.room_in = room
             queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
             conv.session.on_event = queue.put_nowait
             task = asyncio.create_task(self._turn(conv, message, spec, queue.put_nowait, part, images, picked))
@@ -386,6 +393,7 @@ class Assistant:
             return
         del conv.messages[:starts[-TURNS_AFTER_TRIM]]
         conv.known_spec = None
+        conv.known_room = None
 
     async def _turn(self, conv: Conversation, message: str, spec: dict[str, Any] | None, emit: Any,
                     part: str | None = None, images: list[dict[str, Any]] | None = None,
@@ -411,6 +419,7 @@ class Assistant:
         """Drop the unfinished turn so the history stays valid; resend the design next time."""
         del conv.messages[start:]
         conv.known_spec = None
+        conv.known_room = None
 
     def _user_content(self, conv: Conversation, message: str, spec: dict[str, Any] | None,
                       part: str | None = None, images: list[dict[str, Any]] | None = None,
@@ -426,6 +435,17 @@ class Assistant:
                 state = summary(conv.session.current())
                 conv.known_spec = conv.session.spec.model_dump()
                 content.append({"type": "text", "text": f"<editor_state>{json.dumps(state)}</editor_state>"})
+        if conv.room_in is not None:
+            try:
+                room = resolve(conv.room_in, self.cat)
+            except ValueError:
+                room = None
+            if room is not None:
+                conv.session.room = room
+                # say so when the room changed, and once when it is switched off again
+                if room != conv.known_room and (room["on"] or conv.known_room is not None):
+                    content.append({"type": "text", "text": f"<room>{json.dumps(conv.session.room_state())}</room>"})
+                conv.known_room = room
         if part:
             found = next((p for p in conv.session.current().get("parts", []) if p["id"] == part), None)
             if found:
@@ -566,6 +586,7 @@ TOOL_LABELS = {
     "update_design": "Changing the design",
     "get_design_details": "Reading the details",
     "show_in_3d": "Pointing the 3D view",
+    "set_room": "Setting up the room",
     "add_part": "Designing a part",
     "set_play_top": "Setting up the play tray",
     "set_storage": "Laying out columns and fronts",

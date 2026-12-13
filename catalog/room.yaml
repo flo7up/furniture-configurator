@@ -1,0 +1,65 @@
+# The room the 3D view can show a piece in. Sizes in mm.
+# The room is the person's, not the design's: it stays in their browser and never changes the piece, its
+# checks, its price or its build guide. The fit notes below only say whether the piece suits that room.
+room:
+  default:
+    width_mm: 4000   # along the wall the piece stands at
+    depth_mm: 3500   # from that wall to the wall opposite
+    height_mm: 2500  # floor to ceiling
+    floor: oak
+    walls: white
+  limits:
+    width_mm: [1500, 12000]
+    depth_mm: [1500, 12000]
+    height_mm: [2000, 4000]
+  # Floors and wall paints to choose from; the first of each is the default look.
+  floors:
+  - id: oak
+    label: Oak planks
+    kind: planks
+    species: Eiche     # drawn with the same generated wood as the furniture
+  - id: spruce
+    label: Spruce boards
+    kind: planks
+    species: Fichte
+  - id: tiles
+    label: Stone tiles
+    kind: tiles
+    colour: "#d8d3c9"
+  - id: screed
+    label: Grey screed
+    kind: screed
+    colour: "#b8b5ae"
+  - id: carpet
+    label: Wool carpet
+    kind: carpet
+    colour: "#cdc4b6"
+  walls:
+  - {id: white, label: Warm white, colour: "#f1eee8"}
+  - {id: grey, label: Pale grey, colour: "#dcdbd6"}
+  - {id: sage, label: Sage, colour: "#cfd6c6"}
+  - {id: clay, label: Clay, colour: "#e6d2c1"}
+  - {id: blue, label: Dove blue, colour: "#d2dce3"}
+  # Where the piece stands. "wall" and the corners put its back to the wall the room's width runs along
+  # (a bed: its head end); "middle" stands it free. Pieces that hang on the wall never stand free.
+  places:
+  - {id: wall, label: Against the wall}
+  - {id: left, label: Left corner}
+  - {id: right, label: Right corner}
+  - {id: middle, label: In the middle}
+  # Where a piece stands until the person picks: by product first, then by family, else "middle".
+  place_by_product: {desk: wall, bench: wall}
+  place_by_family: {carcass: wall, bed: wall, wall: wall}
+  fit:
+    # Free floor a piece needs in front of it (beside a bed, round a table in the middle), by product or
+    # family. Project values from common furnishing guides: about 70 cm to open doors and drawers and
+    # stand in front of storage, 75 cm to pull a chair out and sit at a table or desk, 60 cm beside a bed.
+    clearance_by_product: {bench: 450, stool: 450}
+    clearance_by_family: {carcass: 700, table: 750, seat: 450, bed: 600, wall: 0}
+    # A tall cabinet is put together lying on its back and then tipped up: on the way up its corner sweeps
+    # the diagonal of its side (height and depth), which must pass under the ceiling (furniture makers'
+    # assembly notes, e.g. IKEA's minimum ceiling height for PAX). Checked for these families only.
+    tip_up_families: [carcass]
+    tip_up_margin_mm: 10
+    # Less space than this to the ceiling is worth a word (dust, lamps, getting things down from the top).
+    ceiling_note_mm: 50
