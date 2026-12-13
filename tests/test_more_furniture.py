@@ -207,7 +207,12 @@ def test_list_options_names_the_new_products_and_what_goes_behind_doors(cat):
 
 
 def test_a_long_conversation_drops_its_oldest_turns_in_steps(cat):
-    from furniture_configurator.assistant.agent import MAX_TURNS_KEPT, TURNS_AFTER_TRIM, Assistant, Conversation
+    from furniture_configurator.assistant.agent import (
+        MAX_TURNS_KEPT,
+        TURNS_AFTER_TRIM,
+        Assistant,
+        Conversation,
+    )
 
     conv = Conversation(id="c", session=DesignSession(cat=cat), known_spec={"option": "PT-A"})
     for i in range(MAX_TURNS_KEPT):
