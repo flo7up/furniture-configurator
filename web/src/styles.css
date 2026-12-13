@@ -4032,3 +4032,65 @@ input[type="range"]::-moz-range-thumb {
   border-radius: 7px;
   background: transparent;
 }
+
+/* ---- finish: oiled wood or a paint colour ---------------------------------------------------------- */
+.finishes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.finish {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px 5px 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.finish:hover {
+  border-color: var(--muted);
+}
+.finish.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.finish-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+}
+.finish-dot.wood {
+  background: linear-gradient(135deg, #d9b48a, #b7834f);
+}
+
+/* ---- build guide: time and tools --------------------------------------------------------------------- */
+.effort {
+  margin: 10px 0 4px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.effort small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+.tool-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  columns: 2;
+  column-gap: 18px;
+}
+.tool-list li {
+  break-inside: avoid;
+  margin-bottom: 3px;
+}

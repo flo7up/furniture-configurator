@@ -165,9 +165,32 @@ class _Manual:
         ]
 
     def oil(self, extra: list[str] | None = None) -> Step:
-        fin = self.cat.materials.finish
+        fin = self.cat.materials.chosen_finish(self.ctx.spec.finish)
         oil = next((ln for ln in self.buy.lines if ln.kind == "finish"), None)
         product = oil.name if oil else self.cat.stock_parts[fin.stock].item
+        if getattr(fin, "colour", None):
+            return Step(
+                id="oil",
+                title="Prime and paint all parts",
+                summary="Painting before assembly reaches every face and keeps paint out of the joints.",
+                items=[
+                    *([("Prime the bare wood with a water-based wood primer and let it dry; on spruce or pine dab a knot "
+                        "primer on every knot first, or the resin shows through the paint later.")]
+                      if getattr(fin, "primer", False) else []),
+                    "Sand lightly with 240 grit and wipe off the dust.",
+                    (f"Roll or brush on {fin.coats} thin coats of {product}"
+                     + (", mixed to your tone at the colour centre" if getattr(fin, "mixed", False) else "")
+                     + "; sand lightly between coats."),
+                    "Mask the faces that get glue, and keep paint out of the dowel and bolt holes: glue does not hold on paint.",
+                    f"Use only a paint declared to EN 71-3 (SF-13) and let it cure fully, as the can says, before anyone uses the {self.noun}.",
+                    *(extra or []),
+                ],
+                tools=["Foam roller and brush", "Sandpaper 240 grit", "Masking tape", "Gloves"],
+                rules=["SF-13"],
+                show=self.every,
+                focus=self.every,
+                explode=1.0,
+            )
         return Step(
             id="oil",
             title="Oil all parts",

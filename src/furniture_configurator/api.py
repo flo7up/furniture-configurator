@@ -122,6 +122,9 @@ def catalog_json(cat: Catalog) -> dict:
             {"id": p.id, "label": p.label, "short": p.short, "help": p.help} for p in cat.preferences.values()
         ],
         "species": [s.model_dump() for s in cat.materials.species],
+        # finishes to choose from; the first is the default
+        "finishes": [{"id": f.id, "label": f.label, "blurb": f.blurb, "pros": f.pros, "cons": f.cons,
+                      "colour": f.colour, "mixed": f.mixed} for f in cat.materials.finishes],
         "shops": [
             {"id": s.id, "shop": s.shop, "currency": s.currency, "retrieved": s.retrieved,
              "hardware_only": s.hardware_only}

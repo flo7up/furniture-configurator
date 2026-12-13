@@ -243,10 +243,28 @@ class FinishSpec(_Base):
     rule: str = ""
 
 
+class FinishChoice(FinishSpec):
+    """A finish the person can choose: what to buy, how it looks, what speaks for and against it."""
+
+    id: str
+    label: str
+    blurb: str = ""
+    pros: str = ""
+    cons: str = ""
+    colour: str | None = None  # paint: the colour that covers the wood in the 3D view
+    primer: bool = False
+    mixed: bool = False  # mixed to order: the listed can stands in for the price
+
+
 class Materials(_Base):
     species: list[Species]
     tiers: list[Tier]
     finish: FinishSpec
+    finishes: list[FinishChoice] = []
+
+    def chosen_finish(self, finish_id: str | None) -> FinishSpec:
+        """The finish a design uses: the chosen one, or the default."""
+        return next((f for f in self.finishes if f.id == finish_id), self.finish)
 
 
 class Sku(_Base):

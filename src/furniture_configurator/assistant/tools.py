@@ -190,6 +190,7 @@ class SpecChanges(BaseModel):
     columns: int | None = None  # set_storage (not strict)
     inside: list[str] | None = None
     headboard: bool | None = None  # set_bed (not strict)
+    finish: str | None = None  # set_finish (not strict)
     hardware: list[HardwarePick] | None = None
     tier: str | None = None
     prefs: list[str] | None = None
@@ -289,6 +290,8 @@ class DesignSession:
                 keep["fronts"] = data["fronts"]
                 if "inside" in t.controls and data.get("inside") and keep.get("shelves") == data.get("shelves"):
                     keep["inside"] = data["inside"]
+            if data.get("finish"):
+                keep["finish"] = data["finish"]
             for key in ("drawer_width_mm", "drawer_height_mm", "drawer_align", "drawer_insert", "compartments_mm",
                         "tray", "tray_compartments", "rim_height_mm"):
                 if carry and key in t.controls and data.get(key) is not None:
@@ -533,6 +536,16 @@ def summary(r: dict[str, Any]) -> dict[str, Any]:
                         for c in prefs.get("changes", [])],
             "stays": [f"{k['label']}: {k['name'].lower()}. {k['note']}" for k in prefs.get("kept", [])],
         }
+    if r.get("effort"):
+        e = r["effort"]
+        out["build"] = {"work_hours": e["work_h"], "drying_hours": e["drying_h"], "tools": e["tools"],
+                        "note": e["note"]}
+    if r.get("finish"):
+        out["finish"] = r["finish"]["label"]
+    if r["spec"].get("columns", 1) not in (None, 1):
+        out["columns"] = r["spec"]["columns"]
+    if r["spec"].get("inside"):
+        out["inside"] = r["spec"]["inside"]
     if r["spec"].get("fronts"):
         out["fronts_top_to_bottom"] = r["spec"]["fronts"]
     if r.get("layout"):
@@ -679,6 +692,8 @@ def options_overview(cat: Catalog, option: str | None = None) -> dict[str, Any]:
     return {
         "products": products,
         "cost_levels": [{"id": t["id"], "label": t["label"], "pitch": t["pitch"]} for t in c["tiers"]],
+        # for every piece: set with set_finish; the first is the default
+        "finishes": [{"id": f["id"], "label": f["label"], "about": f["blurb"], **_pc(f)} for f in c["finishes"]],
         "units": "millimetres",
     }
 
@@ -967,6 +982,18 @@ def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
             "input_schema": strict_object({"headboard": {"type": "boolean"}}),
         },
         {
+            "name": "set_finish",
+            "description": (
+                "The finish on the wood, for any piece: clear hardwax oil (the default; the wood shows) or a satin "
+                "paint in one of the listed colours (covers the grain; needs a primer). It changes the 3D view, the "
+                "shopping list and the finishing step of the build guide. list_options gives each finish's pros "
+                "and cons. A colour that is not listed: take the nearest and say that the colour centre mixes "
+                "any tone of the same lacquer."
+            ),
+            "input_schema": strict_object({"finish": {"type": "string",
+                                                      "enum": [f.id for f in cat.materials.finishes]}}),
+        },
+        {
             "name": "remove_own",
             "description": "Take out one of your own parts or openings by its id. Parts fixed only to it are left out "
                            "and named.",
@@ -1068,9 +1095,15 @@ def run_tool(session: DesignSession, name: str, args: Any) -> Any:
         if changes.top_shape and out.get("applied"):
             out["notes"].append("The top is a rectangle again: the rim is cut from straight strips.")
         return out
-    if name in ("set_storage", "set_bed"):
+    if name in ("set_storage", "set_bed", "set_finish"):
         note = args.get("note") if isinstance(args.get("note"), str) else ""
-        changes = storage_changes(session, args) if name == "set_storage" else bed_changes(session, args)
+        if name == "set_finish":
+            ids = [f.id for f in session.cat.materials.finishes]
+            if args.get("finish") not in ids:
+                raise ToolError(f"finish must be one of {ids}")
+            changes = SpecChanges(finish=args["finish"])
+        else:
+            changes = storage_changes(session, args) if name == "set_storage" else bed_changes(session, args)
         return session.apply(changes, by="designer", note=note[:80])
     if name == "add_part":
         return session.add_part(args)

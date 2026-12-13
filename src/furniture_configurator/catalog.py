@@ -146,6 +146,11 @@ class Catalog:
                     errors.append(f"part_edits.yaml {key}: unknown control {control}")
         if not self._exists(self.materials.finish.stock):
             errors.append(f"finish: unknown stock {self.materials.finish.stock}")
+        for f in self.materials.finishes:
+            if not self._exists(f.stock):
+                errors.append(f"finish {f.id}: unknown stock {f.stock}")
+            if not any(i.component == f.component for shop in self.shops.values() for i in shop.items):
+                errors.append(f"finish {f.id}: no shop lists the component {f.component}")
         for shop in self.shops.values():
             if not shop.hardware_only and shop.cut_service is None:
                 errors.append(f"{shop.id}: a shop that sells wood needs a cut_service")

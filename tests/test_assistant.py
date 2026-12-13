@@ -157,7 +157,7 @@ def test_tool_schemas_are_strict(cat: Any) -> None:
     tools = tool_definitions(cat)
     assert [t["name"] for t in tools] == [
         "list_options", "update_design", "get_design_details", "show_in_3d", "add_part", "add_opening",
-        "set_play_top", "set_storage", "set_bed", "remove_own", "note_wish", "review_with_team"]
+        "set_play_top", "set_storage", "set_bed", "set_finish", "remove_own", "note_wish", "review_with_team"]
     # Only the big inputs are strict: one grammar for all strict tools must stay small enough for the API.
     assert [t["name"] for t in tools if t.get("strict")] == ["update_design"]
     for t in tools:

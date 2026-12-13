@@ -290,10 +290,12 @@ function shapedGeometry(p: PartData, o: Outline, radiusMm: number): { geom: THRE
 }
 
 function PartMesh({
-  part, radiusMm, live, view, hovered, selected, onHover, onSelect,
+  part, radiusMm, paint, live, view, hovered, selected, onHover, onSelect,
 }: {
   part: PartData;
   radiusMm: number;
+  /** A paint colour that covers the wood (the chosen finish), or null for oiled wood. */
+  paint: string | null;
   live: MutableRefObject<LiveState>;
   view: ViewState;
   hovered: boolean;
@@ -314,7 +316,7 @@ function PartMesh({
 
   const gl = useThree((s) => s.gl);
   const form = woodForm(part.stock_category);
-  const materials = useMemo(() => woodMaterials(part.species, form, gl), [part.species, form, gl]);
+  const materials = useMemo(() => woodMaterials(part.species, form, gl, paint), [part.species, form, gl, paint]);
   useEffect(() => () => materials.forEach((m) => m.dispose()), [materials]);
 
   const ghost = view.show !== null && !view.show.has(part.id);
@@ -620,6 +622,7 @@ export function Model({
           key={p.id}
           part={p}
           radiusMm={radius}
+          paint={result.finish?.colour ?? null}
           live={live}
           view={view}
           hovered={hovered === p.id}

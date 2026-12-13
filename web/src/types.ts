@@ -219,6 +219,8 @@ export interface CatalogInfo {
   tiers: TierInfo[];
   preferences?: PreferenceInfo[];
   species: SpeciesInfo[];
+  /** Finishes to choose from; the first is the default. */
+  finishes?: ({ id: string; label: string; blurb: string; colour: string | null; mixed: boolean } & ProsCons)[];
   shops: { id: string; shop: string; currency: string; retrieved: string; hardware_only: boolean }[];
   connections: Record<string, { name: string; params: Record<string, unknown> }>;
   rules: Record<string, string>;
@@ -415,6 +417,10 @@ export interface DesignResult {
   title?: string;
   product?: string;
   family?: Family;
+  /** Hours of work, drying time and the tools the build needs (a rough estimate). */
+  effort?: { work_h: number; drying_h: number; tools: string[]; note: string } | null;
+  /** The finish on the wood; a colour paints over the grain in 3D. */
+  finish?: { id: string; label: string; colour: string | null };
   preview?: boolean;
   structure?: string;
   dimensions?: { length_mm: number; width_mm: number; height_mm: number };

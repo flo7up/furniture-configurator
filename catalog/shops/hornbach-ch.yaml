@@ -625,3 +625,17 @@ items:
   pack: 500
   price: 23.35
   url: https://www.hornbach.ch/de/p/heco-topix-plus-holzschraube-senkkopf-mit-fraestaschen-tx-teilgewinde-4-x-40-mm-blau-verzinkt-500-stueck/10434648/
+# Paint (added 2026-12-13, from the product page)
+- sku: '8735683'
+  stock: CP-21
+  component: finish-paint
+  name: HORNBACH Buntlack PU Acryllack seidenmatt RAL 9002 grauweiss 750 ml
+  pack: 1
+  volume_l: 0.75
+  coverage_m2_per_l: 12
+  price: 17.95
+  url: https://www.hornbach.ch/de/p/hornbach-buntlack-pu-acryllack-seidenmatt-ral-9002-grauweiss-750-ml/8735683/
+  declared: [EN 71-3]
+  note: >-
+    The listing says dried coats are tested to DIN EN 71.3 for sweat and saliva fastness; check the can. It
+    recommends a primer on bare wood, which is not in this list. Other tones are mixed at the colour centre.

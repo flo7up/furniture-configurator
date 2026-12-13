@@ -231,3 +231,43 @@ def test_a_long_conversation_drops_its_oldest_turns_in_steps(cat):
     assert len(starts) == TURNS_AFTER_TRIM and conv.messages[0] is starts[0]
     assert conv.messages[-2]["content"][0]["text"] == "one more"
     assert conv.known_spec is None  # the design is sent along again
+
+
+# -- finishes, build time, tools ---------------------------------------------------------------------------
+
+
+def test_a_painted_piece_buys_paint_and_gets_a_painting_step(cat):
+    oiled = build(DesignSpec(option="CB-C"), cat)
+    painted = build(DesignSpec(option="CB-C", finish="paint-sage"), cat)
+    assert oiled.ok and painted.ok
+    line = next(ln for ln in painted.purchase.lines if ln.kind == "finish")
+    assert "Buntlack" in line.name and "colour centre" in line.note
+    assert next(ln for ln in oiled.purchase.lines if ln.kind == "finish").name != line.name
+    step = next(s for s in painted.steps if s.id == "oil")
+    assert step.title == "Prime and paint all parts" and any("primer" in i for i in step.items)
+    assert check(painted, "Finish").status == "pass"
+    j = to_json(painted, cat)
+    assert j["finish"] == {"id": "paint-sage", "label": "Painted, sage green", "colour": "#A8B8A0"}
+    assert to_json(oiled, cat)["finish"]["colour"] is None
+    assert not build(DesignSpec(option="CB-C", finish="gold-leaf"), cat).ok
+
+
+def test_the_result_says_how_long_the_build_takes_and_which_tools_it_needs(cat):
+    small = to_json(build(DesignSpec(option="SL-A"), cat), cat)["effort"]
+    big = to_json(build(DesignSpec(option="CB-D"), cat), cat)["effort"]
+    assert 0.5 <= small["work_h"] < big["work_h"] < 40
+    assert small["drying_h"] == 16  # two coats of oil
+    assert "Drill/driver" in big["tools"] and len(big["tools"]) == len({t.lower() for t in big["tools"]})
+    painted = to_json(build(DesignSpec(option="SL-A", finish="paint-white"), cat), cat)["effort"]
+    assert painted["work_h"] >= small["work_h"] and painted["drying_h"] == 18  # primer and two coats
+
+
+def test_set_finish_changes_the_finish_and_keeps_it_across_styles(cat):
+    s = DesignSession(cat=cat)
+    out = run_tool(s, "set_finish", {"finish": "paint-blue"})
+    assert out["applied"] and out["design"]["finish"] == "Painted, dusty blue"
+    s.apply(SpecChanges(option="BD-A"), by="test")
+    assert s.spec.finish == "paint-blue"
+    with pytest.raises(ToolError):
+        run_tool(s, "set_finish", {"finish": "pink"})
+    assert options_overview(cat)["finishes"][0]["id"] == "oil"

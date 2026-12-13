@@ -226,3 +226,17 @@ bed:
   source: >-
     Simple beam models. Loads, the spread through the mattress and the limits are project values; slat gaps of
     30-50 mm are what mattress makers usually ask for
+
+# Build time: a rough estimate for a first-time builder (effort.py). Minutes of work; drying is listed apart.
+build_time:
+  sand_min_per_m2: 14         # labelling, sanding in two grits, rounding the edges
+  finish_min_per_m2_per_coat: 6
+  primer_min_per_m2: 6
+  step_min: 6                 # reading the step, fetching tools, checking, per step
+  joint_min: 4                # marking and drilling a joint, unless listed below
+  piece_min: 0.6              # per screw, dowel or fitting of a joint
+  joint_min_by_connection: {CN-02: 8, CN-05: 10, CN-19: 1, CN-20: 2, CN-44: 8, CN-45: 6}
+  shaped_part_min: 25         # sawing and sanding a rounded, round or oval top
+  drying_h_per_coat: {oil: 8, paint: 6}
+  basis: project
+  source: Project estimate for a first-time builder; not measured

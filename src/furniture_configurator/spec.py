@@ -380,6 +380,9 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
         if not lo <= value <= hi:
             unit = "" if key in ("shelves", "drawers", "columns") else " mm"
             errors.append(f"{label(t, key)} {value}{unit} is outside {lo}-{hi}{unit}")
+    finishes = [f.id for f in cat.materials.finishes]
+    if spec.finish is not None and spec.finish not in finishes:
+        errors.append(f"Unknown finish {spec.finish} (choose from {', '.join(finishes)})")
     if spec.columns not in (None, 1) and "columns" not in t.limits:
         errors.append(f"The {t.name} style ({option.id}) has one column only")
     errors += _inside_errors(spec, t, option.id)

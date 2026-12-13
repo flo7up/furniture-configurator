@@ -51,6 +51,26 @@ export function PrintManual({
                 </td>
               </tr>
             ))}
+            {good.finish && (
+              <tr>
+                <th>Finish</th>
+                <td>{good.finish.label}</td>
+              </tr>
+            )}
+            {good.effort && (
+              <>
+                <tr>
+                  <th>Time</th>
+                  <td>
+                    About {good.effort.work_h} h of work, plus about {good.effort.drying_h} h of drying. {good.effort.note}
+                  </td>
+                </tr>
+                <tr>
+                  <th>Tools</th>
+                  <td>{good.effort.tools.join(", ")}</td>
+                </tr>
+              </>
+            )}
             <tr>
               <th>Parts</th>
               <td>{good.parts.map((x) => `${x.label} ${x.name}`).join(", ")}</td>

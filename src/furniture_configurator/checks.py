@@ -1100,7 +1100,7 @@ def check_finish(asm: Assembly, ctx: Context) -> CheckResult:
     from .purchase import _hardware_sku
 
     cat, c = ctx.cat, ctx.cat.checks["finish"]
-    found = _hardware_sku(cat.materials.finish.component, ctx.shop, cat)
+    found = _hardware_sku(cat.materials.chosen_finish(ctx.spec.finish).component, ctx.shop, cat)
     declared = bool(found) and c["declaration"] in found[1].declared
     name = found[1].name if found else "no finish found"
     return CheckResult(
