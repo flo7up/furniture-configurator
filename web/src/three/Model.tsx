@@ -312,7 +312,15 @@ function PartMesh({
     [sizeKey, outlineKey, part.grain, part.id, part.species, part.stock_category, radiusMm],
   );
   useEffect(() => () => geom.dispose(), [geom]);
-  const baseQ = useMemo(() => new THREE.Quaternion().setFromEuler(rot), [rot]);
+  const yaw = part.yaw_deg ?? 0;
+  // A turned part (a leg in a ring, an apron between two of them): turn about three.js Y, which is the
+  // API's z; counter-clockwise seen from above maps to a positive turn about +Y.
+  const baseQ = useMemo(
+    () => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (yaw * Math.PI) / 180)
+      .multiply(new THREE.Quaternion().setFromEuler(rot)),
+    [rot, yaw],
+  );
+  const baseRot = useMemo(() => new THREE.Euler().setFromQuaternion(baseQ), [baseQ]);
 
   const gl = useThree((s) => s.gl);
   const form = woodForm(part.stock_category);
@@ -364,7 +372,7 @@ function PartMesh({
       ref={ref}
       geometry={geom}
       material={materials}
-      rotation={rot}
+      rotation={baseRot}
       position={toThree(part.center)}
       castShadow={!ghost}
       receiveShadow

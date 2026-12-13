@@ -227,6 +227,10 @@ def _part_json(p, cat: Catalog) -> dict[str, Any]:
         out["outline"] = outline
     if p.custom:
         out["custom"] = True
+    if p.yaw_deg:
+        out["yaw_deg"] = round(p.yaw_deg, 3)
+    if any(p.end_cuts_deg):
+        out["end_cuts_deg"] = [round(a, 1) for a in p.end_cuts_deg]
     return out
 
 

@@ -267,6 +267,10 @@ export interface PartData {
   outline?: Outline;
   /** Designed for this piece by the assistant. */
   custom?: boolean;
+  /** Turned about the vertical axis, degrees counter-clockwise seen from above (size is before the turn). */
+  yaw_deg?: number;
+  /** Plan angle of the saw cut at each end, degrees (0: square). */
+  end_cuts_deg?: [number, number];
 }
 
 export interface Outline {

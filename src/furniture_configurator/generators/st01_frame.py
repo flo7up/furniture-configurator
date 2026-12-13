@@ -10,6 +10,10 @@ from .fronts import Bay, Drawer, drawer, drawer_layout, drawer_measurements, dra
 
 
 def generate(ctx: Context) -> Assembly:
+    from . import legs, st01_ring
+
+    if not legs.is_default(ctx):
+        return st01_ring.generate(ctx)
     spec, t, cat = ctx.spec, ctx.template, ctx.cat
     L, W, H = spec.length_mm, spec.width_mm, ctx.height_mm
     inset = spec.leg_inset_mm

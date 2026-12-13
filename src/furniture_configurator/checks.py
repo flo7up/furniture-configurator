@@ -63,43 +63,126 @@ def centre_of_mass(asm: Assembly, cat: Catalog) -> tuple[float, float, float]:
 def support(asm: Assembly, cat: Catalog) -> tuple[float, float, float, float]:
     """Floor contact rectangle (x_min, x_max, y_min, y_max): the outer edges of the glides."""
     floor = [j for j in asm.joints if j.kind == "floor"]
-    r = max((cat.connections[j.connection].params.get("glide_diameter_mm", 0) for j in floor), default=0) / 2
+    r = _glide_r(asm, cat)
     xs = [j.position[0] for j in floor]
     ys = [j.position[1] for j in floor]
     return min(xs) - r, max(xs) + r, min(ys) - r, max(ys) + r
 
 
-EDGES = (("left end", 0, -1), ("right end", 0, 1), ("front edge", 1, -1), ("back edge", 1, 1))
+def _glide_r(asm: Assembly, cat: Catalog) -> float:
+    floor = [j for j in asm.joints if j.kind == "floor"]
+    return max((cat.connections[j.connection].params.get("glide_diameter_mm", 0) for j in floor), default=0) / 2
+
+
+def hull(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Convex hull, counter-clockwise seen from above (Andrew's monotone chain); points on a side are dropped."""
+    pts = sorted({(round(x, 6), round(y, 6)) for x, y in points})
+    if len(pts) <= 2:
+        return pts
+
+    def cross(o, a, b) -> float:
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    lower: list[tuple[float, float]] = []
+    for q in pts:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], q) <= 1e-9:
+            lower.pop()
+        lower.append(q)
+    upper: list[tuple[float, float]] = []
+    for q in reversed(pts):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], q) <= 1e-9:
+            upper.pop()
+        upper.append(q)
+    return lower[:-1] + upper[:-1]
+
+
+def edge_name(nx: float, ny: float) -> str:
+    """Words for the side a support edge faces (front is -y)."""
+    c = math.cos(math.radians(22.5))
+    if nx <= -c:
+        return "left end"
+    if nx >= c:
+        return "right end"
+    if ny <= -c:
+        return "front edge"
+    if ny >= c:
+        return "back edge"
+    return f"{'front' if ny < 0 else 'back'} {'left' if nx < 0 else 'right'} side"
+
+
+def support_edges(asm: Assembly, cat: Catalog) -> list[tuple[str, float, float, float]]:
+    """The sides of the floor contact: every glide, generated or under an own part, spanned by its convex hull.
+
+    Each side is (name, outward normal x, y, offset): a point p lies over the feet where n . p <= offset.
+    With three legs or legs in a ring the sides run at an angle, so the tip checks look in every direction
+    the feet leave open, not only along the length and the depth.
+    """
+    pts = [(j.position[0], j.position[1]) for j in asm.joints if j.kind == "floor"]
+    r = _glide_r(asm, cat)
+    h = hull(pts)
+    if len(h) < 3:  # all feet in a line (or one foot): a strip as wide as a glide
+        if not h:
+            return []
+        (ax, ay), (bx, by) = h[0], h[-1]
+        d = math.hypot(bx - ax, by - ay)
+        ux, uy = ((bx - ax) / d, (by - ay) / d) if d > 1e-9 else (1.0, 0.0)
+        out = []
+        for nx, ny in ((ux, uy), (-ux, -uy), (-uy, ux), (uy, -ux)):
+            off = max(nx * x + ny * y for x, y in h) + r
+            out.append((edge_name(nx, ny), nx, ny, off))
+        return out
+    out = []
+    for i, (ax, ay) in enumerate(h):
+        bx, by = h[(i + 1) % len(h)]
+        d = math.hypot(bx - ax, by - ay)
+        nx, ny = (by - ay) / d, -(bx - ax) / d  # outward for a counter-clockwise hull
+        out.append((edge_name(nx, ny), nx, ny, nx * ax + ny * ay + r))
+    return out
+
+
+def load_reach(asm: Assembly, nx: float, ny: float) -> float:
+    """How far out along (nx, ny) a load on the piece can act: the top's own outline (round, oval, rounded
+    or square), or an own part to lean or sit on that reaches further."""
+    a, b = asm.length_mm / 2, asm.width_mm / 2
+    top = next((p for p in asm.parts if p.id == "top"), None)
+    o = top.outline if top is not None else None
+    shape = o.shape if o is not None else "rectangle"
+    if shape in ("round", "oval"):
+        far = math.hypot(a * nx, b * ny)
+    else:
+        rad = o.radius(asm.length_mm, asm.width_mm) if o is not None else 0.0
+        far = (a - rad) * abs(nx) + (b - rad) * abs(ny) + rad
+    for info in asm.analysis.get("custom_loads", []):
+        if info.get("carries") in ("lean", "sitting"):
+            (x0, x1), (y0, y1), _ = asm.part(info["part"]).bounds()
+            far = max(far, max(nx * x + ny * y for x in (x0, x1) for y in (y0, y1)))
+    return far
 
 
 def tip_ratio(asm: Assembly, cat: Catalog, vertical_n: float, inset_mm: float, horizontal_n: float):
-    """Worst edge for a vertical load `inset_mm` in from the top's edge plus a sideways push at top height.
+    """Worst side of the feet for a vertical load `inset_mm` in from the top's edge plus a sideways push at
+    top height.
 
-    For each support edge: restoring = weight x distance of the centre of mass inside the edge (+ the load
-    itself when it acts inside); tipping = load x distance outside the edge + push x top height.
-    Returns (ratio, edge name, overhang of the load past the edge).
+    For each side of the floor contact (support_edges): restoring = weight x distance of the centre of mass
+    inside it (+ the load itself when it acts inside); tipping = load x distance outside it + push x top
+    height. The load stands where the top (or an own part to lean on) reaches furthest out past that side.
+    Returns (ratio, side name, overhang of the load past the side).
     """
     G = weight_n(asm, cat)
     cog = centre_of_mass(asm, cat)
-    x0, x1, y0, y1 = support(asm, cat)
-    # how far out a load can act: the top's edges, or further where an own part to lean or sit on reaches
-    reach = asm.analysis.get("load_extents") or (-asm.length_mm / 2, asm.length_mm / 2, -asm.width_mm / 2,
-                                                  asm.width_mm / 2)
-    lines = ((x0, x1), (y0, y1))
     worst: tuple[float, str, float] | None = None
-    for name, axis, sign in EDGES:
-        edge = lines[axis][1] if sign > 0 else lines[axis][0]
-        far = reach[2 * axis + (1 if sign > 0 else 0)]
-        load = far - sign * inset_mm
-        out = sign * (load - edge)  # > 0: the load acts outside the support
-        d_cg = sign * (edge - cog[axis])
+    for name, nx, ny, edge in support_edges(asm, cat):
+        load = load_reach(asm, nx, ny) - inset_mm
+        out = load - edge  # > 0: the load acts outside the support
+        d_cg = edge - (nx * cog[0] + ny * cog[1])
         restoring = G * d_cg + (vertical_n * -out if out < 0 else 0.0)
         tipping = (vertical_n * out if out > 0 else 0.0) + horizontal_n * asm.height_mm
         ratio = restoring / tipping if tipping > 0 else math.inf
-        # worst edge: lowest ratio; with no tipping anywhere, the edge the load comes closest to
+        # worst side: lowest ratio; with no tipping anywhere, the side the load comes closest to
         if worst is None or ratio < worst[0] or (math.isinf(ratio) and math.isinf(worst[0]) and out > worst[2]):
             worst = (ratio, name, out)
-    assert worst is not None
+    if worst is None:
+        return 0.0, "floor", 0.0
     return worst
 
 
@@ -141,19 +224,17 @@ def open_tip_ratio(asm: Assembly, cat: Catalog, load_n: float, load_at: tuple[fl
     total = sum(w for w, _ in masses)
     cog = [sum(w * c[i] for w, c in masses) / total for i in range(2)]
     G = total * g
-    x0, x1, y0, y1 = support(asm, cat)
-    lines = ((x0, x1), (y0, y1))
     worst: tuple[float, str, float] | None = None
-    for name, axis, sign in EDGES:
-        edge = lines[axis][1] if sign > 0 else lines[axis][0]
-        out = sign * (load_at[axis] - edge)
-        d_cg = sign * (edge - cog[axis])
+    for name, nx, ny, edge in support_edges(asm, cat):
+        out = nx * load_at[0] + ny * load_at[1] - edge
+        d_cg = edge - (nx * cog[0] + ny * cog[1])
         restoring = G * d_cg + (load_n * -out if out < 0 else 0.0)
         tipping = load_n * out if out > 0 else 0.0
         ratio = restoring / tipping if tipping > 0 else math.inf
         if worst is None or ratio < worst[0]:
             worst = (ratio, name, out)
-    assert worst is not None
+    if worst is None:
+        return 0.0, "floor", 0.0
     return worst
 
 
@@ -436,15 +517,35 @@ def check_top_sag(asm: Assembly, ctx: Context) -> CheckResult | None:
     helper = f" with the {asm.part(helpers[0]).name.split(',')[0].lower()} under it" if helpers else ""
     if cut:
         helper += f" (less the {cut:.0f} mm opening)"
+    summary = (
+        f"{case.capitalize()} ({load:.0f} N) at the middle of the {span:.0f} mm span {a.get('top_span_note', '')}: "
+        f"the {top.thickness_mm} mm {top.material.species_name.lower()} {surface}{helper} sags {sag:.1f} mm "
+        f"and uses {use * 100:.0f} % of its allowed bending stress."
+    )
+    measured = f"{sag:.1f} mm, {use * 100:.0f} % stress"
+    limit_text = f"at most {limit:.1f} mm (span / {c['max_ratio']}), 100 %"
+    # Legs set in a ring leave the top reaching out past the line between two legs (most with three): the load
+    # at its edge bends that part of the top as a cantilever from the aprons or the leg line.
+    over = float(a.get("top_overhang_mm") or 0.0)
+    inset = cat.checks["lean"]["edge_inset_mm"]
+    arm = over - inset
+    if arm > 0:
+        ei_top = _e(cat, top) * b * top.thickness_mm**3 / 12
+        c_sag = load * arm**3 / (3 * ei_top)
+        c_limit = 2 * arm / c["max_ratio"]  # a cantilever may bend twice what a span of twice its length would
+        c_use = load * arm * (top.thickness_mm / 2) / (b * top.thickness_mm**3 / 12) / (_fm(cat, top) / c["strength_factor"])
+        c_pass = c_sag <= c_limit and c_use <= 1
+        summary += (f" Where the {surface} reaches {over:.0f} mm out past the legs, the same load {inset} mm in from "
+                    f"the edge bends it down {c_sag:.1f} mm ({c_use * 100:.0f} % of the allowed stress).")
+        if not c_pass or (passed and c_use > use):
+            measured = f"{c_sag:.1f} mm, {c_use * 100:.0f} % stress (overhang)"
+            limit_text = f"at most {c_limit:.1f} mm (overhang / {c['max_ratio'] // 2}), 100 %"
+        passed = passed and c_pass
     return CheckResult(
         rule=c["rule"], title=f"{ctx.template.surface.label} sag and strength", status="pass" if passed else "fail",
-        summary=(
-            f"{case.capitalize()} ({load:.0f} N) at the middle of the {span:.0f} mm span {a.get('top_span_note', '')}: "
-            f"the {top.thickness_mm} mm {top.material.species_name.lower()} {surface}{helper} sags {sag:.1f} mm "
-            f"and uses {use * 100:.0f} % of its allowed bending stress."
-        ),
-        measured=f"{sag:.1f} mm, {use * 100:.0f} % stress", limit=f"at most {limit:.1f} mm (span / {c['max_ratio']}), 100 %",
-        fix="" if passed else f"Choose a shorter {surface}, set the supports closer, or a thicker board (another tier).",
+        summary=summary, measured=measured, limit=limit_text,
+        fix="" if passed else f"Choose a shorter {surface}, set the supports closer (more legs), or a thicker board "
+                              "(another tier).",
         focus=["top"] if not passed else [],
         **_meta(cat, "top_sag"),
     )
