@@ -166,6 +166,8 @@ export interface OptionInfo {
   presets: Preset[];
   labels: Record<string, string>;
   roles: Record<string, { kind: string | null; tier_role: string }>;
+  /** The steps of the guided path this style has something for (ids of CatalogInfo.steps). */
+  steps?: string[];
   /** What a compartment can have in front of it, in the order to offer them. */
   fronts?: ({ id: string; label: string } & ProsCons)[];
   /** What may sit behind a pair of doors: loose shelves or a clothes rail. */
@@ -242,6 +244,8 @@ export interface CatalogInfo {
   tiers: TierInfo[];
   preferences?: PreferenceInfo[];
   species: SpeciesInfo[];
+  /** The guided path: its steps in order. */
+  steps?: { id: string; title: string }[];
   /** Finishes to choose from; the first is the default. */
   finishes?: ({ id: string; label: string; blurb: string; colour: string | null; mixed: boolean } & ProsCons)[];
   shops: { id: string; shop: string; currency: string; retrieved: string; hardware_only: boolean }[];

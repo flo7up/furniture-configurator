@@ -141,7 +141,7 @@ function ReplyBody({
         </div>
       )}
       {sets.map((set) => (
-        <ChoiceCards key={set.id} set={set} spec={spec} disabled={busy || !onPick} onPick={(s, c) => onPick?.(s, c)} />
+        <ChoiceCards key={set.id} set={set} spec={spec} disabled={busy || !onPick} onPick={(c) => onPick?.(set, c)} />
       ))}
       {onNext && !turn.streaming && next.length > 0 && (
         <div className="next-steps" role="group" aria-label="What next">
@@ -157,11 +157,13 @@ function ReplyBody({
 }
 
 function Welcome({
-  status, onSend, onManual,
+  status, onSend, onManual, guided,
 }: {
   status: AssistantStatus | null;
   onSend: (text: string) => void;
   onManual: () => void;
+  /** The guided path is on: picking a piece is the first step, describing it the other way in. */
+  guided: boolean;
 }) {
   const off = status !== null && !status.available;
   return (
@@ -173,8 +175,9 @@ function Welcome({
       </svg>
       <h1>What would you like to build?</h1>
       <p className="welcome-sub">
-        Describe it in your own words, or add a photo or sketch of a piece you like. The design team turns it into a
-        solid-wood piece, checks it against the safety rules, and works out what to buy and how to build it.
+        {guided
+          ? "Pick a piece and go through it step by step, or describe it in your own words. Either way it becomes a solid-wood piece that is checked against the safety rules, with what to buy and how to build it."
+          : "Describe it in your own words, or add a photo or sketch of a piece you like. The design team turns it into a solid-wood piece, checks it against the safety rules, and works out what to buy and how to build it."}
       </p>
       {off && status!.locked ? (
         <div className="notice">
@@ -221,6 +224,7 @@ function Welcome({
 
 export function ChatPanel({
   status, turns, busy, onSend, onStop, onReset, onManual, onRate, about, onClearAbout, spec, onPick, onRevert,
+  rail, panel, panelKey, onGuide,
 }: {
   status: AssistantStatus | null;
   turns: ChatTurn[];
@@ -239,6 +243,13 @@ export function ChatPanel({
   onPick?: (set: ChoiceSet, choice: Choice) => void;
   /** Put the design back to what it was before a reply changed it. */
   onRevert?: (before: DesignSpec) => void;
+  /** The guided path: its rail above everything, and the step in view in place of the messages. */
+  rail?: ReactNode;
+  panel?: ReactNode;
+  /** Names the step in view: another one is read from its top. */
+  panelKey?: string;
+  /** The path is switched off: the chat's head offers it. */
+  onGuide?: () => void;
 }) {
   const [draft, setDraft] = useState("");
   const [images, setImages] = useState<ChatImage[]>([]);
@@ -299,6 +310,11 @@ export function ChatPanel({
     el.scrollTop = Math.min(bottom, Math.max(0, top));
   }, [turns]);
 
+  // Another step starts at its top (the browser would hold on to the button that was tapped).
+  useLayoutEffect(() => {
+    if (panelKey && scroller.current) scroller.current.scrollTop = 0;
+  }, [panelKey]);
+
   useEffect(() => {
     const el = input.current;
     if (!el) return;
@@ -323,7 +339,7 @@ export function ChatPanel({
 
   return (
     <section
-      className={"chat" + (dragging ? " dragging" : "")}
+      className={"chat" + (dragging ? " dragging" : "") + (panel ? " stepping" : "")}
       aria-label="Chat with the design team"
       onDragOver={(e) => {
         if (off || !Array.from(e.dataTransfer.types).includes("Files")) return;
@@ -340,19 +356,29 @@ export function ChatPanel({
         void addImages(imageFiles(e.dataTransfer.files));
       }}
     >
-      <div className="chat-head">
-        <div className="team" aria-label="Design team">
-          {(status?.agents.length ? status.agents : [FALLBACK_AGENT]).map((a) => (
-            <AgentAvatar key={a.id} agent={a} size={22} />
-          ))}
+      {rail}
+      {!panel && (!rail || turns.length > 0) && (
+        <div className={"chat-head" + (rail ? " under-rail" : "")}>
+          <div className="team" aria-label="Design team">
+            {(status?.agents.length ? status.agents : [FALLBACK_AGENT]).map((a) => (
+              <AgentAvatar key={a.id} agent={a} size={22} />
+            ))}
+          </div>
+          <span className="chat-title">Design team</span>
+          <span className="chat-head-actions">
+            {onGuide && (
+              <button className="btn ghost small" onClick={onGuide} title="Go through the piece step by step">
+                Step by step
+              </button>
+            )}
+            {turns.length > 0 && (
+              <button className="btn ghost small" onClick={onReset} disabled={busy}>
+                New chat
+              </button>
+            )}
+          </span>
         </div>
-        <span className="chat-title">Design team</span>
-        {turns.length > 0 && (
-          <button className="btn ghost small" onClick={onReset} disabled={busy}>
-            New chat
-          </button>
-        )}
-      </div>
+      )}
       <div
         className="chat-scroll"
         ref={scroller}
@@ -362,8 +388,10 @@ export function ChatPanel({
           if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(e.key)) follow.current = false;
         }}
       >
-        {turns.length === 0 ? (
-          <Welcome status={status} onSend={sendNext} onManual={onManual} />
+        {panel ? (
+          panel
+        ) : turns.length === 0 ? (
+          <Welcome status={status} onSend={sendNext} onManual={onManual} guided={!!rail} />
         ) : (
           <div className="messages">
             {turns.map((t) =>
@@ -485,7 +513,9 @@ export function ChatPanel({
                     ? `Ask about the ${about.toLowerCase()}…`
                     : images.length
                       ? "What do you like about it?"
-                      : turns.length
+                      : panel
+                        ? "Or say it in your own words…"
+                        : turns.length
                         ? "Ask for a change…"
                         : "Describe what you want to build…"
               }

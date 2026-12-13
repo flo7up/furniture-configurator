@@ -12,6 +12,8 @@ export interface Choice {
   id: string;
   label: string;
   why: string;
+  /** A second line under the name on a step's card: a size, the wood, the height. */
+  detail?: string;
   /** The fields this choice changes; fittings and species key by key (null removes a key). */
   patch: Record<string, unknown>;
   /** The values those fields had when the choice was offered: a second tap takes the change back. */

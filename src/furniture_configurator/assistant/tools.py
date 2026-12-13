@@ -1144,6 +1144,36 @@ def input_schemas(cat: Catalog) -> dict[str, Any]:
     return _SCHEMAS[id(cat)]
 
 
+def choice_card(cat: Catalog, base: dict[str, Any], result: dict[str, Any], label: str, why: str = "") -> dict[str, Any]:
+    """One choice as a card, without its id: the change against `base`, how to take it back, the built design
+    for its picture, its price difference and failed checks, and how the browser frames it."""
+    patch, revert = spec_patch(base["spec"], result["spec"])
+    failed = [ch["title"] for ch in result.get("checks", []) if ch["status"] == "fail"]
+    price, base_price = price_of(result), price_of(base)
+    delta = None if price is None or base_price is None else money(price - base_price)
+    frame, changed = picture(base, result, patch)
+    # naming the fitting or finish the piece already has changes the spec, not the piece: the current one
+    same_finish = (base.get("finish") or {}).get("id") == (result.get("finish") or {}).get("id")
+    current = not patch or (not changed and same_finish and not delta)
+    return {
+        "label": label, "why": why, "patch": patch, "revert": revert, "spec": result["spec"], "current": current,
+        "ok": bool(result["ok"]), "failed": failed[:2], "delta": delta,
+        "currency": (result.get("purchase") or base.get("purchase") or {}).get("currency", "CHF"),
+        **frame, "glyph": glyph(cat, result, patch),
+    }
+
+
+def frame_alike(cards: list[dict[str, Any]]) -> None:
+    """A card that changes nothing it can point at (the current handle) is framed like the others in its set."""
+    for card in cards:
+        if card["focus"] or WHOLE_FIELDS & set(card["patch"]):
+            continue
+        keys = shape_of(card["patch"])
+        like = next((o for o in cards if o["focus"] and shape_of(o["patch"]) == keys), None)
+        if like is not None:
+            card.update(focus=like["focus"], view=like["view"], opened=like["opened"])
+
+
 def offer_choices(session: DesignSession, args: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     """Build every choice beside the current design without taking it over: the cards for the browser (a
     `choices` event) and what Claude learns about them. A choice that does not build is left out with the
@@ -1155,7 +1185,6 @@ def offer_choices(session: DesignSession, args: dict[str, Any]) -> tuple[dict[st
     if not isinstance(raw, list) or not raw:
         raise ToolError(f"choices needs 1 to {MAX_CHOICES} entries.")
     schemas = input_schemas(session.cat)
-    base_price = price_of(base)
     cards: list[dict[str, Any]] = []
     told: list[dict[str, Any]] = []
     left_out: list[dict[str, str]] = []
@@ -1182,42 +1211,23 @@ def offer_choices(session: DesignSession, args: dict[str, Any]) -> tuple[dict[st
         if result["errors"] and not result.get("parts"):
             left_out.append({"label": label, "reason": "; ".join(result["errors"][:2])[:300]})
             continue
-        patch, revert = spec_patch(base["spec"], result["spec"])
-        key = json.dumps(patch, sort_keys=True)
+        card = choice_card(session.cat, base, result, label, str(c.get("why") or "").strip()[:160])
+        key = json.dumps(card["patch"], sort_keys=True)
         if key in seen:
             left_out.append({"label": label, "reason": f"the same change as {seen[key]}"})
             continue
         seen[key] = label
-        failed = [ch["title"] for ch in result.get("checks", []) if ch["status"] == "fail"]
-        price = price_of(result)
-        delta = None if price is None or base_price is None else money(price - base_price)
-        frame, changed = picture(base, result, patch)
-        # naming the fitting or finish the piece already has changes the spec, not the piece: the current one
-        same_finish = (base.get("finish") or {}).get("id") == (result.get("finish") or {}).get("id")
-        current = not patch or (not changed and same_finish and not delta)
-        if current and now is not None:
+        if card["current"] and now is not None:
             # a second card for the piece as it stands would be marked "now" too: one says it
             left_out.append({"label": label, "reason": f"builds the same piece as the design now ({now})"})
             continue
-        if current:
+        if card["current"]:
             now = label
-        cards.append({
-            "id": f"c{len(cards) + 1}", "label": label, "why": str(c.get("why") or "").strip()[:160],
-            "patch": patch, "revert": revert, "spec": result["spec"], "current": current,
-            "ok": bool(result["ok"]), "failed": failed[:2], "delta": delta,
-            "currency": (result.get("purchase") or base.get("purchase") or {}).get("currency", "CHF"),
-            **frame, "glyph": glyph(session.cat, result, patch),
-        })
-        told.append({"label": label, "current": current, "buildable": bool(result["ok"]),
-                     "price_difference": delta, "failed_checks": failed, **({"notes": notes} if notes else {})})
-    # a card that changes nothing it can point at (the current handle) is framed like the others in its set
-    for card in cards:
-        if card["focus"] or WHOLE_FIELDS & set(card["patch"]):
-            continue
-        keys = shape_of(card["patch"])
-        like = next((o for o in cards if o["focus"] and shape_of(o["patch"]) == keys), None)
-        if like is not None:
-            card.update(focus=like["focus"], view=like["view"], opened=like["opened"])
+        cards.append({"id": f"c{len(cards) + 1}", **card})
+        failed = [ch["title"] for ch in result.get("checks", []) if ch["status"] == "fail"]
+        told.append({"label": label, "current": card["current"], "buildable": card["ok"],
+                     "price_difference": card["delta"], "failed_checks": failed, **({"notes": notes} if notes else {})})
+    frame_alike(cards)
     if not cards:
         raise ToolError("None of the choices could be shown: "
                         + "; ".join(f"{d['label']}: {d['reason']}" for d in left_out))

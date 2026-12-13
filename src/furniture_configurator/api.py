@@ -52,6 +52,8 @@ from .preferences import offered
 from .quality_api import quality_router
 from .room import RoomSettings, resolve, room_fit
 from .spec import INSIDE, DesignSpec, label, round_limits
+from .steps import open_steps
+from .steps import step as guided_step
 
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 
@@ -153,6 +155,8 @@ def catalog_json(cat: Catalog) -> dict:
                 "lid": cat.connections[d.joints["lid"].connection].params.get("lid_kind") if "lid" in d.joints else None,
                 # fittings the user can pick per joint (handles, hinges, shelf pins, ...), first is the default
                 "hardware": {k: [j.connection for j in offered(d, k)] for k in d.joints if len(offered(d, k)) > 1},
+                # the steps of the guided path this style has something for (steps.yaml)
+                "steps": open_steps(o.id, cat),
             }
         )
     products = [
@@ -171,6 +175,8 @@ def catalog_json(cat: Catalog) -> dict:
             {"id": p.id, "label": p.label, "short": p.short, "help": p.help} for p in cat.preferences.values()
         ],
         "species": [s.model_dump() for s in cat.materials.species],
+        # the guided path: its steps in order (which of them a style has is on the option)
+        "steps": [{"id": s["id"], "title": s["title"]} for s in cat.steps.get("steps", [])],
         # finishes to choose from; the first is the default
         "finishes": [{"id": f.id, "label": f.label, "blurb": f.blurb, "pros": f.pros, "cons": f.cons,
                       "colour": f.colour, "mixed": f.mixed} for f in cat.materials.finishes],
@@ -322,6 +328,15 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
     def post_design_fixes(spec: DesignSpec) -> dict:
         """Single changes that make a failing design pass every check (fixes.suggest), for one-tap fixes."""
         return {"fixes": suggest(spec, catalog())}
+
+    @app.post("/api/design/steps")
+    def post_design_steps(spec: DesignSpec, step: str | None = None) -> dict:
+        """One step of the guided path for this design (steps.step): the outline of all steps and this step's
+        question sets, each a row of choice cards built from the catalog. No chat turn is involved."""
+        try:
+            return guided_step(spec, catalog(), step)
+        except ValueError as e:  # a style the catalog does not have
+            raise HTTPException(404, str(e)) from e
 
     @app.post("/api/room/fit")
     def post_room_fit(req: RoomFitRequest) -> dict:

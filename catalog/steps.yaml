@@ -1,0 +1,94 @@
+# The guided path of the web designer: the steps a person is led through and the cards each step offers.
+#
+# Every card is one change to the design. It is built and checked like any other design, so a card shows a
+# picture of the person's own piece with that change, what it costs more or less, and whether it passes.
+# Nothing here needs the chat: the cards come from the catalog (styles, presets, cost levels, finishes,
+# fittings). A set is offered only where the style has what it is about and there is more than one way to go;
+# a step with no set for a style is left out of the path.
+#
+# Kinds of set:
+#   styles    the styles of the piece's product
+#   marks     the age groups the style is built for (its size marks)
+#   presets   the style's presets
+#   count     one card per value of `field`, within the style's limits (labels: value -> name)
+#   around    the value of `field` now and its neighbours (label: "{n} ...")
+#   choice    the kinds of `field` the style lists (the play tray)
+#   switch    `field` on and off
+#   tiers     the cost levels (materials.yaml)
+#   finishes  oil and the paint colours (materials.yaml)
+#   shapes    the plan shapes of the top the style allows
+#   fittings  the fittings the style offers for `joint`, where the design has that joint
+#
+# `needs` names a control the style must list; `without` one it must not list.
+
+max_cards: 4   # per set, the current choice always among them (a set may raise it with `max`)
+
+steps:
+- id: piece
+  title: Piece
+  intro: Start with the kind of piece. Everything else can still change afterwards.
+  sets:
+  - kind: styles
+    question: Which style?
+
+- id: size
+  title: Size
+  hint: Or tap a size in the 3D view and type your own.
+  sets:
+  - kind: marks
+    question: Who is it for?
+    max: 7
+  - kind: presets
+    question: How big should it be?
+    question_layout: Which one comes closest?   # where a preset also sets fronts, columns or shelves
+    max: 6
+
+- id: layout
+  title: Layout
+  sets:
+  - kind: count
+    field: drawers
+    question: Drawers under the top?
+    labels: {0: No drawers, 1: One drawer, 2: Two drawers, 3: Three drawers}
+  - kind: choice
+    field: tray
+    question: A rim so nothing rolls off?
+  - kind: around
+    field: shelves
+    without: fronts
+    question: How many boards?
+    label: "{n} boards"
+  - kind: count
+    field: columns
+    without: fronts
+    question: Side by side in columns?
+    labels: {1: One column, 2: Two columns, 3: Three columns}
+  - kind: switch
+    field: headboard
+    question: With a headboard?
+    labels: {true: Headboard, false: No headboard}
+
+- id: wood
+  title: Wood
+  intro: All three are solid wood. The price is for the whole piece as it stands.
+  sets:
+  - kind: tiers
+    question: Which wood?
+  - kind: finishes
+    question: Oiled or painted?
+    max: 6
+
+- id: details
+  title: Details
+  sets:
+  - kind: shapes
+    question: Which shape for the top?
+    labels: {rectangle: Square corners, rounded: Rounded corners, round: Round, oval: Oval}
+  - kind: fittings
+    joint: knob
+    question: Which handles?
+    max: 6
+
+- id: build
+  title: Build
+  intro: Your design is checked against the project's safety rules. From here it goes to the shopping list and the build guide.

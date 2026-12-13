@@ -48,23 +48,33 @@ function sub(c: Choice, tapped: boolean): { text: string; warn: boolean } {
  * the design; a second tap on it takes it back. The line below says what speaks for the card in focus.
  */
 export function ChoiceCards({
-  set, spec, disabled, onPick,
+  set, spec, disabled, onPick, pick = false,
 }: {
-  set: ChoiceSet;
+  set: Omit<ChoiceSet, "at">;
   /** The design now: a card whose change is in it shows as picked. */
   spec?: DesignSpec;
   disabled: boolean;
-  onPick: (set: ChoiceSet, choice: Choice) => void;
+  onPick: (choice: Choice) => void;
+  /** One of the cards always stands for the design (a step of the guided path): a tap moves to another, and
+   * there is nothing to take back. */
+  pick?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const seen = useSeen(box);
   const pictures = useChoicePictures(seen ? set : null);
   const [focus, setFocus] = useState<string | null>(null);
-  const on = new Set(spec ? set.choices.filter((c) => patchIsIn(spec, c.patch)).map((c) => c.id) : []);
+  const inSpec = spec ? set.choices.filter((c) => patchIsIn(spec, c.patch)) : [];
+  const tapped = inSpec.length > 0;
+  // a step's cards: the one just tapped, otherwise the one the design already is
+  const one = pick ? (inSpec[0] ?? set.choices.find((c) => c.current) ?? null) : null;
+  const on = new Set(pick ? (one ? [one.id] : []) : inSpec.map((c) => c.id));
   const picked = set.choices.find((c) => on.has(c.id)) ?? null;
+  const details = pick && set.choices.some((c) => c.detail);
   const inFocus = set.choices.find((c) => c.id === focus) ?? null;
   let caption: React.ReactNode;
-  if (inFocus) {
+  if (inFocus && pick && !inFocus.why && inFocus.ok) {
+    caption = null; // a step's card with nothing more to say than its name
+  } else if (inFocus) {
     caption = (
       <>
         <b>{inFocus.label}</b>
@@ -72,6 +82,12 @@ export function ChoiceCards({
         {!inFocus.ok && inFocus.failed.length > 0 && <span className="choices-warn"> Fails: {inFocus.failed.join(", ")}.</span>}
       </>
     );
+  } else if (pick) {
+    caption = picked?.why ? (
+      <>
+        <b>{picked.label}</b> {picked.why}
+      </>
+    ) : null;
   } else if (picked) {
     caption = (
       <>
@@ -82,7 +98,7 @@ export function ChoiceCards({
     caption = <span className="choices-hint">Tap one to put it into your design.</span>;
   }
   return (
-    <div className="choices" ref={box}>
+    <div className={"choices" + (pick ? " pick" : "")} ref={box}>
       {set.question && <div className="choices-q">{set.question}</div>}
       <div
         className={"choices-row" + (set.choices.length % 2 === 0 && set.choices.length < 6 ? " pairs" : "")}
@@ -92,7 +108,7 @@ export function ChoiceCards({
         {set.choices.map((c) => {
           const isOn = on.has(c.id);
           const pic = pictures[c.id];
-          const s = sub(c, !!picked);
+          const s = isOn && pick && c.ok ? { text: "Now", warn: false } : sub(c, pick ? tapped : !!picked);
           return (
             <button
               key={c.id}
@@ -100,7 +116,7 @@ export function ChoiceCards({
               aria-pressed={isOn}
               className={"choice" + (isOn ? " on" : "") + (!c.ok ? " failing" : "")}
               disabled={disabled}
-              onClick={() => onPick(set, c)}
+              onClick={() => (pick && isOn ? undefined : onPick(c))}
               onMouseEnter={() => setFocus(c.id)}
               onMouseLeave={() => setFocus(null)}
               onFocus={() => setFocus(c.id)}
@@ -118,14 +134,17 @@ export function ChoiceCards({
                 )}
               </span>
               <span className="choice-label">{c.label}</span>
+              {details && <span className="choice-detail">{c.detail}</span>}
               <span className={"choice-sub" + (s.warn ? " warn" : "")}>{s.text}</span>
             </button>
           );
         })}
       </div>
-      <div className="choices-why" aria-live="polite">
-        {caption}
-      </div>
+      {caption !== null && (
+        <div className="choices-why" aria-live="polite">
+          {caption}
+        </div>
+      )}
     </div>
   );
 }
