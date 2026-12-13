@@ -50,7 +50,17 @@ export interface DesignSpec {
   custom?: Record<string, unknown>[];
   /** Openings sawn through boards. */
   cutouts?: CutoutSpec[];
+  /** Where the legs stand (unset: one in each corner); set by the design assistant's set_legs tool. */
+  legs?: LegLayout | null;
   shop?: string;
+}
+
+/** Legs other than one in each corner: a ring, pairs along the long sides, or free positions. */
+export interface LegLayout {
+  pattern: "corners" | "ring" | "sides" | "free";
+  count?: number | null;
+  start_deg?: number | null;
+  positions_mm?: [number, number][];
 }
 
 export type TopShape = "rectangle" | "rounded" | "round" | "oval";
@@ -267,6 +277,10 @@ export interface PartData {
   outline?: Outline;
   /** Designed for this piece by the assistant. */
   custom?: boolean;
+  /** Turned about the vertical axis, degrees counter-clockwise seen from above (size is before the turn). */
+  yaw_deg?: number;
+  /** Plan angle of the saw cut at each end, degrees (0: square). */
+  end_cuts_deg?: [number, number];
 }
 
 export interface Outline {

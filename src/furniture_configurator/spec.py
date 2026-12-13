@@ -16,6 +16,8 @@ SHAPES: tuple[str, ...] = ("rectangle", "rounded", "round", "oval")
 # What a carcass compartment holds besides its front: nothing, loose shelves behind doors, or a clothes rail.
 INSIDE: tuple[str, ...] = ("none", "1", "2", "3", "4", "rail")
 PART_ID = r"^[a-z0-9][a-z0-9-]{0,23}$"
+# Structures whose legs can stand where a leg layout puts them: the leg-and-apron frame and screw-on legs.
+LEG_LAYOUT_GENERATORS: tuple[str, ...] = ("ST-01", "ST-02")
 
 
 class Anchor(BaseModel):
@@ -63,6 +65,18 @@ class CustomJoint(BaseModel):
     connection: str = Field(default="auto", pattern=r"^(CN-\d{2}|auto)$")
 
 
+class Repeat(BaseModel):
+    """Copies of an own part: in a ring (turned round `center_mm`, `count` in all, the part itself the first) or in
+    a row (each one `step_mm` further on). Every copy is placed, joined and checked like the part itself."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["ring", "row"] = "ring"
+    count: int = Field(ge=2, le=12)
+    center_mm: list[float] = Field(default_factory=lambda: [0.0, 0.0], min_length=2, max_length=2)
+    step_mm: list[float] = Field(default_factory=lambda: [0.0, 0.0, 0.0], min_length=3, max_length=3)
+
+
 class CustomPart(BaseModel):
     """A part the design assistant designs for this piece: a board or a length of timber from stock,
     placed by anchors so it follows the piece when its size changes, fixed with catalog connections."""
@@ -82,6 +96,46 @@ class CustomPart(BaseModel):
     corner_radius_mm: float | None = Field(default=None, ge=0)
     joints: list[CustomJoint] = Field(default_factory=list, max_length=8)
     carries: Literal["nothing", "storage", "lean", "sitting"] = "nothing"
+    # turned about the vertical axis through the box's centre (degrees, counter-clockwise seen from above): the
+    # box is given as it lies before the turn
+    yaw_deg: float = Field(default=0.0, ge=-360, le=360)
+    repeat: Repeat | None = None
+
+
+class LegLayout(BaseModel):
+    """Where the legs of a table, desk, bench or stool stand when not one at each corner.
+
+    corners: four legs, one in each corner (the style's own layout). ring: `count` legs spread evenly around
+    the top, `start_deg` turning the ring. sides: `count` legs (even) in two rows along the long edges, so a long
+    top gets legs in the middle. free: a leg centre at each of `positions_mm` ([x, y] mm from the top's centre,
+    x along the length, y towards the back), for whatever the person or the assistant has in mind.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    pattern: Literal["corners", "ring", "sides", "free"] = "corners"
+    count: int | None = Field(default=None, ge=3, le=8)
+    start_deg: float | None = Field(
+        default=None, ge=-360, le=360,
+        description="ring: where the first leg stands, degrees counter-clockwise from the right end; "
+                    "unset = the front stays open between two legs",
+    )
+    positions_mm: list[list[float]] = Field(default_factory=list, max_length=8)
+
+    @model_validator(mode="after")
+    def _fits(self) -> LegLayout:
+        if self.pattern == "ring" and self.count is None:
+            raise ValueError("a ring of legs needs a count (3 to 8)")
+        if self.pattern == "sides" and (self.count is None or self.count % 2 or self.count < 4):
+            raise ValueError("legs along the sides need an even count (4, 6 or 8)")
+        if self.pattern == "free" and (not 3 <= len(self.positions_mm) <= 8
+                                       or any(len(q) != 2 for q in self.positions_mm)):
+            raise ValueError("free legs need 3 to 8 positions, each [x, y] in mm from the top's centre")
+        return self
+
+    @property
+    def is_corners(self) -> bool:
+        return self.pattern == "corners" or (self.pattern == "sides" and self.count == 4)
 
 
 class CutoutSpec(BaseModel):
@@ -116,6 +170,9 @@ class DesignSpec(BaseModel):
     species: dict[str, str] = Field(default_factory=dict, description="Per-role species override")
     leg_section_mm: int | None = None
     leg_inset_mm: int | None = None
+    legs: LegLayout | None = Field(
+        default=None, description="Where the legs stand (framed and screw-on-leg styles); unset = one at each corner",
+    )
     drawers: int | None = Field(default=None, description="Drawers under the top, side by side at the front")
     drawer_travel_mm: int | None = Field(
         default=None,
@@ -239,7 +296,9 @@ def with_defaults(spec: DesignSpec, cat: Catalog) -> DesignSpec:
 
     shape = (spec.top_shape or d.get("top_shape", "rectangle")) if t.shapes else spec.top_shape
     length, width = pick("length_mm"), pick("width_mm")
-    if shape == "round" and length is not None and shape in t.shapes:
+    laid_out = (spec.legs is not None and not spec.legs.is_corners and t.generator in LEG_LAYOUT_GENERATORS
+                and bool(t.shapes))
+    if shape == "round" and length is not None and (shape in t.shapes or laid_out):
         width = length  # one size: the diameter (a style without round tops only gets the error saying so)
     radius = None
     if shape == "rounded":
@@ -280,6 +339,8 @@ def with_defaults(spec: DesignSpec, cat: Catalog) -> DesignSpec:
             # catalog order, no repeats; unknown ids stay so validate() can name them
             "prefs": [p for p in cat.preferences if p in spec.prefs] + [p for p in spec.prefs if p not in cat.preferences],
             "leg_inset_mm": spec.leg_inset_mm if spec.leg_inset_mm is not None else t.leg_inset_mm,
+            # one leg in each corner is the style's own layout: stored as unset
+            "legs": spec.legs if spec.legs is not None and not spec.legs.is_corners else None,
             # a bench is always checked as a seat; other products only when the user says so
             "sit_on": True if t.height_from == "seat" else spec.sit_on,
         }
@@ -354,8 +415,18 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
     if t.size_marks and spec.size_mark not in t.size_marks:
         errors.append(f"Size mark {spec.size_mark} is not offered for {option.id} (choose {t.size_marks})")
     shape = spec.top_shape or "rectangle"
+    if spec.legs is not None and not spec.legs.is_corners:
+        if t.generator not in LEG_LAYOUT_GENERATORS:
+            errors.append(f"The {t.name} style ({option.id}) stands on panels, not legs: its legs cannot be laid "
+                          "out differently (a style with legs can)")
+        elif t.generator == "ST-01" and (spec.drawers or (spec.tray or "none") != "none"):
+            errors.append("Drawers and the play tray need the four corner legs (their runners and rim hang on the "
+                          "square frame): choose one at each corner, or take the drawers and the tray off")
     keys = ["length_mm", "width_mm", "height_mm", "leg_inset_mm", "shelves", "drawers", "columns"]
-    if shape != "rectangle" and shape not in t.shapes:
+    laid_out = spec.legs is not None and not spec.legs.is_corners and t.generator in LEG_LAYOUT_GENERATORS
+    # A style leaves a shape out when its corner legs tip under it; with the legs laid out otherwise (a ring
+    # under a round top) the tip checks decide instead.
+    if shape != "rectangle" and shape not in t.shapes and not (laid_out and t.shapes):
         offered = ", ".join(t.shapes) if t.shapes else "rectangle"
         errors.append(f"The {t.name} style ({option.id}) does not offer a {shape} {t.surface.label.lower()} "
                       f"(it offers: {offered})")

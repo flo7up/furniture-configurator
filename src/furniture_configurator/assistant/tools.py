@@ -6,6 +6,7 @@ choose (DesignSpec) and report what the catalog-driven core makes of them.
 """
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -17,7 +18,7 @@ from ..design import build, to_json
 from ..generators import custom as own
 from ..models import FRONT_KINDS
 from ..preferences import offered
-from ..spec import SHAPES, CutoutSpec, DesignSpec
+from ..spec import LEG_LAYOUT_GENERATORS, SHAPES, CutoutSpec, DesignSpec, LegLayout, Repeat
 
 
 # Fields Claude may set. Most are nullable in the tool schema (null keeps the current value); fields added
@@ -191,6 +192,7 @@ class SpecChanges(BaseModel):
     inside: list[str] | None = None
     headboard: bool | None = None  # set_bed (not strict)
     finish: str | None = None  # set_finish (not strict)
+    legs: dict[str, Any] | None = None  # set_legs (not strict): a spec.LegLayout
     hardware: list[HardwarePick] | None = None
     tier: str | None = None
     prefs: list[str] | None = None
@@ -296,7 +298,9 @@ class DesignSession:
                         "tray", "tray_compartments", "rim_height_mm"):
                 if carry and key in t.controls and data.get(key) is not None:
                     keep[key] = data[key]
-            if data.get("top_shape") in t.shapes:
+            if data.get("legs") and t.generator in LEG_LAYOUT_GENERATORS:
+                keep["legs"] = data["legs"]  # the legs stay where they were (the new style's checks decide)
+            if data.get("top_shape") in t.shapes or (keep.get("legs") and data.get("top_shape") and t.shapes):
                 keep["top_shape"] = data["top_shape"]
                 keep["corner_radius_mm"] = data.get("corner_radius_mm")
             # own parts and openings come along; any that no longer fit are left out and named
@@ -385,6 +389,9 @@ class DesignSession:
                     "hint": "Read get_design_details parts for the boxes of the parts around it and try again."}
         self._commit(result, by, note)
         out: dict[str, Any] = {"applied": True, "design": summary(result)}
+        copies = [d for d in left if d["id"].startswith(own_id + "-") and d["kind"] == kind]
+        if copies:
+            out["copies_left_out"] = [f"{d['name']}: {d['reason']}" for d in copies]
         if kind == "part":
             part = next((p for p in result.get("parts", []) if p["id"] == f"x-{own_id}"), None)
             info = next((i for i in (result.get("own") or {}).get("parts", []) if i["id"] == own_id), {})
@@ -406,7 +413,7 @@ class DesignSession:
         base = build(self.spec.model_copy(update={"custom": others}), self.cat, tiers=False)
         if base.assembly is None:
             raise ToolError("The design without this part cannot be built: " + "; ".join(base.errors[:2]))
-        data = {k: v for k, v in args.items() if v not in (None, "auto") and k != "note"}
+        data = {k: v for k, v in args.items() if v not in (None, "auto") and k not in ("note", "yaw_deg", "repeat")}
         if not data.get("corner_radius_mm"):
             data.pop("corner_radius_mm", None)  # 0 = the default radius
         data["id"] = pid
@@ -416,9 +423,25 @@ class DesignSession:
         ):
             raise ToolError("box_mm needs x, y and z, each [from, to] in mm with two different values.")
         cfg = self.cat.custom_parts.get("contact", {})
+        yaw = float(args.get("yaw_deg") or 0.0)
+        rep = args.get("repeat") if isinstance(args.get("repeat"), dict) else {}
         try:
-            part = own.from_box(base.assembly, data, float(cfg.get("tolerance_mm", 1.0)),
-                                float(cfg.get("min_overlap_mm", 15)))
+            if yaw % 360:
+                # a turned part: what it touches is found in its own frame (everything else turned the other
+                # way), and it stays where it is put rather than following faces it no longer lies square to
+                cx, cy = (sum(box["x"]) / 2, sum(box["y"]) / 2)
+                local = own.turned(base.assembly, cx, cy, -yaw)
+                found = own.from_box(local, data, float(cfg.get("tolerance_mm", 1.0)), float(cfg.get("min_overlap_mm", 15)))
+                part = found.model_copy(update={
+                    **{a: own.fixed_span(min(box[a]), max(box[a])) for a in "xyz"}, "yaw_deg": yaw})
+            else:
+                part = own.from_box(base.assembly, data, float(cfg.get("tolerance_mm", 1.0)),
+                                    float(cfg.get("min_overlap_mm", 15)))
+            if rep.get("kind") in ("ring", "row"):
+                part = part.model_copy(update={"repeat": Repeat(
+                    kind=rep["kind"], count=rep.get("count") or 2,
+                    center_mm=list(rep.get("center_mm") or [0.0, 0.0])[:2],
+                    step_mm=list(rep.get("step_mm") or [0.0, 0.0, 0.0])[:3])})
         except (ValidationError, ValueError, KeyError) as e:
             raise ToolError(f"INVALID_INPUT: {e}") from e
         if not part.joints:
@@ -542,6 +565,9 @@ def summary(r: dict[str, Any]) -> dict[str, Any]:
                         "note": e["note"]}
     if r.get("finish"):
         out["finish"] = r["finish"]["label"]
+    if r.get("legs"):
+        out["legs"] = [f"{g['label']} {g['where']} at x {g['x_mm']:g}, y {g['y_mm']:g}"
+                       + (f", turned {g['yaw_deg']:g} deg" if g["yaw_deg"] else "") for g in r["legs"]]
     if r["spec"].get("columns", 1) not in (None, 1):
         out["columns"] = r["spec"]["columns"]
     if r["spec"].get("inside"):
@@ -584,6 +610,17 @@ def part_row(p: dict[str, Any]) -> dict[str, Any]:
         "size_mm": f"{p['length_mm']:g} x {p['width_mm']:g} x {p['thickness_mm']:g}", "stock": p["stock_item"],
         "box_mm": {a: [round(c - s / 2, 1), round(c + s / 2, 1)] for a, c, s in zip("xyz", p["center"], p["size"])},
     }
+    yaw = p.get("yaw_deg") or 0.0
+    if yaw % 360:
+        # a turned part: box_mm is its box before the turn; outer_box_mm is what it fills after it, and what a
+        # new part's box touches when it is put against it
+        c, s = abs(math.cos(math.radians(yaw))), abs(math.sin(math.radians(yaw)))
+        hx = (c * p["size"][0] + s * p["size"][1]) / 2
+        hy = (s * p["size"][0] + c * p["size"][1]) / 2
+        row["yaw_deg"] = round(yaw, 1)
+        row["outer_box_mm"] = {"x": [round(p["center"][0] - hx, 1), round(p["center"][0] + hx, 1)],
+                               "y": [round(p["center"][1] - hy, 1), round(p["center"][1] + hy, 1)],
+                               "z": row["box_mm"]["z"]}
     if p.get("custom"):
         row["own"] = True
     o = p.get("outline")
@@ -705,7 +742,8 @@ SECTIONS = ["parts", "own", "checks", "shopping", "steps"]
 FRAME = (
     "Coordinates are millimetres in the piece's frame: x from left to right, y from front (negative) to back, z up "
     "from the floor; x = 0, y = 0 is the middle of the footprint. get_design_details parts gives every part's box "
-    "(box_mm: x, y, z as [from, to])."
+    "(box_mm: x, y, z as [from, to]); a turned part also gives yaw_deg and outer_box_mm, the box it fills after the "
+    "turn, which is what a new part touches when it is put against it."
 )
 
 
@@ -742,6 +780,17 @@ def own_part_schema(cat: Catalog) -> dict[str, Any]:
         "shape": {"type": "string", "enum": list(SHAPES),
                   "description": "Boards only: rectangle for most parts; rounded, round or oval."},
         "corner_radius_mm": {"type": "number", "description": "Corner radius of a rounded board; 0 for the default."},
+        "yaw_deg": {"type": "number",
+                    "description": "Turn about the vertical axis through the box's centre, degrees counter-clockwise "
+                                   "seen from above; box_mm is the box before the turn. 0 for none."},
+        "repeat": strict_object({
+            "kind": {"type": "string", "enum": ["none", "ring", "row"]},
+            "count": {"type": "integer", "description": "How many in all, the part itself included (2-12)."},
+            "center_mm": {"type": "array", "items": {"type": "number"},
+                          "description": "ring: [x, y] it turns round, usually [0, 0]."},
+            "step_mm": {"type": "array", "items": {"type": "number"},
+                        "description": "row: [dx, dy, dz] from one copy to the next."},
+        }),
         "note": {"type": "string", "description": "Under 8 words, shown on the 3D view."},
     })
 
@@ -844,6 +893,43 @@ def storage_changes(session: DesignSession, args: dict[str, Any]) -> SpecChanges
     return changes
 
 
+def legs_schema() -> dict[str, Any]:
+    """set_legs' input. Not strict (see play_top_schema)."""
+    return strict_object({
+        "pattern": {"type": "string", "enum": ["corners", "ring", "sides", "free"]},
+        "count": {"type": "integer",
+                  "description": "ring: 3-8 legs; sides: 4, 6 or 8 (half along each long side); 0 otherwise."},
+        "start_deg": {"anyOf": [{"type": "number"}, {"type": "null"}],
+                      "description": "ring only: where the first leg stands, degrees counter-clockwise from the right "
+                                     "end (-90 is the front); null keeps the front open between two legs."},
+        "positions_mm": {"type": "array", "items": {"type": "array", "items": {"type": "number"}},
+                         "description": "free only: each leg centre [x, y] in mm from the top's centre (x to the "
+                                        "right, y to the back), 3 to 8 of them; [] otherwise."},
+        "note": {"type": "string", "description": "Under 8 words, shown on the 3D view."},
+    })
+
+
+def legs_changes(session: DesignSession, args: dict[str, Any]) -> SpecChanges:
+    option = session.current()["spec"]["option"]
+    t = session.cat.options[option].design
+    if t is None or t.generator not in LEG_LAYOUT_GENERATORS:
+        offered = [o.id for o in session.cat.options.values() if o.design and o.design.generator in LEG_LAYOUT_GENERATORS]
+        raise ToolError(f"{option} stands on panels, not legs. Styles with legs: {', '.join(offered)}.")
+    pattern = args.get("pattern")
+    data: dict[str, Any] = {"pattern": pattern}
+    if pattern in ("ring", "sides"):
+        data["count"] = args.get("count")
+    if pattern == "ring" and isinstance(args.get("start_deg"), (int, float)):
+        data["start_deg"] = args["start_deg"]
+    if pattern == "free":
+        data["positions_mm"] = args.get("positions_mm") or []
+    try:
+        lay = LegLayout.model_validate(data)
+    except ValidationError as e:
+        raise ToolError("INVALID_INPUT: " + "; ".join(err["msg"] for err in e.errors())) from e
+    return SpecChanges(legs=lay.model_dump())
+
+
 def bed_changes(session: DesignSession, args: dict[str, Any]) -> SpecChanges:
     option = session.current()["spec"]["option"]
     t = session.cat.options[option].design
@@ -918,7 +1004,10 @@ def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
                 "section), joined to the parts it touches, and runs through every check, the shopping list, the 3D "
                 "view and the build guide. Its sides follow the faces they lie on, so it adapts when the piece "
                 "changes size. It is refused, with the reason, if it would hang in the air, run into a part or a "
-                "moving drawer, or no stock fits. " + FRAME + " Connections: " + tool_connections_text(cat)
+                "moving drawer, or no stock fits. Arrange freely: yaw_deg sets it at an angle, and repeat makes "
+                "copies in a ring (a stretcher between two legs, repeated round the ring, joins every pair of "
+                "neighbouring legs) or in a row (slats, shelves, dividers); each copy is fixed to what it touches in "
+                "its own place and checked like the first. " + FRAME + " Connections: " + tool_connections_text(cat)
             ),
             "input_schema": own_part_schema(cat),
         },
@@ -973,6 +1062,24 @@ def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
                 "first. Returns the design summary like update_design."
             ),
             "input_schema": storage_schema(cat),
+        },
+        {
+            "name": "set_legs",
+            "description": (
+                "Where the legs stand, for styles with legs (framed tables, desks, benches and stools, and the "
+                "screw-on-leg style): corners (the style's own, one in each corner); ring (count legs spread evenly "
+                "around the top: 5 or 6 under a round table); sides (count legs in two rows along the long edges, "
+                "so a long top gets legs in the middle); free (positions_mm: a leg centre wherever you choose). In "
+                "a framed style an apron joins each pair of neighbouring legs, so every leg must stand on the "
+                "outside of the ring; the apron ends are sawn at a small angle and glued with dowels (corner "
+                "brackets only fit square corners). Screw-on legs can stand anywhere under the top. A style that "
+                "leaves out round or oval tops for its corner legs takes them with a ring: the tip checks decide. "
+                "Drawers and the play tray need the corner legs. Stability: the feet's outline is what the tip "
+                "checks use, so three legs tip most easily (a round top reaches far past the line between two of "
+                "them), more legs or legs further out steady it, and legs in the middle of a long side shorten the "
+                "span the top has to carry. Returns the design summary like update_design, with each leg's place."
+            ),
+            "input_schema": legs_schema(),
         },
         {
             "name": "set_bed",
@@ -1095,6 +1202,9 @@ def run_tool(session: DesignSession, name: str, args: Any) -> Any:
         if changes.top_shape and out.get("applied"):
             out["notes"].append("The top is a rectangle again: the rim is cut from straight strips.")
         return out
+    if name == "set_legs":
+        note = args.get("note") if isinstance(args.get("note"), str) else ""
+        return session.apply(legs_changes(session, args), by="designer", note=note[:80])
     if name in ("set_storage", "set_bed", "set_finish"):
         note = args.get("note") if isinstance(args.get("note"), str) else ""
         if name == "set_finish":

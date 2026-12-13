@@ -272,6 +272,8 @@ class _Manual:
     # ---- per structure -----------------------------------------------------------------------------
 
     def frame(self) -> list[Step]:
+        if "ring" in self.asm.analysis:
+            return self.ring_frame()
         asm, cat = self.asm, self.cat
         legs = asm.parts_by_role("legs")
         aprons = asm.parts_by_role("aprons")
@@ -821,6 +823,142 @@ class _Manual:
         )
         return step
 
+    def _leg_marks(self) -> str:
+        """Where each leg centre goes on the top's underside, from the two centre lines (laid-out legs)."""
+        out = []
+        for leg in sorted(self.asm.parts_by_role("legs"), key=lambda p: int(p.label[1:]) if p.label[1:].isdigit() else 0):
+            x, y = leg.center[0], leg.center[1]
+            # the top lies face down: its left and right swap, front and back stay
+            lr = "left" if x > 0 else "right"
+            fb = "back" if y > 0 else "front"
+            along = "on the long centre line" if abs(y) < 1 else f"{mm(abs(y))} to the {fb}"
+            across = "on the short centre line" if abs(x) < 1 else f"{mm(abs(x))} {lr}"
+            out.append(f"{leg.label} {across}, {along}")
+        return "; ".join(out)
+
+    def ring_frame(self) -> list[Step]:
+        """A frame whose legs stand in a ring (generators/st01_ring.py): aprons with ends sawn at an angle,
+        glued with dowels on a full-size layout drawn on the top's underside, closed with a strap."""
+        asm, cat = self.asm, self.cat
+        legs = asm.parts_by_role("legs")
+        aprons = asm.parts_by_role("aprons")
+        dowels = asm.joints_by_kind("leg_frame")
+        angles = asm.joints_by_kind("top_fixing")
+        glides = asm.joints_by_kind("floor")
+        ring = asm.analysis["ring"]
+        cn = cat.connections[dowels[0].connection]
+        dowel = next(h for h in dowels[0].hardware if not h.consumable)
+        hole = cn.params.get("holes", [{}])[0]
+        heights = dowels[0].params.get("dowels_from_top_mm", [])
+        n = len(legs)
+        angled = [r for r in ring if max(r["end_cuts_deg"]) > 0.5]
+        steps = self.start()
+        if angled:
+            cuts = []
+            for r in ring:
+                a = asm.part(r["apron"])
+                c1, c2 = r["end_cuts_deg"]
+                cuts.append(f"{a.label}: {mm(a.length_mm)} along its outside face, both ends sawn off square, "
+                            f"{c1:.0f} and {c2:.0f} degrees")
+            steps.append(Step(
+                id="end-cuts",
+                title="Saw the apron ends at their angle",
+                summary=(f"The {n} legs stand in a ring, so each apron meets its legs a little off square. Sawing the "
+                         "ends to that angle closes every joint."),
+                items=[
+                    ("Set a sliding bevel to the angle and draw it across the apron's top edge at each end, the long "
+                     "side of the apron on the outside of the ring."),
+                    *cuts,
+                    "Saw on the line in a mitre box or with a mitre saw; sand the end flat but keep the angle.",
+                ],
+                tools=["Mitre box or mitre saw", "Sliding bevel", "Tape measure", "Pencil"],
+                show=[a.id for a in aprons],
+                focus=[a.id for a in aprons],
+                explode=1.0,
+            ))
+        marks = self._leg_marks()
+        lines = []
+        for a in aprons:
+            mine = [j for j in angles if j.parts[0] == a.id]
+            if not mine:
+                continue
+            ux, uy = math.cos(math.radians(a.yaw_deg)), math.sin(math.radians(a.yaw_deg))
+            start = -a.size[0] / 2
+            marks_a = ", ".join(mm((j.position[0] - a.center[0]) * ux + (j.position[1] - a.center[1]) * uy - start)
+                                for j in mine)
+            lines.append(f"{a.label}: {marks_a}")
+        steps += [
+            Step(
+                id="layout",
+                title="Draw the legs on the top's underside",
+                summary="A full-size drawing on the top is the jig the frame is glued on, so every leg lands where it should.",
+                items=[
+                    f"Lay the {self.surface} face down on a blanket and draw both centre lines across its underside.",
+                    f"Mark each leg centre from the middle: {marks}.",
+                    (f"Draw each leg's {mm(legs[0].width_mm)} square around its mark, turned as in the 3D view, and "
+                     "join neighbouring squares with the aprons' outer lines."),
+                ],
+                tools=["Tape measure", "Long ruler or straight board", "Square", "Pencil"],
+                show=["top", *[p.id for p in legs]],
+                focus=[p.id for p in legs],
+                explode=0.0,
+            ),
+            Step(
+                id="dowel-holes",
+                title="Drill the dowel holes, mark the angles",
+                summary=f"Every apron end joins its leg with {dowel.qty} glued wooden dowels, drilled square into the leg face.",
+                items=[
+                    (f"On each apron end, mark {dowel.qty} hole centres on the middle of its thickness, "
+                     + " and ".join(mm(h) for h in heights) + " below its top edge, and drill square to the sawn end."),
+                    ("Stand each leg on its square of the drawing, hold the apron against it on its line and mark where "
+                     "the apron's middle meets the leg face; mark the same heights there from the leg's top end."),
+                    (f"Drill {hole.get('d_mm', 8)} mm holes {hole.get('depth_mm', 19)} mm deep with the dowel jig. "
+                     "A strip of tape on the drill marks the depth."),
+                    "Mark where the slotted angles go, on each apron's inside face at the top edge, from the end at "
+                    "the lower leg number: " + "; ".join(lines) + ".",
+                ],
+                tools=["Drill/driver", "Dowel jig", f"Wood drill {hole.get('d_mm', 8)} mm with depth stop", "Pencil"],
+                show=[p.id for p in legs + aprons],
+                focus=[p.id for p in legs + aprons],
+                joints=[j.id for j in dowels],
+                explode=0.6,
+            ),
+            self.oil(extra=["Keep oil off the apron ends and the leg faces they meet: glue needs bare wood."]),
+            Step(
+                id="frame",
+                title="Glue the ring of legs and aprons",
+                summary="All joints close at once with a strap around the legs; the drawing keeps the ring true.",
+                items=[
+                    ("Dry-fit first on the drawing: legs upside down on their squares, aprons between them, dowels "
+                     "in without glue. Every joint should close; then take it apart."),
+                    ("Glue all the holes and apron ends, put the ring together on the drawing and pull a ratchet strap "
+                     "around the legs at apron height until every joint is closed."),
+                    ("Check each leg centre sits on its mark: the legs stand "
+                     + ", ".join(f"{mm(r['leg_centres_mm'])}" for r in ring[:3])
+                     + (" ..." if len(ring) > 3 else "") + " apart, centre to centre, around the ring."),
+                    "Wipe off squeeze-out with a damp cloth and let the glue set as the bottle says.",
+                ],
+                tools=["Ratchet strap or band clamp", "Rubber mallet", "Damp cloth", "Tape measure"],
+                hardware=_hardware(dowels),
+                show=["top", *[p.id for p in legs + aprons]],
+                focus=[p.id for p in legs + aprons],
+                joints=[j.id for j in dowels],
+                explode=0.0,
+            ),
+        ]
+        step = self.angles_on(angles, [a.id for a in aprons],
+                              "The frame already stands on its drawing, so it is centred: leave it there.")
+        step.items = [i for i in step.items if not i.startswith("Lay the")]
+        step.items.insert(
+            0,
+            f"Screw a slotted angle to the inside face of each apron at the marks, its top flush with the apron's top "
+            f"edge, with one {_screw(cat, angles)} screw through the round hole.",
+        )
+        steps.append(step)
+        level = f"All {n} legs must touch a flat floor; a felt glide evens out a small gap."
+        steps.append(self.finish(glides, extra=[level], rules=[]))
+        return steps
+
     def direct_legs(self) -> list[Step]:
         asm, cat = self.asm, self.cat
         legs = asm.parts_by_role("legs")
@@ -859,6 +997,9 @@ class _Manual:
                 items=[
                     f"Lay the {self.surface} face down on a blanket.",
                     (
+                        f"Draw both centre lines across the {self.surface} and mark each leg centre from the middle: "
+                        f"{self._leg_marks()}."
+                    ) if "legs" in asm.analysis else (
                         f"Mark each leg centre {mm(p0['from_short_edge_mm'])} from the short edge and "
                         f"{mm(p0['from_long_edge_mm'])} from the long edge."
                     ) if top.outline is None or top.outline.shape == "rectangle" else (
@@ -866,7 +1007,10 @@ class _Manual:
                         f"{mm(p0['from_center_mm'][0])} along the long line and {mm(p0['from_center_mm'][1])} "
                         "across from the middle, one in each quarter."
                     ),
-                    f"Centre a plate on each mark with its long side ({mm(p0['plate_size_mm'][0])}) along the {self.noun}'s length.",
+                    f"Centre a plate on each mark with its long side ({mm(p0['plate_size_mm'][0])}) along the {self.noun}'s length."
+                    if "legs" not in asm.analysis else
+                    (f"Centre a plate on each mark with its long side ({mm(p0['plate_size_mm'][0])}) along the nearest "
+                     f"edge of the {self.surface}, so the plate stays well inside it."),
                     (
                         f"Pre-drill and fix each plate with 4 {_screw(cat, plates)} screws; the {mm(top.thickness_mm)} "
                         f"{self.surface} leaves wood above every screw tip (SF-12)."
@@ -886,7 +1030,9 @@ class _Manual:
                 summary="Hand-tight is enough; the leg end must sit flat on the plate.",
                 items=[
                     "Screw each leg into its plate by hand until the end sits flat.",
-                    f"Turn it back a little if needed so the leg faces run parallel to the {self.noun}'s edges.",
+                    f"Turn it back a little if needed so the leg faces run parallel to the {self.noun}'s edges."
+                    if "legs" not in asm.analysis else
+                    "Turn it back a little if needed so one face of each leg looks to the middle, as in the 3D view.",
                 ],
                 show=self.every,
                 focus=[p.id for p in legs],
@@ -2071,7 +2217,19 @@ def _own_part_steps(m: _Manual) -> list[Step]:
         kind = "board" if cat.stock_parts[p.stock].category == "Board" else "timber"
         size = f"{mm(p.length_mm)} x {mm(p.width_mm)} x {mm(p.thickness_mm)}"
         items = [f"{p.label} {p.name}: {size}, {p.material.species_name.lower()} {kind}."]
-        items += _where(asm, p, cp)
+        first = asm.part(f"x-{info['copy_of']}") if info.get("copy_of") else None
+        if first is not None:
+            rep = specs[info["copy_of"]].repeat if info["copy_of"] in specs else None
+            how = (f"turned {p.yaw_deg - first.yaw_deg:.0f} degrees further round the ring" if rep and rep.kind == "ring"
+                   else "moved along the row")
+            items.append(f"It is a copy of {first.label}, {how}: set it like {first.label}, as the 3D view shows.")
+        elif p.yaw_deg:
+            items.append(f"It stands turned {p.yaw_deg:.0f} degrees from the {m.noun}'s length, its middle "
+                         f"{mm(abs(p.center[0]))} {'right' if p.center[0] >= 0 else 'left'} and "
+                         f"{mm(abs(p.center[1]))} {'behind' if p.center[1] >= 0 else 'in front of'} the centre: draw "
+                         "its outline in place with a sliding bevel set to that angle.")
+        else:
+            items += _where(asm, p, cp)
         tools = ["Tape measure", "Pencil", "Square"]
         for j in fixings:
             other = asm.part(j.parts[1])

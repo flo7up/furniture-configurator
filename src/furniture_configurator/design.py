@@ -227,6 +227,10 @@ def _part_json(p, cat: Catalog) -> dict[str, Any]:
         out["outline"] = outline
     if p.custom:
         out["custom"] = True
+    if p.yaw_deg:
+        out["yaw_deg"] = round(p.yaw_deg, 3)
+    if any(p.end_cuts_deg):
+        out["end_cuts_deg"] = [round(a, 1) for a in p.end_cuts_deg]
     return out
 
 
@@ -318,6 +322,7 @@ def to_json(r: DesignResult, cat: Catalog) -> dict[str, Any]:
             "hardware": _hardware_json(r, cat),
             "movers": [asdict(m) for m in a.movers],
             "layout": a.analysis.get("layout", {}),  # what the drawer and compartment controls may offer
+            "legs": a.analysis.get("legs", []),  # each leg's centre and turn, when they are laid out (spec.legs)
             "measurements": [asdict(m) for m in a.measurements],
             "notes": a.notes,
         }
