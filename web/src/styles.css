@@ -4471,3 +4471,206 @@ input[type="range"]::-moz-range-thumb {
 .choices-warn {
   color: var(--warn);
 }
+
+/* ---- the room the piece is shown in ------------------------------------------------------------- */
+.room-wrap .toggle {
+  position: relative;
+}
+.room-flag {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #c98a2b;
+  box-shadow: 0 0 0 2px #fff;
+}
+.room-flag.fail {
+  background: var(--warn);
+}
+.room-menu {
+  width: 312px;
+  gap: 12px;
+  padding: 14px 14px 12px;
+  max-height: calc(100vh - 140px);
+  overflow: auto;
+}
+.room-head {
+  align-items: center;
+}
+.room-head b {
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.room-sizes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.room-size {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.room-size-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.room-size-input {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: #fff;
+  padding: 0 8px 0 0;
+}
+.room-size-input:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.room-size-input input {
+  width: 100%;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 6px 0 6px 8px;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  -moz-appearance: textfield;
+}
+.room-size-input input::-webkit-inner-spin-button,
+.room-size-input input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.room-size-input span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.room-size-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+.room-row {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  align-items: center;
+  gap: 4px 8px;
+}
+.room-row-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.room-pick {
+  grid-column: 2;
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: -1px;
+}
+.room-places {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.room-places button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 5px 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 550;
+}
+.room-places button.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.room-swatches {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.room-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  background: var(--sw);
+  padding: 0;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
+.room-swatch.planks {
+  background: repeating-linear-gradient(90deg, var(--sw) 0 5px, color-mix(in srgb, var(--sw) 82%, #3a2a1a) 5px 6px);
+}
+.room-swatch.tiles {
+  background-color: var(--sw);
+  background-image: linear-gradient(90deg, transparent 11px, #a39b8f 11px 12px, transparent 12px),
+    linear-gradient(transparent 11px, #a39b8f 11px 12px, transparent 12px);
+}
+.room-swatch.carpet {
+  background-image: radial-gradient(rgba(0, 0, 0, 0.12) 0.6px, transparent 0.8px);
+  background-size: 3px 3px;
+  background-color: var(--sw);
+}
+.room-swatch.active {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.room-fit {
+  list-style: none;
+  margin: 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.room-fit li {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+.room-fit li svg {
+  flex: none;
+  margin-top: 2px;
+}
+.room-actions {
+  display: flex;
+  gap: 6px;
+}
+.room-actions .btn {
+  flex: 1;
+  justify-content: center;
+  height: 34px;
+  font-size: 12.5px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+
+/* Phones: the room opens as a sheet over the chat, so the 3D view above stays in sight. */
+@media (max-width: 760px) {
+  .room-menu {
+    position: fixed;
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    max-height: 52vh;
+    z-index: 30;
+    box-shadow: 0 -4px 28px rgba(20, 24, 22, 0.16);
+  }
+}
