@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fetchCatalog, fetchDesign, fetchPart, fetchPartPreview } from "./api";
 import { useAssistant, type AgentInfo, type ChatEvent } from "./assistant";
+import { applyPatch, patchIsIn, type Choice, type ChoiceSet } from "./choices";
 import { cutListText, money, shoppingCsv } from "./exporters";
 import {
   compactSpec, decodeHash, deleteDesign, designFile, download, encodeHash, listDesigns, loadDraft, newId,
@@ -394,6 +395,25 @@ export default function App() {
     [spec],
   );
   const partName = partInfo && partInfo.part.id === selected ? partInfo.part.name : null;
+  const pickTurn = chat.pick;
+  /** A tap on a choice card in the chat puts its change into the design; a tap on a card whose change is in it
+   * already takes the change back. */
+  const pickChoice = useCallback(
+    (set: ChoiceSet, c: Choice) => {
+      const on = patchIsIn(specRef.current, c.patch);
+      const next = applyPatch(specRef.current, on ? c.revert : c.patch);
+      setSpec(next);
+      pickTurn(set, set.choices.filter((x) => patchIsIn(next, x.patch)));
+      if (!on) {
+        setExploded(false);
+        if (c.opened) setOpened(true);
+        // light up what changed for a moment
+        setAgentFocus(c.focus);
+        window.setTimeout(() => setAgentFocus((f) => (f === c.focus ? [] : f)), 2600);
+      }
+    },
+    [pickTurn],
+  );
   const askAboutPart = useCallback(() => {
     if (!selected || !partInfo || partInfo.part.id !== selected) return;
     const { name, group } = partInfo.part;
@@ -768,6 +788,8 @@ export default function App() {
           }}
           onManual={() => openDetails("design")}
           onRate={chat.rate}
+          spec={spec}
+          onPick={pickChoice}
         />
         <div className="stage" ref={stageRef}>
           {model ? (

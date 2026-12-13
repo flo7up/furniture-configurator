@@ -2,6 +2,7 @@
 
 GET  /api/catalog    everything the UI needs to draw its controls
 POST /api/design     DesignSpec -> parts, joints, shopping list, cost tiers, build manual
+POST /api/design/model  DesignSpec -> only what the 3D view draws (the pictures on the chat's choice cards)
 POST /api/part       a clicked part: what can change, suggestions (part_edits.inspect)
 POST /api/part/preview  what one change to a part does, with every way to apply it (part_edits.preview)
 GET  /api/assistant  whether the chat design assistant can run here, its model and agents
@@ -24,7 +25,7 @@ import os
 from collections.abc import AsyncIterator
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -43,6 +44,10 @@ from .spec import INSIDE, DesignSpec, label, round_limits
 
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 
+
+# what the 3D view needs to draw a design (POST /api/design/model)
+MODEL_KEYS = ("spec", "ok", "errors", "checks", "title", "product", "family", "dimensions", "seat_height_mm",
+              "edge_radius_mm", "finish", "materials", "parts", "joints", "movers", "layout", "measurements")
 
 INSIDE_LABELS = {"none": "Empty", "1": "1 shelf", "2": "2 shelves", "3": "3 shelves", "4": "4 shelves",
                  "rail": "Clothes rail"}
@@ -163,6 +168,8 @@ class ChatRequest(BaseModel):
     spec: dict[str, Any] | None = None
     part: str | None = Field(default=None, max_length=64)  # the part selected in the 3D view
     images: list[ChatImage] = Field(default_factory=list, max_length=references.MAX_PER_MESSAGE)
+    # choice cards the person tapped since the last reply ("Which handles?: Leather pull")
+    picked: list[Annotated[str, Field(max_length=160)]] = Field(default_factory=list, max_length=8)
 
 
 class PartRequest(BaseModel):
@@ -242,6 +249,13 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
         cat = catalog()
         return to_json(build(spec, cat), cat)
 
+    @app.post("/api/design/model")
+    def post_design_model(spec: DesignSpec) -> dict:
+        """Only what the 3D view draws (parts, joints, movers), for the pictures on the chat's choice cards."""
+        cat = catalog()
+        r = to_json(build(spec, cat, tiers=False), cat)
+        return {k: r[k] for k in MODEL_KEYS if k in r}
+
     @app.post("/api/part")
     def post_part(req: PartRequest) -> dict:
         try:
@@ -290,7 +304,7 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
                     yield sse({"type": "done"})
                     return
                 chat = get_assistant().chat(req.conversation_id, req.message, req.spec, part=req.part,
-                                            images=images)
+                                            images=images, picked=req.picked)
                 async for event in chat:
                     yield sse(event)
             except ImportError:
