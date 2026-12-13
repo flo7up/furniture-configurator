@@ -20,6 +20,7 @@ import { easeInOutCubic, fitDistance, PRESET_DIRS, type CameraPreset } from "./c
 import { dimMid, Dimensions, dimSpecs } from "./Dimensions";
 import { figureTop, Figures, placeFigures, type FigureSpec } from "./Figures";
 import { extents, M, Model, toThree, type LiveState, type ViewState } from "./Model";
+import { ThumbStudio } from "./Thumbs";
 import { noteContextLost, safeMode } from "./wood";
 
 /** `?debug` in the address exposes the scene to test scripts (camera moves, texture dumps). */
@@ -698,6 +699,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
           <Redraw deps={[result, view, dims, pair, hovered, selected, labels, insetTop, insetBottom, camera, frameKey, stale]} />
         )}
         <Snapshotter handle={snap} />
+        <ThumbStudio connections={connections} />
         <OrbitControls
           makeDefault
           enableDamping

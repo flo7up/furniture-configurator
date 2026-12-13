@@ -4311,3 +4311,163 @@ input[type="range"]::-moz-range-thumb {
 .print-drill .sketch svg {
   max-height: 85mm;
 }
+
+/* Choice cards in a reply: a picture of the person's own piece with each choice; a tap puts it in */
+.choices {
+  margin: 4px 0 14px;
+}
+.msg-text + .choices {
+  margin-top: 12px;
+}
+.choices-q {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+  margin-bottom: 8px;
+}
+.choices-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.choices-row.pairs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* On a phone the cards stay small and the row swipes sideways */
+@media (max-width: 760px) {
+  .choices-row,
+  .choices-row.pairs {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    margin: 0 -16px;
+    padding: 2px 16px 4px;
+    scroll-padding-inline: 16px;
+  }
+  .choices-row::-webkit-scrollbar {
+    display: none;
+  }
+  .choices-row > .choice {
+    flex: 0 0 38%;
+    scroll-snap-align: start;
+  }
+}
+.choice {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+  padding: 5px 5px 8px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+}
+.choice:hover:not(:disabled) {
+  border-color: var(--line-2);
+  box-shadow: var(--shadow);
+}
+.choice:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.choice:disabled {
+  cursor: default;
+}
+.choice:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.choice.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.choice-pic {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #efede8;
+  margin-bottom: 6px;
+}
+.choice-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: fade 0.25s ease-out;
+}
+.choice-pic.loading {
+  background: linear-gradient(90deg, #f1efea 20%, #e7e3da 50%, #f1efea 80%) 0 0 / 200% 100%;
+  animation: img-loading 1.1s linear infinite;
+}
+.choice-drawn {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.choice-drawn .handle-glyph {
+  width: 56px;
+  height: 32px;
+}
+.choice-swatch {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+.choice-tick {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  animation: pop 0.2s ease-out;
+}
+.choice-label {
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.3;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+.choice-sub {
+  margin-top: auto;
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.choice-sub.warn {
+  color: var(--warn);
+}
+.choices-why {
+  margin-top: 6px;
+  min-height: 1.4em;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.choices-why b {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.choices-warn {
+  color: var(--warn);
+}

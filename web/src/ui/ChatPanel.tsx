@@ -1,6 +1,9 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Activity, AgentInfo, AssistantStatus, ChatTurn, TurnRating } from "../assistant";
+import type { Choice, ChoiceSet } from "../choices";
+import type { DesignSpec } from "../types";
 import { ImageReadError, MAX_IMAGES, imageFiles, jpegUrl, prepareImage, type ChatImage } from "../images";
+import { ChoiceCards } from "./ChoiceCards";
 import { IconImage } from "./icons";
 import { RateBar } from "./Rating";
 
@@ -111,6 +114,49 @@ function WorkLog({ turn, agents }: { turn: ChatTurn; agents: Map<string, AgentIn
   );
 }
 
+/** A reply's text with the choice cards standing where they came in it. */
+function ReplyBody({
+  turn, busy, spec, onPick,
+}: {
+  turn: ChatTurn;
+  busy: boolean;
+  spec?: DesignSpec;
+  onPick?: (set: ChoiceSet, choice: Choice) => void;
+}) {
+  const sets = turn.choices ?? [];
+  if (!sets.length) {
+    return turn.text ? (
+      <div className="msg-text">
+        <RichText text={turn.text} />
+      </div>
+    ) : null;
+  }
+  const out: ReactNode[] = [];
+  let from = 0;
+  for (const set of sets) {
+    const at = Math.max(from, Math.min(set.at, turn.text.length));
+    if (turn.text.slice(from, at).trim()) {
+      out.push(
+        <div key={`t${from}`} className="msg-text">
+          <RichText text={turn.text.slice(from, at)} />
+        </div>,
+      );
+    }
+    out.push(
+      <ChoiceCards key={set.id} set={set} spec={spec} disabled={busy || !onPick} onPick={(s, c) => onPick?.(s, c)} />,
+    );
+    from = at;
+  }
+  if (turn.text.slice(from).trim()) {
+    out.push(
+      <div key={`t${from}`} className="msg-text">
+        <RichText text={turn.text.slice(from)} />
+      </div>,
+    );
+  }
+  return <>{out}</>;
+}
+
 function Welcome({
   status, onSend, onManual,
 }: {
@@ -155,7 +201,7 @@ function Welcome({
 }
 
 export function ChatPanel({
-  status, turns, busy, onSend, onStop, onReset, onManual, onRate, about, onClearAbout,
+  status, turns, busy, onSend, onStop, onReset, onManual, onRate, about, onClearAbout, spec, onPick,
 }: {
   status: AssistantStatus | null;
   turns: ChatTurn[];
@@ -168,6 +214,10 @@ export function ChatPanel({
   onReset: () => void;
   onManual: () => void;
   onRate: (turnId: string, rating: TurnRating) => void;
+  /** The design as it is now: a choice card whose change is in it shows as picked. */
+  spec?: DesignSpec;
+  /** A tap on a choice card: put its change into the design, or take it back. */
+  onPick?: (set: ChoiceSet, choice: Choice) => void;
 }) {
   const [draft, setDraft] = useState("");
   const [images, setImages] = useState<ChatImage[]>([]);
@@ -300,10 +350,8 @@ export function ChatPanel({
               ) : (
                 <div key={t.id} className={"msg assistant" + (t.streaming ? " streaming" : "")}>
                   <WorkLog turn={t} agents={agents} />
-                  {t.text ? (
-                    <div className="msg-text">
-                      <RichText text={t.text} />
-                    </div>
+                  {t.text || t.choices?.length ? (
+                    <ReplyBody turn={t} busy={busy} spec={spec} onPick={onPick} />
                   ) : (
                     t.streaming && !t.activity.length && <div className="thinking">Thinking</div>
                   )}

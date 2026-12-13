@@ -6,7 +6,9 @@ choose (DesignSpec) and report what the catalog-driven core makes of them.
 """
 from __future__ import annotations
 
+import json
 import math
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -346,7 +348,8 @@ class DesignSession:
         except ValidationError as e:
             raise ToolError(str(e)) from e
 
-    def apply(self, changes: SpecChanges, by: str, note: str = "") -> dict[str, Any]:
+    def variant(self, changes: SpecChanges) -> tuple[dict[str, Any], list[str]]:
+        """The design with `changes` applied, built but not taken over (apply and offer_choices)."""
         spec, notes = self.merged(changes)
         result = to_json(build(spec, self.cat), self.cat)
         if result["errors"] and not result.get("parts") and spec.option != self.current()["spec"]["option"]:
@@ -357,6 +360,10 @@ class DesignSession:
                 notes.append("The old sizes do not build in this style (" + result["errors"][0] + "), so it "
                              "starts from the style's own sizes.")
                 result = again
+        return result, notes
+
+    def apply(self, changes: SpecChanges, by: str, note: str = "") -> dict[str, Any]:
+        result, notes = self.variant(changes)
         if result["errors"] and not result.get("parts"):
             # Inputs the catalog does not allow: report, keep the current design.
             return {"applied": False, "errors": result["errors"], "design": summary(self.current())}
@@ -948,6 +955,212 @@ def bed_changes(session: DesignSession, args: dict[str, Any]) -> SpecChanges:
     return SpecChanges(headboard=args["headboard"])
 
 
+# -- choices shown as cards ------------------------------------------------------------------------
+
+# The tools a card may stand for: each card is one change, written as that tool's input.
+CHOICE_TOOLS = ("update_design", "set_finish", "set_legs", "set_play_top", "set_storage", "set_bed")
+MAX_CHOICES = 6
+DICT_FIELDS = ("hardware", "species")  # compared and applied key by key
+# How a card's picture is framed: handles close up on one front; hinges, runners and drawer dividers with
+# the fronts open; a play tray or a top's shape from higher up.
+FRONT_JOINTS = {"knob"}
+OPEN_JOINTS = {"door_hinge", "drawer_runner"}
+OPEN_FIELDS = {"drawer_insert"}
+HIGH_FIELDS = {"tray", "tray_compartments", "rim_height_mm", "top_shape", "corner_radius_mm"}
+WHOLE_FIELDS = {"finish", "tier", "species", "prefs"}  # material and finish show on every part
+
+
+def changes_for(session: DesignSession, name: str, args: dict[str, Any]) -> SpecChanges:
+    """One tool's input (update_design, set_finish, set_legs, set_play_top, set_storage, set_bed) as a change
+    to the design. Fields left out keep their value."""
+    if name == "update_design":
+        try:
+            return SpecChanges.model_validate(args)
+        except ValidationError as e:
+            raise ToolError(f"INVALID_INPUT: {e}") from e
+    if name == "set_finish":
+        ids = [f.id for f in session.cat.materials.finishes]
+        if args.get("finish") not in ids:
+            raise ToolError(f"finish must be one of {ids}")
+        return SpecChanges(finish=args["finish"])
+    if name == "set_legs":
+        return legs_changes(session, args)
+    if name == "set_play_top":
+        return play_top_changes(session, args)
+    if name == "set_storage":
+        return storage_changes(session, args)
+    if name == "set_bed":
+        return bed_changes(session, args)
+    raise ToolError(f"Unknown tool {name}")
+
+
+def spec_patch(base: dict[str, Any], new: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The fields `new` changes against `base`, and the values they had in `base` (a tap on the card again
+    takes the change back). Fittings and species go key by key; None there removes a key."""
+    patch: dict[str, Any] = {}
+    revert: dict[str, Any] = {}
+    for k, v in new.items():
+        was = base.get(k)
+        if v == was:
+            continue
+        if k in DICT_FIELDS and isinstance(v, dict) and isinstance(was, (dict, type(None))):
+            old = was or {}
+            keys = sorted(x for x in {*v, *old} if v.get(x) != old.get(x))
+            patch[k] = {x: v.get(x) for x in keys}
+            revert[k] = {x: old.get(x) for x in keys}
+        else:
+            patch[k] = v
+            revert[k] = was
+    return patch, revert
+
+
+def picture(base: dict[str, Any], new: dict[str, Any], patch: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    """How the browser frames a card's 3D picture: the parts the choice changes (none = the whole piece),
+    the camera (persp, front or high) and whether drawers, doors and flaps stand open. Also whether any part
+    or fitting changes at all."""
+    before = {p["id"]: p for p in base.get("parts", [])}
+    moving = {pid for m in new.get("movers", []) for pid in m["parts"]}
+    changed: list[str] = []
+    for p in new.get("parts", []):
+        q = before.get(p["id"])
+        if q is None or any(q.get(k) != p.get(k) for k in ("center", "size", "outline", "yaw_deg", "species")):
+            changed.append(p["id"])
+    was = {j["id"]: j["connection"] for j in base.get("joints", [])}
+    kinds: set[str] = set()
+    for j in new.get("joints", []):
+        if was.get(j["id"]) == j["connection"]:
+            continue
+        kinds.add(j["kind"])
+        # a fitting between a front and the carcass shows on the front (the door, not the side it hangs on)
+        on_fronts = [pid for pid in j["parts"] if pid in moving] or j["parts"]
+        changed += [pid for pid in on_fronts if pid not in changed]
+    n = len(new.get("parts", []))
+    whole = not changed or len(changed) > 0.6 * n or bool(WHOLE_FIELDS & set(patch))
+    view = "persp"
+    if kinds and kinds <= FRONT_JOINTS and not whole:
+        view = "front"
+    if HIGH_FIELDS & set(patch):
+        view = "high"
+    opened = bool(kinds & OPEN_JOINTS or OPEN_FIELDS & set(patch))
+    return {"focus": [] if whole else changed, "view": view, "opened": opened}, bool(changed)
+
+
+def shape_of(patch: dict[str, Any]) -> list[str]:
+    """Which inputs a patch sets (fittings and species by joint and role): cards of one kind share it."""
+    return sorted(f"{k}.{x}" if isinstance(v, dict) else k for k, v in patch.items()
+                  for x in (v if isinstance(v, dict) else [None]))
+
+
+def glyph(cat: Catalog, new: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any] | None:
+    """A drawn stand-in for the card's picture where the browser cannot render 3D: a handle, a colour, a wood."""
+    for joint, cid in (patch.get("hardware") or {}).items():
+        c = cat.connections.get(cid or "")
+        if joint == "knob" and c is not None:
+            return {"kind": "handle", "shape": c.params.get("shape", "knob"), "finish": c.params.get("finish", "wood")}
+    finish = (new.get("finish") or {}).get("colour") if "finish" in patch else None
+    if finish:
+        return {"kind": "colour", "colour": finish}
+    top = next((p for p in new.get("parts", []) if p["role"] in ("top", "seat")), None) or next(
+        iter(new.get("parts", [])), None)
+    return {"kind": "wood", "species": top["species"]} if top else None
+
+
+def price_of(result: dict[str, Any]) -> float | None:
+    p = result.get("purchase")
+    return money(p["totals"].get("total")) if p else None
+
+
+_SCHEMAS: dict[int, dict[str, Any]] = {}
+
+
+def input_schemas(cat: Catalog) -> dict[str, Any]:
+    if id(cat) not in _SCHEMAS:
+        _SCHEMAS[id(cat)] = {t["name"]: t["input_schema"] for t in tool_definitions(cat)}
+    return _SCHEMAS[id(cat)]
+
+
+def offer_choices(session: DesignSession, args: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Build every choice beside the current design without taking it over: the cards for the browser (a
+    `choices` event) and what Claude learns about them. A choice that does not build is left out with the
+    reason; the same change twice is shown once."""
+    base = session.current()
+    if not base.get("parts"):
+        raise ToolError("There is no built design to offer choices for yet: make one with update_design first.")
+    raw = args.get("choices")
+    if not isinstance(raw, list) or not raw:
+        raise ToolError(f"choices needs 1 to {MAX_CHOICES} entries.")
+    schemas = input_schemas(session.cat)
+    base_price = price_of(base)
+    cards: list[dict[str, Any]] = []
+    told: list[dict[str, Any]] = []
+    left_out: list[dict[str, str]] = []
+    seen: dict[str, str] = {}
+    for i, c in enumerate(raw[:MAX_CHOICES]):
+        label = str(c.get("label") or "").strip()[:40] if isinstance(c, dict) else ""
+        try:
+            if not isinstance(c, dict) or not label:
+                raise ToolError("every choice needs a label")
+            name, given = c.get("tool"), c.get("input")
+            if name not in CHOICE_TOOLS:
+                raise ToolError(f"tool must be one of {list(CHOICE_TOOLS)}")
+            if not isinstance(given, dict):
+                raise ToolError(f"input must be the {name} input, as an object")
+            # only the fields the choice changes are given: the rest keep their value
+            problems = [p for p in schema_errors(schemas[name], given) if not p.endswith(": missing")]
+            if problems:
+                raise ToolError("INVALID_INPUT: " + "; ".join(problems[:4]))
+            result, notes = session.variant(changes_for(session, name, given))
+        except ToolError as e:
+            left_out.append({"label": label or f"choice {i + 1}", "reason": str(e)[:300]})
+            continue
+        if result["errors"] and not result.get("parts"):
+            left_out.append({"label": label, "reason": "; ".join(result["errors"][:2])[:300]})
+            continue
+        patch, revert = spec_patch(base["spec"], result["spec"])
+        key = json.dumps(patch, sort_keys=True)
+        if key in seen:
+            left_out.append({"label": label, "reason": f"the same change as {seen[key]}"})
+            continue
+        seen[key] = label
+        failed = [ch["title"] for ch in result.get("checks", []) if ch["status"] == "fail"]
+        price = price_of(result)
+        delta = None if price is None or base_price is None else money(price - base_price)
+        frame, changed = picture(base, result, patch)
+        # naming the fitting or finish the piece already has changes the spec, not the piece: the current one
+        same_finish = (base.get("finish") or {}).get("id") == (result.get("finish") or {}).get("id")
+        current = not patch or (not changed and same_finish and not delta)
+        cards.append({
+            "id": f"c{len(cards) + 1}", "label": label, "why": str(c.get("why") or "").strip()[:160],
+            "patch": patch, "revert": revert, "spec": result["spec"], "current": current,
+            "ok": bool(result["ok"]), "failed": failed[:2], "delta": delta,
+            "currency": (result.get("purchase") or base.get("purchase") or {}).get("currency", "CHF"),
+            **frame, "glyph": glyph(session.cat, result, patch),
+        })
+        told.append({"label": label, "current": current, "buildable": bool(result["ok"]),
+                     "price_difference": delta, "failed_checks": failed, **({"notes": notes} if notes else {})})
+    # a card that changes nothing it can point at (the current handle) is framed like the others in its set
+    for card in cards:
+        if card["focus"] or WHOLE_FIELDS & set(card["patch"]):
+            continue
+        keys = shape_of(card["patch"])
+        like = next((o for o in cards if o["focus"] and shape_of(o["patch"]) == keys), None)
+        if like is not None:
+            card.update(focus=like["focus"], view=like["view"], opened=like["opened"])
+    if not cards:
+        raise ToolError("None of the choices could be shown: "
+                        + "; ".join(f"{d['label']}: {d['reason']}" for d in left_out))
+    event = {"type": "choices", "id": uuid.uuid4().hex[:10], "question": str(args.get("question") or "").strip()[:90],
+             "choices": cards}
+    reply: dict[str, Any] = {
+        "shown": len(cards), "choices": told,
+        "note": "The person sees these as cards with a 3D picture of each and taps one to apply it; nothing has "
+                "changed yet. Their pick arrives with their next message.",
+    }
+    if left_out:
+        reply["left_out"] = left_out
+    return event, reply
+
+
 def tool_connections_text(cat: Catalog) -> str:
     return "; ".join(f"{cid} ({cat.connections[cid].connection.lower()}): {c.get('use', '')}"
                      for cid, c in cat.custom_parts.get("connections", {}).items())
@@ -1126,6 +1339,41 @@ def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
             }),
         },
         {
+            "name": "offer_choices",
+            "description": (
+                "Show the person a few choices as cards in the chat, each with a small 3D picture of their own "
+                "piece with that choice applied, its price difference and whether it passes the checks; a tap "
+                "applies one (nothing changes until then, and a second tap takes it back). Use it for decisions "
+                "that are the person's by taste or budget: handles and knobs, hinges, runners, shelf pins, the leg "
+                "layout, the top's shape, drawers and their dividers, fronts, the play tray, the finish or paint "
+                "colour, the cost level. Each choice is one change, written as the input of one of these tools "
+                "with only the fields it changes: " + ", ".join(CHOICE_TOOLS) + " (for example tool update_design "
+                "with input {\"hardware\": [{\"joint\": \"knob\", \"fitting\": \"CN-33\"}]}, tool set_finish with "
+                "input {\"finish\": \"paint-sage\"}, tool set_legs with input {\"pattern\": \"ring\", \"count\": 5}). "
+                "A choice equal to the current design is shown as the current one. Offer 2 to 4 choices, once the "
+                "design is built, and at most one set per turn. The result says which choices build, their price "
+                "difference and any failed check; a choice that cannot be built is left out with the reason. In "
+                "your reply point to the cards in a sentence instead of listing the choices again."
+            ),
+            "input_schema": strict_object({
+                "question": {"type": "string",
+                             "description": "A short heading above the cards, in the person's language, e.g. "
+                                            "'Which handles?'"},
+                "choices": {
+                    "type": "array",
+                    "items": strict_object({
+                        "label": {"type": "string",
+                                  "description": "2 to 4 words in the person's language, e.g. 'Leather pull'."},
+                        "why": {"type": "string",
+                                "description": "One short sentence: what speaks for it. Shown under the cards."},
+                        "tool": {"type": "string", "enum": list(CHOICE_TOOLS)},
+                        "input": {"type": "object",
+                                  "description": "That tool's input with only the fields this choice changes."},
+                    }),
+                },
+            }),
+        },
+        {
             "name": "review_with_team",
             "description": (
                 "Hand the current design to the team. A reviewer runs every check and fixes failures in up to "
@@ -1190,38 +1438,22 @@ def run_tool(session: DesignSession, name: str, args: Any) -> Any:
         raise ToolError("Tool input must be a JSON object.")
     if name == "list_options":
         return options_overview(session.cat)
-    if name == "update_design":
-        try:
-            changes = SpecChanges.model_validate(args)
-        except ValidationError as e:
-            raise ToolError(f"INVALID_INPUT: {e}") from e
+    if name in CHOICE_TOOLS:
         note = args.get("note") if isinstance(args.get("note"), str) else ""
-        return session.apply(changes, by="designer", note=note[:80])
+        changes = changes_for(session, name, args)
+        out = session.apply(changes, by="designer", note=note[:80])
+        if name == "set_play_top" and changes.top_shape and out.get("applied"):
+            out["notes"].append("The top is a rectangle again: the rim is cut from straight strips.")
+        return out
     if name == "get_design_details":
         section = args.get("section")
         if section not in SECTIONS:
             raise ToolError(f"section must be one of {SECTIONS}")
         return details(session.current(), section)
-    if name == "set_play_top":
-        note = args.get("note") if isinstance(args.get("note"), str) else ""
-        changes = play_top_changes(session, args)
-        out = session.apply(changes, by="designer", note=note[:80])
-        if changes.top_shape and out.get("applied"):
-            out["notes"].append("The top is a rectangle again: the rim is cut from straight strips.")
-        return out
-    if name == "set_legs":
-        note = args.get("note") if isinstance(args.get("note"), str) else ""
-        return session.apply(legs_changes(session, args), by="designer", note=note[:80])
-    if name in ("set_storage", "set_bed", "set_finish"):
-        note = args.get("note") if isinstance(args.get("note"), str) else ""
-        if name == "set_finish":
-            ids = [f.id for f in session.cat.materials.finishes]
-            if args.get("finish") not in ids:
-                raise ToolError(f"finish must be one of {ids}")
-            changes = SpecChanges(finish=args["finish"])
-        else:
-            changes = storage_changes(session, args) if name == "set_storage" else bed_changes(session, args)
-        return session.apply(changes, by="designer", note=note[:80])
+    if name == "offer_choices":
+        event, reply = offer_choices(session, args)
+        session.on_event(event)
+        return reply
     if name == "add_part":
         return session.add_part(args)
     if name == "add_opening":
