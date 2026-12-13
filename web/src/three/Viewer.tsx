@@ -20,6 +20,8 @@ import { easeInOutCubic, fitDistance, PRESET_DIRS, type CameraPreset } from "./c
 import { dimMid, Dimensions, dimSpecs } from "./Dimensions";
 import { figureTop, Figures, placeFigures, type FigureSpec } from "./Figures";
 import { extents, M, Model, toThree, type LiveState, type ViewState } from "./Model";
+import { Room } from "./Room";
+import { eyeView, roomFrame, sunPosition, wallMode, type RoomLook } from "./room";
 import { ThumbStudio } from "./Thumbs";
 import { noteContextLost, safeMode } from "./wood";
 
@@ -59,6 +61,8 @@ interface Props {
   pins?: Pin[];
   /** Size figures (child, adult, chair, cat) drawn beside the furniture. */
   figures?: FigureSpec[];
+  /** The room the assembled piece is shown in; null shows it on the plain stage. */
+  room?: RoomLook | null;
 }
 
 const NO_PINS: Pin[] = [];
@@ -199,8 +203,17 @@ interface Move {
  * re-frames along the current direction; size changes only move it when the model no longer fits
  * or has become small. Any drag by the user cancels a move in progress.
  */
+const BASE_FOV = 32;
+
+/** Where the "room" preset stands: a photo from inside the room (see eyeView). */
+export interface EyeView {
+  pos: THREE.Vector3;
+  target: THREE.Vector3;
+  fov: number;
+}
+
 function CameraDirector({
-  bounds, command, frameKey, instant, insetTop, insetBottom,
+  bounds, command, frameKey, instant, insetTop, insetBottom, eye,
 }: {
   bounds: THREE.Box3;
   command: CameraCommand;
@@ -208,6 +221,7 @@ function CameraDirector({
   instant: boolean;
   insetTop: number;
   insetBottom: number;
+  eye: EyeView | null;
 }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const controls = useThree((s) => s.controls) as unknown as OrbitControlsImpl | null;
@@ -216,14 +230,32 @@ function CameraDirector({
   const move = useRef<Move | null>(null);
   const placed = useRef(false);
 
+  const inRoom = command.preset === "room" && eye !== null;
   const go = (dir: THREE.Vector3 | null, jump: boolean, soft = false) => {
     if (!controls) return;
+    if (inRoom && eye) {
+      // a photo from inside the room: the camera stands where a person would
+      if (soft) return;
+      const toPos = eye.pos.clone();
+      const toTarget = eye.target.clone();
+      if (jump) {
+        move.current = null;
+        camera.position.copy(toPos);
+        controls.target.copy(toTarget);
+        controls.update();
+        invalidate();
+        return;
+      }
+      move.current = { fromPos: camera.position.clone(), fromTarget: controls.target.clone(), toPos, toTarget, t: 0, dur: 0.95 };
+      invalidate();
+      return;
+    }
     const aspect = size.width / Math.max(1, size.height);
     const target = bounds.getCenter(new THREE.Vector3());
     const current = camera.position.clone().sub(controls.target);
     const d = (dir ?? current.clone().normalize()).clone();
     const vScale = Math.max(0.3, (size.height - insetTop - insetBottom) / Math.max(1, size.height));
-    const dist = fitDistance(bounds, target, d, camera.fov, aspect, 0.78, vScale);
+    const dist = fitDistance(bounds, target, d, BASE_FOV, aspect, 0.78, vScale);
     if (soft) {
       const now = current.length();
       const moved = controls.target.distanceTo(target);
@@ -254,6 +286,30 @@ function CameraDirector({
     placed.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [command.n, command.preset, controls]);
+
+  // The room changed size or the piece moved in it: stand in the new spot.
+  const eyeKey = eye ? [eye.pos.x, eye.pos.y, eye.pos.z, eye.target.x, eye.target.y, eye.target.z].map((v) => v.toFixed(3)).join(",") : "";
+  const lastEye = useRef(eyeKey);
+  useEffect(() => {
+    if (lastEye.current === eyeKey) return;
+    lastEye.current = eyeKey;
+    if (inRoom && placed.current) goRef.current(null, instant);
+  }, [eyeKey, inRoom, instant]);
+
+  // The lens: a photo from inside the room is taken wider than the model views.
+  const fovGoal = inRoom && eye ? eye.fov : BASE_FOV;
+  useFrame((_, dt) => {
+    if (Math.abs(camera.fov - fovGoal) < 0.05) {
+      if (camera.fov !== fovGoal) {
+        camera.fov = fovGoal;
+        camera.updateProjectionMatrix();
+      }
+      return;
+    }
+    camera.fov += (fovGoal - camera.fov) * (instant ? 1 : 1 - Math.exp(-Math.min(dt, 0.1) * 7));
+    camera.updateProjectionMatrix();
+    invalidate();
+  });
 
   // Explode and guide steps: re-frame along the current direction.
   const lastKey = useRef(frameKey);
@@ -424,13 +480,13 @@ function Wall({ z, width, height }: { z: number; width: number; height: number }
   );
 }
 
-function KeyLight({ reach, shadow }: { reach: number; shadow: boolean }) {
+function KeyLight({ reach, shadow, from }: { reach: number; shadow: boolean; from?: THREE.Vector3 | null }) {
   const r = Math.max(1.4, reach);
   return (
     <directionalLight
-      position={[1.7 * r * 0.6, 3.2 * r * 0.6, 2.1 * r * 0.6]}
-      intensity={2.0}
-      color="#fff6ea"
+      position={from ? [from.x, from.y, from.z] : [1.7 * r * 0.6, 3.2 * r * 0.6, 2.1 * r * 0.6]}
+      intensity={from ? 2.3 : 2.0}
+      color={from ? "#fff3e0" : "#fff6ea"}
       castShadow={shadow}
       shadow-mapSize={[2048, 2048]}
       shadow-bias={-0.0003}
@@ -441,9 +497,17 @@ function KeyLight({ reach, shadow }: { reach: number; shadow: boolean }) {
       shadow-camera-top={r}
       shadow-camera-bottom={-r}
       shadow-camera-near={0.1}
-      shadow-camera-far={r * 6}
+      shadow-camera-far={r * 6 + (from ? from.length() : 0)}
     />
   );
+}
+
+/** Reports the canvas' width over height (the room photo's lens depends on it). */
+function AspectWatch({ onAspect }: { onAspect: (a: number) => void }) {
+  const size = useThree((s) => s.size);
+  const a = Math.round((size.width / Math.max(1, size.height)) * 20) / 20;
+  useEffect(() => onAspect(a), [a, onAspect]);
+  return null;
 }
 
 /** In safe mode the canvas draws only on demand: one frame whenever something it shows changes. */
@@ -510,7 +574,7 @@ function GlNotice({ problem, onRetry }: { problem: GlProblem; onRetry: () => voi
 export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
   {
     result, product, connections, view, dims, pair, hovered, selected, onHover, onSelect, stale, camera, frameKey,
-    insetTop = 0, insetBottom = 0, pins = NO_PINS, figures = NO_FIGURES,
+    insetTop = 0, insetBottom = 0, pins = NO_PINS, figures = NO_FIGURES, room = null,
   },
   ref,
 ) {
@@ -593,6 +657,23 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
     return r + 0.2;
   }, [bounds]);
 
+  // The room stands round the assembled piece, as long as nothing flies apart and no build step is shown.
+  const showRoom = !!room && assembled && view.show === null;
+  const footprint = useMemo(() => {
+    const box = new THREE.Box3();
+    for (const p of result.parts) box.union(new THREE.Box3().setFromCenterAndSize(toThree(p.center), extents(p)));
+    return box;
+  }, [result.parts]);
+  const frame = useMemo(() => (showRoom && room ? roomFrame(room, footprint) : null), [showRoom, room, footprint]);
+  const sun = useMemo(() => (frame && room ? sunPosition(room, frame) : null), [frame, room]);
+  const [aspect, setAspect] = useState(1.6);
+  const eye = useMemo<EyeView | null>(() => {
+    if (!frame || !room) return null;
+    const target = footprint.getCenter(new THREE.Vector3());
+    target.y = Math.min(Math.max(target.y, 0.3), 1.3);
+    return eyeView(room, frame, target, aspect);
+  }, [frame, room, footprint, aspect]);
+
   const partsById = useMemo(() => new Map(result.parts.map((p) => [p.id, p])), [result.parts]);
   const labels = useMemo<SceneLabel[]>(() => {
     const out: SceneLabel[] = [];
@@ -652,7 +733,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
     return out;
   }, [specs, showGhost, ghost, placed, view.labels, view.focus, hovered, partsById, pins]);
   const labelNodes = useRef(new Map<string, HTMLDivElement>());
-  const wallZ = product === "carcass" ? -(result.dimensions.width_mm * M) / 2 : null;
+  const wallZ = !showRoom && wallMode(product) !== "none" ? -(result.dimensions.width_mm * M) / 2 : null;
   const span = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
 
   return (
@@ -696,7 +777,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
         className="canvas"
       >
         {safe && (
-          <Redraw deps={[result, view, dims, pair, hovered, selected, labels, insetTop, insetBottom, camera, frameKey, stale]} />
+          <Redraw deps={[result, view, dims, pair, hovered, selected, labels, insetTop, insetBottom, camera, frameKey, stale, room]} />
         )}
         <Snapshotter handle={snap} />
         <ThumbStudio connections={connections} />
@@ -708,9 +789,18 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
           maxDistance={14}
           maxPolarAngle={Math.PI * 0.495}
         />
-        <CameraDirector bounds={bounds} command={camera} frameKey={frameKey} instant={view.instant} insetTop={insetTop} insetBottom={insetBottom} />
+        <CameraDirector
+          bounds={bounds}
+          command={camera}
+          frameKey={frameKey}
+          instant={view.instant}
+          insetTop={insetTop}
+          insetBottom={insetBottom}
+          eye={eye}
+        />
+        <AspectWatch onAspect={setAspect} />
         <hemisphereLight args={["#fffaf0", "#d6cfc2", safe ? 1.6 : 0.5]} />
-        <KeyLight reach={reach} shadow={!safe} />
+        <KeyLight reach={sun ? Math.max(reach, 2.4) : reach} shadow={!safe} from={sun} />
         {!safe && (
         <Environment resolution={256} frames={1}>
           <Lightformer intensity={1.5} position={[0, 5, 0]} rotation-x={Math.PI / 2} scale={[8, 8, 1]} />
@@ -736,10 +826,11 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
         {mattress && assembled && view.show === null && <Mattress m={mattress} />}
         {placed.length > 0 && <Figures figures={placed} />}
         {wallZ !== null && (
-          <Wall z={wallZ} width={Math.max(4, result.dimensions.length_mm * M * 5)} height={Math.max(2.6, result.dimensions.height_mm * M * 1.8)} />
+          <Wall z={wallZ} width={Math.max(4, result.dimensions.length_mm * M * 5)} height={Math.max(2.6, footprint.max.y * 1.8)} />
         )}
+        {frame && room && <Room look={room} frame={frame} />}
         <LabelProjector labels={labels} nodes={labelNodes} live={live} />
-        <Floor radius={Math.max(2.2, span * 1.6)} />
+        {!frame && <Floor radius={Math.max(2.2, span * 1.6)} />}
         {!safe && (
         <ContactShadows
           position={[0, 0.0006, 0]}

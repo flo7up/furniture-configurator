@@ -21,6 +21,7 @@ from ..drilling import Drill
 from ..generators import custom as own
 from ..models import FRONT_KINDS
 from ..preferences import offered
+from ..room import RoomSettings, piece_box, resolve, room_fit
 from ..spec import LEG_LAYOUT_GENERATORS, SHAPES, CutoutSpec, DesignSpec, LegLayout, Repeat
 
 
@@ -246,6 +247,15 @@ class DesignSession:
     spec: DesignSpec = field(default_factory=DesignSpec)
     result: dict[str, Any] | None = None
     on_event: Callable[[dict[str, Any]], None] = lambda event: None
+    room: dict[str, Any] | None = None  # the room the person shows the piece in (room.resolve), if any
+
+    def room_state(self) -> dict[str, Any] | None:
+        """The room and whether the current design suits it (room.room_fit), or None without a room."""
+        if self.room is None:
+            return None
+        r = self.current()
+        fit = room_fit(self.room, r.get("family") or "table", r.get("product") or "", piece_box(r), self.cat)
+        return {"room": self.room, "fit": fit}
 
     def current(self) -> dict[str, Any]:
         if self.result is None:
@@ -1166,6 +1176,44 @@ def tool_connections_text(cat: Catalog) -> str:
                      for cid, c in cat.custom_parts.get("connections", {}).items())
 
 
+def room_schema(cat: Catalog) -> dict[str, Any]:
+    """set_room's input. Every field is present, like the other tools: 0 and keep leave a value as it is."""
+    limits = cat.room.get("limits", {})
+
+    def size(key: str, what: str) -> dict[str, Any]:
+        lo, hi = limits.get(key, (0, 100_000))
+        return {"type": "integer", "description": f"{what}, {lo} to {hi}; 0 keeps it."}
+
+    def pick(key: str, extra: list[str] = ()) -> dict[str, Any]:
+        return {"type": "string", "enum": ["keep", *extra, *[x["id"] for x in cat.room.get(key, [])]]}
+
+    return strict_object({
+        "width_mm": size("width_mm", "Length of the wall the piece stands at"),
+        "depth_mm": size("depth_mm", "From that wall to the wall opposite"),
+        "height_mm": size("height_mm", "Floor to ceiling"),
+        "place": pick("places", ["auto"]),
+        "floor": pick("floors"),
+        "walls": {**pick("walls"), "description": "Wall paint."},
+        "show": {"type": "boolean", "description": "false hides the room again."},
+    })
+
+
+def set_room(session: DesignSession, args: dict[str, Any]) -> dict[str, Any]:
+    """Change the room (the values not kept), show it in the browser and say how the piece fits."""
+    base = session.room or resolve(None, session.cat)
+    given = {k: v for k, v in args.items() if k in RoomSettings.model_fields and k != "on" and v not in (0, "keep")}
+    room = resolve({**base, **given, "on": args.get("show", True) is not False}, session.cat)
+    clamped = [k for k in ("width_mm", "depth_mm", "height_mm") if k in given and abs(given[k] - room[k]) >= 10]
+    session.room = room
+    session.on_event({"type": "room", "room": room})
+    state = session.room_state() or {}
+    out: dict[str, Any] = {"shown": room["on"], **state}
+    if clamped:
+        limits = session.cat.room.get("limits", {})
+        out["notes"] = [f"{k} kept inside {limits[k][0]}..{limits[k][1]} mm" for k in clamped]
+    return out
+
+
 def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
     """Tools for the lead designer. Strict schemas; inputs stream as they are generated."""
     tools = [
@@ -1374,6 +1422,21 @@ def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
             }),
         },
         {
+            "name": "set_room",
+            "description": (
+                "Show the piece in a room the size of the person's (the 3D view draws the floor, walls, a window "
+                "and daylight) and find out whether it suits that room: whether it fits along the wall and under the "
+                "ceiling, whether a tall cabinet put together lying down can be tipped up under the ceiling, and "
+                "whether there is floor left in front to open doors and drawers, pull out a chair or get into bed. "
+                "Use it when the person gives a room size, a ceiling height or a wall width, or asks how the piece "
+                "looks or fits in their room. The room is the person's: it does not change the design, its checks "
+                "or its price. 0 and keep leave a value as it is; width_mm runs along the wall the piece stands "
+                "at, depth_mm away from it. place: wall (back to the wall), left or right corner, middle (free), or auto (where "
+                "such a piece usually stands). Returns the room and its fit notes."
+            ),
+            "input_schema": room_schema(cat),
+        },
+        {
             "name": "review_with_team",
             "description": (
                 "Hand the current design to the team. A reviewer runs every check and fixes failures in up to "
@@ -1444,6 +1507,9 @@ def run_tool(session: DesignSession, name: str, args: Any) -> Any:
         out = session.apply(changes, by="designer", note=note[:80])
         if name == "set_play_top" and changes.top_shape and out.get("applied"):
             out["notes"].append("The top is a rectangle again: the rim is cut from straight strips.")
+        if out.get("applied") and session.room and session.room["on"]:
+            fit = (session.room_state() or {}).get("fit", {})
+            out["room_fit"] = [n["text"] for n in fit.get("notes", []) if n["status"] != "pass"] or "fits the room"
         return out
     if name == "get_design_details":
         section = args.get("section")
@@ -1465,6 +1531,8 @@ def run_tool(session: DesignSession, name: str, args: Any) -> Any:
         if not wish:
             raise ToolError("wish is empty")
         return {"noted": True}
+    if name == "set_room":
+        return set_room(session, args)
     if name == "show_in_3d":
         view = args.get("view") if args.get("view") in VIEWS else "3d"
         part_ids = {p["id"] for p in session.current().get("parts", [])}

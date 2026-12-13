@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Choice, ChoiceSet } from "./choices";
 import type { ChatImage } from "./images";
-import type { DesignSpec } from "./types";
+import type { DesignSpec, RoomSettings } from "./types";
 
 export interface AgentInfo {
   id: string;
@@ -34,6 +34,7 @@ export type ChatEvent =
   | { type: "review"; round: number; issues: string[]; fixed: boolean; explanation: string; changes?: Record<string, unknown> }
   | { type: "notes"; agent: string; summary: string; notes: PinnedNote[]; suggestions: string[] }
   | { type: "choices"; id: string; question: string; choices: Choice[] }
+  | { type: "room"; room: RoomSettings }
   | { type: "error"; message: string }
   | { type: "generation"; id: string }
   | { type: "done" };
@@ -122,6 +123,8 @@ interface ChatBody {
   images?: { media_type: "image/jpeg"; data: string; thumb: string }[];
   /** Choice cards tapped since the last reply: "question: label". */
   picked?: string[];
+  /** The room the 3D view shows the piece in, so the design team knows the person's room. */
+  room?: RoomSettings;
 }
 
 /** POST one message and call `onEvent` for every server-sent event until the stream ends. */
@@ -162,7 +165,11 @@ const uid = () => Math.random().toString(36).slice(2, 10);
  * The chat transcript and its connection to the server. Events that change the design or the 3D view
  * are handed to `onEvent`; text and activity are folded into the transcript here.
  */
-export function useAssistant(getSpec: () => DesignSpec, onEvent: (e: ChatEvent) => void) {
+export function useAssistant(
+  getSpec: () => DesignSpec,
+  onEvent: (e: ChatEvent) => void,
+  getRoom: () => RoomSettings | null = () => null,
+) {
   const [status, setStatus] = useState<AssistantStatus | null>(null);
   const initial = useRef(loadChat());
   const [turns, setTurns] = useState<ChatTurn[]>(initial.current.turns);
@@ -253,6 +260,7 @@ export function useAssistant(getSpec: () => DesignSpec, onEvent: (e: ChatEvent) 
           {
             conversation_id: conversation.current, message: text, spec: getSpec(), part: part?.id,
             ...(picked.length ? { picked } : {}),
+            ...(getRoom() ? { room: getRoom()! } : {}),
             ...(images.length
               ? { images: images.map((i) => ({ media_type: "image/jpeg" as const, data: i.data, thumb: i.thumb })) }
               : {}),
@@ -273,7 +281,7 @@ export function useAssistant(getSpec: () => DesignSpec, onEvent: (e: ChatEvent) 
         }));
       }
     },
-    [getSpec, patchLast],
+    [getSpec, getRoom, patchLast],
   );
 
   const stop = useCallback(() => abort.current?.abort(), []);

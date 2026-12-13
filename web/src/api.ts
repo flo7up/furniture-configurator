@@ -1,4 +1,4 @@
-import type { CatalogInfo, DesignResult, DesignSpec, PartInfo, PartPreview } from "./types";
+import type { CatalogInfo, DesignResult, DesignSpec, PartInfo, PartPreview, RoomFit, RoomSettings } from "./types";
 
 export async function fetchCatalog(): Promise<CatalogInfo> {
   const r = await fetch("/api/catalog");
@@ -48,4 +48,13 @@ export function fetchPartPreview(
   signal?: AbortSignal,
 ): Promise<PartPreview> {
   return post("/api/part/preview", { spec, part, ...change }, "Preview", signal);
+}
+
+/** Whether a piece of this plan size and top suits the room. */
+export function fetchRoomFit(
+  room: RoomSettings,
+  piece: { family: string; product: string; length_mm: number; width_mm: number; top_mm: number },
+  signal?: AbortSignal,
+): Promise<{ room: RoomSettings; fit: RoomFit }> {
+  return post("/api/room/fit", { room, ...piece }, "Room", signal);
 }

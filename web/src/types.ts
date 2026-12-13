@@ -239,6 +239,45 @@ export interface CatalogInfo {
     aligns: ({ id: DrawerAlign; label: string; min_drawers?: number } & ProsCons)[];
     inserts: ({ id: DrawerInsert; label: string } & ProsCons)[];
   };
+  /** The room the 3D view can show a piece in (room.yaml). */
+  room?: RoomInfo;
+}
+
+export type RoomPlaceId = "wall" | "left" | "right" | "middle";
+
+export interface RoomInfo {
+  default: { width_mm: number; depth_mm: number; height_mm: number; floor: string; walls: string };
+  limits: { width_mm: [number, number]; depth_mm: [number, number]; height_mm: [number, number] };
+  floors: { id: string; label: string; kind: "planks" | "tiles" | "screed" | "carpet"; species?: string; colour?: string }[];
+  walls: { id: string; label: string; colour: string }[];
+  places: { id: RoomPlaceId; label: string }[];
+  place_by_product: Record<string, RoomPlaceId>;
+  place_by_family: Record<string, RoomPlaceId>;
+}
+
+/** The room as this browser keeps it; place "auto" stands the piece where such a piece usually stands. */
+export interface RoomSettings {
+  on: boolean;
+  width_mm: number;
+  depth_mm: number;
+  height_mm: number;
+  place: RoomPlaceId | "auto";
+  floor: string;
+  walls: string;
+}
+
+export interface RoomFitNote {
+  status: "pass" | "warn" | "fail";
+  text: string;
+}
+
+/** Whether a piece suits the room (POST /api/room/fit). */
+export interface RoomFit {
+  place: RoomPlaceId;
+  fits: boolean;
+  status: "pass" | "warn" | "fail";
+  free_mm: Partial<Record<"front_mm" | "back_mm" | "left_mm" | "right_mm", number>>;
+  notes: RoomFitNote[];
 }
 
 /** A joint of the design that offers a choice of fitting (handles, hinges, shelf pins, ...). */

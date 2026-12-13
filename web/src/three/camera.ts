@@ -1,6 +1,7 @@
 import * as THREE from "three";
 
-export type CameraPreset = "persp" | "front" | "side" | "top";
+/** room: a photo from inside the room the piece is shown in (only while the room is on). */
+export type CameraPreset = "persp" | "front" | "side" | "top" | "room";
 
 export const PRESETS: { id: CameraPreset; label: string }[] = [
   { id: "persp", label: "3D" },
@@ -15,6 +16,7 @@ export const PRESET_DIRS: Record<CameraPreset, THREE.Vector3> = {
   front: new THREE.Vector3(0, 0.12, 1).normalize(),
   side: new THREE.Vector3(1, 0.12, 0).normalize(),
   top: new THREE.Vector3(0, 1, 0.025).normalize(),
+  room: new THREE.Vector3(1.15, 0.8, 1.6).normalize(), // used only while no room is shown
 };
 
 /**

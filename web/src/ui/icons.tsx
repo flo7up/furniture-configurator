@@ -56,6 +56,10 @@ export const IconCopy = (p: SVGProps<SVGSVGElement>) => (
 export const IconTrash = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>
 );
+/** A room's corner: two walls and the floor, with a window. */
+export const IconRoom = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M12 3v12M4 7l8-4 8 4M4 7v12l8-4 8 4V7" /><path d="M6.5 10.2l3-1.5v3.2l-3 1.5z" /></svg>
+);
 export const IconCheck = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="M5 12l5 5L20 7" /></svg>
 );
