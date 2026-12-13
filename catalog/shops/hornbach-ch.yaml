@@ -267,6 +267,14 @@ items:
   pack: 5
   price: 1.30
   url: https://www.hornbach.ch/de/p/stockschraube-m8x80-mm-verzinkt-5-stueck/6460405/
+- sku: '6460404'
+  stock: CP-26
+  component: hanger-bolt-m8x50
+  name: Stockschraube M8 x 50 mm verzinkt, 5 Stück
+  pack: 5
+  price: 1.00
+  url: https://www.hornbach.ch/de/p/stockschraube-m8x50-mm-verzinkt-5-stueck/6460404/
+  note: The shorter bolt for the corner brackets, so the cap nut can pull the leg tight
 - sku: '10316968'
   stock: CP-26
   component: cap-nut-m8

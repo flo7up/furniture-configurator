@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
 from ..catalog import Catalog
 from ..design import build, to_json
+from ..drilling import Drill
 from ..generators import custom as own
 from ..models import FRONT_KINDS
 from ..preferences import offered
@@ -669,8 +670,14 @@ def details(r: dict[str, Any], section: str) -> Any:
         if not steps:
             return {"error": "No build manual while a check fails or the inputs are invalid."}
         return [{"n": i + 1, "title": s["title"], "summary": s["summary"], "tools": s.get("tools", []),
-                 "items": s["items"]} for i, s in enumerate(steps)]
+                 "items": s["items"], **({"drill": [_drill_line(d) for d in s["drill"]]} if s.get("drill") else {})}
+                for i, s in enumerate(steps)]
     raise ToolError(f"Unknown section {section}")
+
+
+def _drill_line(d: dict[str, Any]) -> str:
+    """A drill-plan row as one line: what, how many, where, size."""
+    return Drill(**d).text()
 
 
 def _pc(entry: dict[str, Any]) -> dict[str, str]:
