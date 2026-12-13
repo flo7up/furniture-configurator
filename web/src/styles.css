@@ -4099,6 +4099,21 @@ input[type="range"]::-moz-range-thumb {
 .disclose .field + .slider {
   margin-top: 12px;
 }
+/* drawers at the back and the ends: one block per side, its position and sizes under its count */
+.side-drawers + .side-drawers {
+  margin-top: 14px;
+}
+.side-drawers .seg-sub {
+  display: flex;
+  width: fit-content;
+  margin-top: 6px;
+}
+.side-drawers .seg-sub button {
+  font-size: 12px;
+}
+.side-drawers .slider {
+  margin-top: 10px;
+}
 .disclose.compare {
   border-top: none;
   padding-top: 0;

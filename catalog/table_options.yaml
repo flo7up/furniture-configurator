@@ -22,7 +22,7 @@ options:
         table_height_mm: 750
         seat_height_mm: 460
         source: Dining tables 740-760 mm with a 450-460 mm chair seat (usual furniture practice, project value)
-    controls: [length_mm, width_mm, height_mm, leg_section_mm, leg_inset_mm, drawers, top_shape, corner_radius_mm, drawer_width_mm, drawer_height_mm, drawer_align, drawer_insert]
+    controls: [length_mm, width_mm, height_mm, leg_section_mm, leg_inset_mm, drawers, top_shape, corner_radius_mm, drawer_width_mm, drawer_height_mm, drawer_align, drawer_insert, drawer_depth_mm, drawer_banks]
     labels:
       height_mm: Height
     presets:

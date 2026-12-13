@@ -101,6 +101,28 @@ def _screw(cat: Catalog, joints: list[Joint]) -> str:
     return ""
 
 
+_SIDE_WHERE = {"front": "at the front", "back": "at the back", "left": "at the left end", "right": "at the right end"}
+_UNTURN = {"front": 0, "back": 180, "right": -90, "left": 90}  # a drawer's side back into the front's frame
+
+
+def _front_frame(side: str, x: float, y: float) -> tuple[float, float]:
+    """A plan point turned so the drawer's side faces the front (generators/frame_drawers.py builds it that way)."""
+    deg = _UNTURN.get(side, 0)
+    if deg == 180:
+        return -x, -y
+    if deg == 90:
+        return -y, x
+    if deg == -90:
+        return y, -x
+    return x, y
+
+
+def _lengths(values: list[float]) -> str:
+    """Runner lengths in words: "400 mm long", or "300 and 400 mm long" when drawers differ."""
+    seen = sorted({round(v) for v in values})
+    return " and ".join(str(v) for v in seen) + " mm long"
+
+
 class _Manual:
     """Shared context for one manual."""
 
@@ -406,13 +428,19 @@ class _Manual:
         steps.append(self.finish(glides, extra=extra, rules=["SF-14"] if extra else []))
         return steps
 
+    def _bearers_run(self) -> str:
+        """Which way the drawer bearers run: y for drawers on the long sides, x for drawers at the ends."""
+        b = [p for p in self.asm.parts_by_role("bearers") if p.id.startswith("bearer-")]
+        return b[0].grain if b else "y"
+
     def _frame_parts(self, aprons, ladder: bool) -> tuple[str, list[str]]:
         """How the frame step names the aprons, and the part ids it shows."""
         ladder_ids = [p.id for p in self.asm.parts_by_role("bearers")]
         if not ladder:
             return ", ".join(f"{a.label} ({a.name.split(', ')[1]})" for a in aprons), [a.id for a in aprons]
-        sides = [a for a in aprons if a.grain == "y"]
-        long = [a for a in aprons if a.grain == "x"]
+        runs = self._bearers_run()
+        sides = [a for a in aprons if a.grain == runs]  # the aprons the bearers run alongside
+        long = [a for a in aprons if a.grain != runs]  # the ones the bearers join: the ladder's rungs end on them
         text = (", ".join(f"{a.label} ({a.name.split(', ')[1]})" for a in sides)
                 + " and the drawer ladder (" + ", ".join(a.label for a in long) + " with the bearers)")
         return text, [a.id for a in aprons] + ladder_ids
@@ -535,17 +563,31 @@ class _Manual:
         at = aprons[0].thickness_mm
         setback = self.t.apron_setback_mm
         heights = dowels[0].params.get("dowels_from_top_mm", [])
-        sides = [a for a in aprons if a.grain == "y"]
+        # The two sides are glued first, then joined by the other two aprons. With a drawer ladder at the ends
+        # (bearers running along the length) the long sides go first and the ladder of short aprons joins them.
+        pair = "x" if ladder and self._bearers_run() == "x" else "y"
+        sides = [a for a in aprons if a.grain == pair]
         by_leg = {}
         for a in sides:
             mine = sorted({pid for j in dowels if a.id in j.parts for pid in j.parts if pid.startswith("leg-")})
             by_leg[a.id] = mine
-        side_text = "; ".join(
-            f"{' + '.join(asm.part(pid).label for pid in by_leg[a.id][:1])} + {a.label} + "
-            f"{' + '.join(asm.part(pid).label for pid in by_leg[a.id][1:])}"
-            for a in sides
-        )
-        long = [a for a in aprons if a.grain == "x"]
+        loose = [a for a in sides if not by_leg[a.id]]  # pieces between drawer openings: held by the bearers
+        groups: dict[int, list] = {}
+        for a in sides:
+            if by_leg[a.id]:
+                groups.setdefault(1 if (a.center[0] if pair == "y" else a.center[1]) > 0 else -1, []).append(a)
+        texts = []
+        for _, pieces in sorted(groups.items()):
+            pieces.sort(key=lambda a: a.center[1] if pair == "y" else a.center[0])
+            if len(pieces) == 1 and len(by_leg[pieces[0].id]) == 2:
+                a = pieces[0]
+                texts.append(f"{asm.part(by_leg[a.id][0]).label} + {a.label} + {asm.part(by_leg[a.id][1]).label}")
+            else:
+                texts.append(" and ".join(
+                    (f"{asm.part(by_leg[a.id][0]).label} + {a.label}" if k == 0 else f"{a.label} + {asm.part(by_leg[a.id][0]).label}")
+                    for k, a in enumerate(pieces)))
+        side_text = "; ".join(texts)
+        long = [a for a in aprons if a.grain != pair]
         middle = [a for a in long if "middle" in a.name]
         if ladder:
             names = "the drawer ladder (" + ", ".join(a.label for a in long) + " with the bearers)"
@@ -553,6 +595,10 @@ class _Manual:
             names = " and ".join(f"{a.label} ({a.name.split(', ')[1]})" for a in long if a not in middle)
             if middle:
                 names += " (" + ", ".join(a.label for a in middle) + " go in later with the drawer bearers)"
+        if loose:
+            side_text += " (" + ", ".join(a.label for a in loose) + " go in later with the drawer bearers)"
+        side_word = "short" if pair == "y" else "long"
+        clamp_side = mm(asm.width_mm if pair == "y" else asm.length_mm)
         ids_frame = [p.id for p in legs + aprons] + [p.id for p in asm.parts_by_role("bearers") if ladder]
         clamp = mm(max(asm.length_mm, asm.width_mm))
         steps = [
@@ -591,8 +637,8 @@ class _Manual:
         steps += [
             Step(
                 id="sides",
-                title="Glue the two short sides",
-                summary="Each side is two legs and a short apron, glued and clamped.",
+                title=f"Glue the two {side_word} sides",
+                summary=f"Each side is two legs and a {side_word} apron, glued and clamped.",
                 items=[
                     ("Dry-fit first: push the dowels in without glue, check every joint closes, then take it apart."),
                     (f"Glue {side_text}: glue in the holes and on the apron ends, dowels in, joints closed with a "
@@ -600,7 +646,7 @@ class _Manual:
                     "Check each side is square with a square at both corners; wipe off squeeze-out with a damp cloth.",
                     "Let the glue set as the bottle says before you take the clamps off.",
                 ],
-                tools=[f"Clamps (2, opening at least {mm(asm.width_mm)})", "Rubber mallet", "Damp cloth", "Square"],
+                tools=[f"Clamps (2, opening at least {clamp_side})", "Rubber mallet", "Damp cloth", "Square"],
                 hardware=_hardware([j for j in dowels if any(a.id in j.parts for a in sides)]),
                 show=[p.id for p in legs] + [a.id for a in sides],
                 focus=[p.id for p in legs] + [a.id for a in sides],
@@ -610,10 +656,13 @@ class _Manual:
             Step(
                 id="frame",
                 title="Glue the frame together",
-                summary="The long aprons join the two sides into a rigid frame that stays glued for good.",
+                summary=(f"The {'long' if pair == 'y' else 'short'} aprons join the two sides into a rigid frame that "
+                         "stays glued for good."),
                 items=[
                     f"Dry-fit first, then glue {names} between the two sides the same way.",
-                    (f"Clamp across the length at apron height and check the frame is square: both diagonals across "
+                    *self._ladder_ends(ladder, sides),
+                    (f"Clamp across the {'length' if pair == 'y' else 'depth'} at apron height and check the frame is "
+                     "square: both diagonals across "
                      f"the leg centres measure {mm(diag)}. Push the long way until they match."),
                     "Stand the frame on a flat floor while the glue sets, so all four legs touch.",
                 ],
@@ -630,14 +679,53 @@ class _Manual:
     # ---- drawers -----------------------------------------------------------------------------------
 
     def _openings(self) -> str:
-        """Clear width between each pair of bearers, ' / '-separated."""
-        asm = self.asm
-        out = []
-        for d in asm.analysis["drawers"]:
-            i = d["mover"].split("-")[1]
-            bl, br = asm.part(f"bearer-{i}l"), asm.part(f"bearer-{i}r")
-            out.append(mm((br.center[0] - br.size[0] / 2) - (bl.center[0] + bl.size[0] / 2)))
-        return " / ".join(out)
+        """Clear width between each pair of bearers, ' / '-separated (per side when drawers open on more than one)."""
+        drawers = self.asm.analysis["drawers"]
+        sides = list(dict.fromkeys(d.get("side", "front") for d in drawers))
+        if len(sides) == 1:
+            return " / ".join(mm(d["opening_mm"]) for d in drawers)
+        return "; ".join(
+            f"{' / '.join(mm(d['opening_mm']) for d in drawers if d.get('side', 'front') == side)} {_SIDE_WHERE[side]}"
+            for side in sides
+        )
+
+    def _apron_words(self) -> tuple[str, str]:
+        """What the bearers start from and run to, in words."""
+        drawers = self.asm.analysis["drawers"]
+        sides = list(dict.fromkeys(d.get("side", "front") for d in drawers))
+        rails = [p for p in self.asm.parts_by_role("bearers") if p.id.startswith("rail-")]
+        if sides == ["front"] and not rails:
+            return "the front apron", "the back apron"
+        start = "the apron with the drawer openings" if len(sides) == 1 else "each apron with drawer openings"
+        end = "the cross rail or the apron opposite" if rails else "the apron opposite"
+        return start, end
+
+    def _rail_lines(self, dowelled: bool) -> list[str]:
+        """The cross rails between drawers that meet, or behind drawers at the ends (generators/frame_drawers.py)."""
+        rails = [p for p in self.asm.parts_by_role("bearers") if p.id.startswith("rail-")]
+        if not rails:
+            return []
+        how = "glue and dowel each end" if dowelled else "fix each end with a steel angle, like the bearers"
+        return [
+            (f"Fit the cross rail{'s' if len(rails) > 1 else ''} first: " + "; ".join(
+                f"{r.label} ({r.name.lower()}, {mm(r.length_mm)} long)" for r in rails)
+             + f". Stand {'each' if len(rails) > 1 else 'it'} on edge, its top edge flush with the aprons' top edges, "
+             f"and {how}. It stops the drawers and carries the bearers' inner ends."),
+        ]
+
+    def _ladder_ends(self, ladder: bool, sides: list) -> list[str]:
+        """Ladder members whose ends meet the two sides (a cross rail, the bearers of drawers at an end): they are
+        glued in as the ladder goes in between the sides."""
+        if not ladder:
+            return []
+        side_ids = {a.id for a in sides}
+        late = [j for j in self.asm.joints_by_kind("bearer_end") if j.parts[1] in side_ids]
+        if not late:
+            return []
+        members = list(dict.fromkeys(self.asm.part(j.parts[0]).label for j in late))
+        targets = list(dict.fromkeys(self.asm.part(j.parts[1]).label for j in late))
+        return [(f"The ends of {', '.join(members)} go into the inside faces of {', '.join(targets)} at the same time: "
+                "glue and dowels in, like the apron ends.")]
 
     def bearer_step(self) -> Step:
         asm, cat = self.asm, self.cat
@@ -645,18 +733,23 @@ class _Manual:
         ends = asm.joints_by_kind("bearer_end")
         ids = [b.id for b in bearers]
         frame_ids = [p.id for p in asm.parts if p.role in ("legs", "aprons")] + ids
+        start, end = self._apron_words()
+        own = "the apron its drawer opens through" if start.startswith("each") else start
+        pairs = [b for b in bearers if b.id.startswith("bearer-")]
         return Step(
             id="bearers",
             title="Fit the drawer bearers",
-            summary="Two bearers per drawer run from the front aprons to the back apron and carry the runners.",
+            summary=(f"Two bearers per drawer run from {start.replace('apron', 'aprons') if start == 'the front apron' else start} "
+                     f"to {end} and carry the runners."),
             items=[
-                (f"Stand each bearer ({', '.join(b.label for b in bearers)}) on edge behind the front apron, its inner face "
-                 f"flush with the end of the front apron piece, so the opening between two bearers measures "
+                *self._rail_lines(False),
+                (f"Stand each bearer ({', '.join(b.label for b in pairs)}) on edge behind {own}, its inner face "
+                 f"flush with the end of the apron piece, so the opening between two bearers measures "
                  f"{self._openings()}."),
                 (f"Fix each end with a steel angle on the outer face (away from the drawer), {_screw(cat, ends)} screws, "
                  "the bearer's top edge flush with the aprons' top edges."),
-                ("Check with a square that each bearer meets the front apron at a right angle; measure the opening at the "
-                 "front and at the back: both must be the same."),
+                (f"Check with a square that each bearer meets {own} at a right angle; measure each opening at "
+                 "both ends of its bearers: both must be the same."),
             ],
             tools=["Drill/driver", "Square", "Tape measure"],
             rules=["SF-12"],
@@ -669,27 +762,36 @@ class _Manual:
         )
 
     def ladder_step(self) -> Step:
-        """Dowelled bearers: glued to the front apron pieces and the back apron before the frame goes together."""
+        """Dowelled bearers: glued to the apron pieces they run between before the frame goes together."""
         asm, cat = self.asm, self.cat
         bearers = asm.parts_by_role("bearers")
+        pairs = [b for b in bearers if b.id.startswith("bearer-")]
+        rails = [b for b in bearers if b.id.startswith("rail-")]
         ends = asm.joints_by_kind("bearer_end")
-        long = [a for a in asm.parts_by_role("aprons") if a.grain == "x"]
+        runs = self._bearers_run()
+        long = [a for a in asm.parts_by_role("aprons") if a.grain != runs]
         dowel = next(h for h in ends[0].hardware if not h.consumable)
         hole = cat.connections[ends[0].connection].params.get("holes", [{}])[0]
         heights = ends[0].params.get("dowels_from_top_mm", [])
         ids = [b.id for b in bearers] + [a.id for a in long]
+        start, _end = self._apron_words()
+        which = "long" if runs == "y" else "short"
         return Step(
             id="bearers",
             title="Glue the drawer ladder",
-            summary=(f"The bearers ({', '.join(b.label for b in bearers)}) join the front apron pieces to the back apron. "
-                     "Glued flat first, this ladder then goes into the frame like one long apron pair."),
+            summary=(f"The bearers ({', '.join(b.label for b in pairs)}) join "
+                     + ("the front apron pieces to the back apron" if start == "the front apron"
+                        else f"the {which} aprons' pieces" + (" and the cross rail" if rails else ""))
+                     + f". Glued flat first, this ladder then goes into the frame like one {which} apron pair."),
             items=[
                 (f"Drill {dowel.qty} holes ({hole.get('d_mm', 8)} mm, {hole.get('depth_mm', 19)} mm deep) in each bearer "
                  "end, on the middle of its thickness, " + " and ".join(mm(h) for h in heights) + " below its top edge."),
-                (f"Drill matching holes in the inside faces of {', '.join(a.label for a in long)}: each bearer's inner face "
-                 f"lines up with the end of a front apron piece, so the openings measure {self._openings()}."),
+                (f"Drill matching holes in the inside faces of {', '.join(a.label for a in long)}"
+                 + (f" and in both faces of {', '.join(r.label for r in rails)}" if rails else "")
+                 + f": each bearer's inner face lines up with the end of an apron piece, so the openings measure "
+                 f"{self._openings()}."),
                 ("Dry-fit, then glue and clamp the ladder flat on the bench, all top edges flush. Measure each opening at "
-                 "the front and at the back: both must be the same."),
+                 "both ends of its bearers: both must be the same."),
             ],
             tools=["Drill/driver", "Dowel jig", "Clamps", "Square", "Tape measure"],
             hardware=_hardware(ends),
@@ -698,15 +800,15 @@ class _Manual:
             joints=[j.id for j in ends],
             explode=0.4,
             drill=self.dowel_drill(ends, {
-                "bearers": "bearer ends, on the middle of the thickness, " + " and ".join(mm(h) for h in heights)
+                "bearers": "bearer and rail ends, on the middle of the thickness, " + " and ".join(mm(h) for h in heights)
                            + " below the top edge",
-                "aprons": "inside faces of the long aprons, where each bearer meets them, the same heights",
+                "aprons": f"inside faces of the {which} aprons, where each bearer or rail meets them, the same heights",
             }),
         )
 
     def runner_step(self) -> Step:
         asm, cat = self.asm, self.cat
-        bearers = asm.parts_by_role("bearers")
+        bearers = [b for b in asm.parts_by_role("bearers") if not b.id.startswith("rail-")]
         runners = asm.joints_by_kind("drawer_runner")
         clips = [j for j in asm.joints_by_kind("top_fixing") if j.parts[0] in {b.id for b in bearers}]
         ids = [b.id for b in bearers]
@@ -750,10 +852,14 @@ class _Manual:
             summary="Each runner comes apart into a rail for the bearer and a rail for the drawer side.",
             items=[
                 (f"You need {len(runners)} pair{'s' if len(runners) > 1 else ''} of runners "
-                 f"{mm(runners[0].params['length_mm'])} long. Take each runner apart as its leaflet shows."),
+                 + _lengths([r.params["length_mm"] for r in runners]) + ". Take each runner apart as its leaflet shows."),
                 (f"Screw the bearer half to the inside face of each bearer: its front end {mm(front.thickness_mm)} "
-                 f"behind the front face of the aprons (the drawer front's thickness), its bottom edge {mm(rail_bottom)} above "
+                 + ("behind the front face of the aprons" if not self._many_sides()
+                    else "behind the outer face of the apron its drawer opens through")
+                 + f" (the drawer front's thickness), its bottom edge {mm(rail_bottom)} above "
                  "the bearer's bottom edge, level along its length."),
+                *(["A bearer between back-to-back drawers carries two runner halves, one from each end."]
+                  if self.asm.analysis.get("layout", {}).get("shared_bearers") else []),
                 "Use the slotted holes first, so you can still adjust the height; add the round-hole screws once the drawer runs well.",
                 clip_line,
             ],
@@ -765,6 +871,10 @@ class _Manual:
             joints=[j.id for j in runners],
             explode=0.0,
         )
+
+    def _many_sides(self) -> bool:
+        return len({d.get("side", "front") for d in self.asm.analysis.get("drawers", [])}) > 1 or any(
+            d.get("side", "front") != "front" for d in self.asm.analysis.get("drawers", []))
 
     def _anchor_lines(self, anchors: list[Joint], rail) -> list[str]:
         """How the anti-tip fixings go on: steel angles under the top rail, or straps (CN-42 style)."""
@@ -824,7 +934,9 @@ class _Manual:
         front = asm.part(d0["front"])
         side = next(p for p in parts0 if p.role == "drawer_box" and "side" in p.id)
         bottom = next(p for p in parts0 if p.role == "drawer_bottoms")
-        side_in = (side.center[0] - side.thickness_mm / 2) - (front.center[0] - front.length_mm / 2)
+        turn = d0.get("side", "front")  # measured as if the drawer opened at the front
+        side_in = ((_front_frame(turn, *side.center[:2])[0] - side.thickness_mm / 2)
+                   - (_front_frame(turn, *front.center[:2])[0] - front.length_mm / 2))
         side_up = (side.center[2] - side.width_mm / 2) - (front.center[2] - front.width_mm / 2)
         all_ids = [pid for m in asm.movers for pid in m.parts]
         n = len(drawers)
@@ -910,12 +1022,12 @@ class _Manual:
             f"The {mm(d0['reveal_mm'])} gaps stay well under 8 mm, so small fingers cannot get trapped (SF-02).",
         ]
         if stops:
-            st = stops[0]
+            st = next((j for j in stops if j.id == f"{d0['mover']}-stop"), stops[0])
             sp = cat.connections[st.connection].params
             block = sp.get("block_mm", [40, 20, 12])
             button = sp.get("button_mm", [60, 20, 12])
-            y_face = d0["front_y"]
-            behind = (st.position[1] + block[1] / 2) - y_face
+            y_face = _front_frame(turn, d0["x"], d0["front_y"])[1]
+            behind = (_front_frame(turn, *st.position[:2])[1] + block[1] / 2) - y_face
             travel = st.params["travel_mm"]
             hang += [
                 (

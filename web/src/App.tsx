@@ -231,6 +231,8 @@ export default function App() {
       drawer_height_mm: spec.drawer_height_mm ?? null,
       drawer_align: spec.drawer_align ?? null,
       drawer_insert: spec.drawer_insert ?? null,
+      drawer_depth_mm: spec.drawer_depth_mm ?? null,
+      drawer_banks: option.controls.includes("drawer_banks") ? (spec.drawer_banks ?? resolved?.drawer_banks ?? []) : [],
       compartments_mm: spec.compartments_mm ?? resolved?.compartments_mm ?? null,
       tray: option.controls.includes("tray") ? (spec.tray ?? resolved?.tray ?? d.tray ?? "none") : null,
       tray_compartments: option.controls.includes("tray")
@@ -672,6 +674,9 @@ export default function App() {
         drawer_height_mm: o.controls.includes("drawer_height_mm") ? values.drawer_height_mm : null,
         drawer_align: o.controls.includes("drawer_align") ? values.drawer_align : null,
         drawer_insert: o.controls.includes("drawer_insert") ? values.drawer_insert : null,
+        // drawers at the back and the ends come along where the new style has them too
+        drawer_depth_mm: o.controls.includes("drawer_depth_mm") ? values.drawer_depth_mm : null,
+        drawer_banks: o.controls.includes("drawer_banks") ? values.drawer_banks : [],
         compartments_mm: o.controls.includes("compartments_mm") && o.controls.includes("shelves") && within(o, "shelves", values.shelves)
           ? values.compartments_mm : null,
         // the play tray, where the new style has one (Frame play table: yes; Slab: no)

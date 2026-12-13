@@ -48,7 +48,7 @@ options:
     tagline: Legs and aprons, rigid and knock-down
     generator: ST-01
     size_marks: [1, 2, 3, 4]
-    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm, sit_on, drawers, top_shape, corner_radius_mm, drawer_width_mm, drawer_height_mm, drawer_align, drawer_insert, tray, tray_compartments, rim_height_mm]
+    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm, sit_on, drawers, top_shape, corner_radius_mm, drawer_width_mm, drawer_height_mm, drawer_align, drawer_insert, drawer_depth_mm, drawer_banks, tray, tray_compartments, rim_height_mm]
     presets:
     - {label: Compact, length_mm: 600, width_mm: 450}
     - {label: Standard, length_mm: 800, width_mm: 600}

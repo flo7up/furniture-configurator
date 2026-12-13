@@ -242,7 +242,7 @@ class Catalog:
             return []
         errors: list[str] = []
         kinds = {"styles", "marks", "presets", "count", "around", "choice", "switch", "tiers", "finishes",
-                 "shapes", "fittings"}
+                 "shapes", "fittings", "drawer_sides"}
         needs_field = {"count", "around", "choice", "switch"}
         designs = [o.design for o in self.options.values() if o.design is not None]
         controls = {c for d in designs for c in d.controls}
@@ -362,7 +362,8 @@ class Catalog:
             if control not in {"size_mark", "length_mm", "width_mm", "height_mm", "shelves",
                                "leg_section_mm", "leg_inset_mm", "sit_on", "drawers", "fronts",
                                "top_shape", "corner_radius_mm", "drawer_width_mm", "drawer_height_mm",
-                               "drawer_align", "drawer_insert", "compartments_mm", "tray", "tray_compartments",
+                               "drawer_align", "drawer_insert", "drawer_depth_mm", "drawer_banks",
+                               "compartments_mm", "tray", "tray_compartments",
                                "rim_height_mm", "columns", "inside", "headboard", "finish", "wall",
                                "mount_height_mm", "supports", "shelf_load"}:
                 errors.append(f"{o.id}: unknown control {control}")

@@ -188,6 +188,8 @@ class SpecChanges(BaseModel):
     drawer_height_mm: int | None = None
     drawer_align: str | None = None
     drawer_insert: str | None = None
+    drawer_depth_mm: int | None = None  # set_drawers (not strict): -1 = as deep as fits
+    drawer_banks: list[dict[str, Any]] | None = None  # set_drawers: the back's and the ends' drawers, the whole list
     compartments_mm: list[int] | None = None
     tray: str | None = None  # set_play_top, which is not strict (the strict grammar is near the API's size limit)
     tray_compartments: int | None = None
@@ -311,7 +313,8 @@ class DesignSession:
                     keep["inside"] = data["inside"]
             if data.get("finish"):
                 keep["finish"] = data["finish"]
-            for key in ("drawer_width_mm", "drawer_height_mm", "drawer_align", "drawer_insert", "compartments_mm",
+            for key in ("drawer_width_mm", "drawer_height_mm", "drawer_align", "drawer_insert", "drawer_depth_mm",
+                        "drawer_banks", "compartments_mm",
                         "tray", "tray_compartments", "rim_height_mm", "wall", "mount_height_mm", "shelf_load"):
                 if carry and key in t.controls and data.get(key) is not None:
                     keep[key] = data[key]
@@ -340,8 +343,10 @@ class DesignSession:
             data["hardware"] = hardware
         if data.get("supports") == -1:
             data["supports"] = None  # the fewest fixings that pass
-        if data.get("drawer_travel_mm") == 0 or not data.get("drawers"):
+        if data.get("drawer_travel_mm") == 0 or not (data.get("drawers") or data.get("drawer_banks")):
             data["drawer_travel_mm"] = None  # automatic
+        if data.get("drawer_depth_mm") == -1:
+            data["drawer_depth_mm"] = None  # as deep as fits
         for key in ("drawer_width_mm", "drawer_height_mm"):
             if data.get(key) == -1:
                 data[key] = None  # as wide as fits / as high as the aprons
@@ -729,6 +734,9 @@ def options_overview(cat: Catalog, option: str | None = None) -> dict[str, Any]:
                    if "drawer_align" in o["controls"] else {}),
                 **({"drawer_insert": {i["id"]: _pc(i) for i in c["drawers"]["inserts"]}}
                    if "drawer_insert" in o["controls"] else {}),
+                # drawers on the back and the ends: set with set_drawers
+                **({"drawer_sides": {x["id"]: _pc(x) for x in c["drawers"]["sides"]}}
+                   if "drawer_banks" in o["controls"] else {}),
                 **({"shapes": o["shapes"]} if o.get("shapes") else {}),
                 **({"round_diameter_mm": o["round_limits"]} if o.get("round_limits") else {}),
                 **({"lid": o["lid"]} if o.get("lid") else {}),
@@ -964,6 +972,87 @@ def legs_changes(session: DesignSession, args: dict[str, Any]) -> SpecChanges:
     return SpecChanges(legs=lay.model_dump())
 
 
+DRAWER_SIDES = ("front", "back", "left", "right")
+
+
+def drawers_schema(cat: Catalog) -> dict[str, Any]:
+    """set_drawers' input. Not strict (see play_top_schema)."""
+    aligns = list(cat.drawer_options.get("aligns", {}))
+    inserts = list(cat.drawer_options.get("inserts", {}))
+    return strict_object({
+        "sides": {
+            "type": "array",
+            "description": "Only the sides to change; sides left out keep their drawers.",
+            "items": strict_object({
+                "side": {"type": "string", "enum": list(DRAWER_SIDES)},
+                "count": {"type": "integer", "description": "Drawers on that side, side by side; 0 removes them."},
+                "width_mm": {"type": "integer", "description": "Width of each front; 0 keeps it, -1 = as wide as fits."},
+                "align": {"type": "string", "enum": ["keep", *aligns],
+                          "description": "Where they sit along that side. left and right as the piece is seen from "
+                                         "the front; on an end, left = towards the front, right = towards the back."},
+                "depth_mm": {"type": "integer",
+                             "description": "How far the drawers reach in from their front face; 0 keeps it, -1 = as "
+                                            "deep as fits (half way when the opposite side has drawers too)."},
+            }),
+        },
+        "height_mm": {"type": "integer", "description": "Front height for every drawer, from the aprons' height up "
+                                                        "(taller ones hang below); 0 keeps it, -1 = as high as the aprons."},
+        "insert": {"type": "string", "enum": ["keep", *inserts], "description": "Loose dividers in every drawer."},
+        "note": {"type": "string", "description": "Under 8 words, shown on the 3D view."},
+    })
+
+
+def drawers_changes(session: DesignSession, args: dict[str, Any]) -> SpecChanges:
+    """set_drawers' input as a change: the front's drawers go to the drawers fields, the others to drawer_banks."""
+    spec = session.current()["spec"]
+    option = spec["option"]
+    t = session.cat.options[option].design
+    if t is None or "drawer_banks" not in t.controls:
+        offered = [o.id for o in session.cat.options.values() if o.design and "drawer_banks" in o.design.controls]
+        raise ToolError(f"{option} has no drawers under a top. Styles with table drawers: {', '.join(offered)}. "
+                        "A shelf's or cabinet's drawers are fronts (update_design fronts, set_storage).")
+    data: dict[str, Any] = {}
+    banks = {b["side"]: dict(b) for b in spec.get("drawer_banks") or []}
+    for row in args.get("sides") or []:
+        side = row.get("side")
+        if side not in DRAWER_SIDES:
+            raise ToolError(f"INVALID_INPUT: side must be one of {list(DRAWER_SIDES)}")
+        count = row.get("count")
+        if not isinstance(count, int) or count < 0:
+            raise ToolError("INVALID_INPUT: count must be 0 or more")
+        width, align, depth = row.get("width_mm", 0), row.get("align", "keep"), row.get("depth_mm", 0)
+        if side == "front":
+            data["drawers"] = count
+            if width:
+                data["drawer_width_mm"] = width
+            if align != "keep":
+                data["drawer_align"] = align
+            if depth:
+                data["drawer_depth_mm"] = depth
+            continue
+        if count == 0:
+            banks.pop(side, None)
+            continue
+        b = banks.get(side, {"side": side})
+        b["count"] = count
+        for key, value, unset in (("width_mm", width, -1), ("depth_mm", depth, -1)):
+            if value == unset:
+                b.pop(key, None)
+            elif value:
+                b[key] = value
+        if align == "center":
+            b.pop("align", None)
+        elif align != "keep":
+            b["align"] = align
+        banks[side] = b
+    data["drawer_banks"] = [banks[s] for s in DRAWER_SIDES if s in banks]
+    if args.get("height_mm"):
+        data["drawer_height_mm"] = args["height_mm"]
+    if args.get("insert") not in (None, "keep"):
+        data["drawer_insert"] = args["insert"]
+    return SpecChanges(**data)
+
+
 def wall_schema(cat: Catalog) -> dict[str, Any]:
     """set_wall's input. Not strict (see play_top_schema)."""
     walls = [w["id"] for w in cat.walls.get("walls", [])]
@@ -1021,7 +1110,8 @@ def bed_changes(session: DesignSession, args: dict[str, Any]) -> SpecChanges:
 # -- choices shown as cards ------------------------------------------------------------------------
 
 # The tools a card may stand for: each card is one change, written as that tool's input.
-CHOICE_TOOLS = ("update_design", "set_finish", "set_legs", "set_play_top", "set_storage", "set_bed", "set_wall")
+CHOICE_TOOLS = ("update_design", "set_finish", "set_legs", "set_drawers", "set_play_top", "set_storage", "set_bed",
+                "set_wall")
 MAX_CHOICES = 6
 DICT_FIELDS = ("hardware", "species")  # compared and applied key by key
 # How a card's picture is framed: handles close up on one front; hinges, runners and drawer dividers with
@@ -1034,7 +1124,8 @@ WHOLE_FIELDS = {"finish", "tier", "species", "prefs"}  # material and finish sho
 
 
 def changes_for(session: DesignSession, name: str, args: dict[str, Any]) -> SpecChanges:
-    """One tool's input (update_design, set_finish, set_legs, set_play_top, set_storage, set_bed, set_wall) as a change
+    """One tool's input (update_design, set_finish, set_legs, set_drawers, set_play_top, set_storage, set_bed, set_wall) as a
+    change
     to the design. Fields left out keep their value."""
     if name == "update_design":
         try:
@@ -1048,6 +1139,8 @@ def changes_for(session: DesignSession, name: str, args: dict[str, Any]) -> Spec
         return SpecChanges(finish=args["finish"])
     if name == "set_legs":
         return legs_changes(session, args)
+    if name == "set_drawers":
+        return drawers_changes(session, args)
     if name == "set_play_top":
         return play_top_changes(session, args)
     if name == "set_storage":
@@ -1404,6 +1497,23 @@ def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
             "input_schema": storage_schema(cat),
         },
         {
+            "name": "set_drawers",
+            "description": (
+                "Drawers under the top of a framed table, play table or desk (styles that list drawer_banks in their "
+                "controls), on any side: the front, the back (the other long side) and either end (the short sides). "
+                "Each side has its own count, front width, position along it and depth (how far the drawers reach in). "
+                "Drawers from opposite sides meet inside the frame: each reaches about half way (a cross rail between "
+                "them stops them; back-to-back drawers whose openings line up share their bearers). Steel runners "
+                "need a minimum depth, so on a shallow top front-and-back drawers may only fit on wooden strip runners "
+                "(the result's error names the depth that fits and the alternatives). Drawers at the ends of a frame "
+                "with drawers on its long sides too stay short, with a rail behind them, and the long sides' drawers "
+                "sit between those rails. Back drawers need free floor behind the piece, so they suit a table that "
+                "stands free. Only the sides given change. Returns the design summary like update_design; its "
+                "layout.sides gives per side the widths and depths that fit."
+            ),
+            "input_schema": drawers_schema(cat),
+        },
+        {
             "name": "set_legs",
             "description": (
                 "Where the legs stand, for styles with legs (framed tables, desks, benches and stools, and the "
@@ -1486,7 +1596,8 @@ def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
                 "colour, the cost level. Each choice is one change, written as the input of one of these tools "
                 "with only the fields it changes: " + ", ".join(CHOICE_TOOLS) + " (for example tool update_design "
                 "with input {\"hardware\": [{\"joint\": \"knob\", \"fitting\": \"CN-33\"}]}, tool set_finish with "
-                "input {\"finish\": \"paint-sage\"}, tool set_legs with input {\"pattern\": \"ring\", \"count\": 5}). "
+                "input {\"finish\": \"paint-sage\"}, tool set_legs with input {\"pattern\": \"ring\", \"count\": 5}, "
+                "tool set_drawers with input {\"sides\": [{\"side\": \"back\", \"count\": 2}]}). "
                 "A choice equal to the current design is shown as the current one. Offer 2 to 4 choices, once the "
                 "design is built, and at most one set per turn. The result says which choices build, their price "
                 "difference and any failed check; a choice that cannot be built is left out with the reason. The "

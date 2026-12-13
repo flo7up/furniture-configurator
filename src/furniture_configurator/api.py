@@ -194,6 +194,8 @@ def catalog_json(cat: Catalog) -> dict:
             "aligns": [{"id": k, **v} for k, v in cat.drawer_options.get("aligns", {}).items()],
             "inserts": [{"id": k, "label": v["label"], "pros": v.get("pros", ""), "cons": v.get("cons", "")}
                         for k, v in cat.drawer_options.get("inserts", {}).items()],
+            "sides": [{"id": k, "label": v["label"], "pros": v.get("pros", ""), "cons": v.get("cons", "")}
+                      for k, v in cat.drawer_options.get("sides", {}).items()],
         },
         # wall pieces: the walls they can be fixed to (with the plug each takes) and what goes on the shelves
         "walls": [{"id": w["id"], "label": w["label"], "hint": w.get("hint", ""), "plug": w["plug"]["label"],

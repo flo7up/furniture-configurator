@@ -1,6 +1,7 @@
 """DesignSpec: the few inputs a user chooses, validated against the catalog."""
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -10,6 +11,10 @@ from .models import DesignOption, DesignTemplate
 
 Shape = Literal["rectangle", "rounded", "round", "oval"]
 DrawerAlign = Literal["center", "left", "right", "sides"]
+# The sides of a table's or desk's frame drawers can open from, besides the front: the back (the other long side)
+# and the two ends (the short sides).
+DrawerSide = Literal["back", "left", "right"]
+DRAWER_SIDES: tuple[str, ...] = ("front", "back", "left", "right")
 DrawerInsert = Literal["none", "two", "three", "grid"]
 TrayKind = Literal["none", "rim", "lid"]
 SHAPES: tuple[str, ...] = ("rectangle", "rounded", "round", "oval")
@@ -138,6 +143,24 @@ class LegLayout(BaseModel):
         return self.pattern == "corners" or (self.pattern == "sides" and self.count == 4)
 
 
+class DrawerBank(BaseModel):
+    """Drawers that open from another side of a table's or desk's frame than the front: the back (the other long
+    side) or an end (left or right, the short sides). The front's drawers are `drawers`, `drawer_width_mm`,
+    `drawer_align` and `drawer_depth_mm`; height, dividers and travel are the same for every drawer."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    side: DrawerSide
+    count: int = Field(ge=1, le=6)
+    width_mm: int | None = Field(default=None, description="Width of each front; unset = as wide as fits")
+    align: DrawerAlign | None = Field(default=None, description="Where they sit along that side; unset = centred")
+    depth_mm: int | None = Field(
+        default=None, gt=0,
+        description="How far they reach in from the front face; unset = as deep as fits (to the middle when the "
+                    "opposite side has drawers too)",
+    )
+
+
 class CutoutSpec(BaseModel):
     """An opening sawn through a board part: round, or a rectangle with rounded corners."""
 
@@ -190,6 +213,15 @@ class DesignSpec(BaseModel):
     )
     drawer_insert: DrawerInsert | None = Field(
         default=None, description="Loose dividers in every drawer (drawers.yaml inserts); unset = none",
+    )
+    drawer_depth_mm: int | None = Field(
+        default=None, gt=0,
+        description="How far a table's or desk's front drawers reach in from their front face; unset = as deep as "
+                    "fits (to the middle when the back has drawers too)",
+    )
+    drawer_banks: list[DrawerBank] = Field(
+        default_factory=list, max_length=3,
+        description="Drawers on the other sides of a table or desk: the back and the two ends",
     )
     fronts: list[str] | None = Field(
         default=None,
@@ -251,6 +283,29 @@ class DesignSpec(BaseModel):
         default_factory=list, max_length=8, description="Openings sawn through board parts (the top, own parts)",
     )
     shop: str = "hornbach-ch"
+
+
+@dataclass(frozen=True)
+class Bank:
+    """The drawers on one side of a table's or desk's frame, the front's included (see DrawerBank)."""
+
+    side: str  # front, back, left or right
+    count: int
+    width_mm: int | None = None
+    align: str | None = None
+    depth_mm: int | None = None
+
+
+def drawer_banks(spec: DesignSpec) -> list[Bank]:
+    """Every side of a table's or desk's frame that has drawers, front first, then back, left and right."""
+    out = [Bank("front", spec.drawers, spec.drawer_width_mm, spec.drawer_align, spec.drawer_depth_mm)] if spec.drawers else []
+    out += [Bank(b.side, b.count, b.width_mm, b.align, b.depth_mm) for b in spec.drawer_banks]
+    return sorted(out, key=lambda b: DRAWER_SIDES.index(b.side))
+
+
+def drawer_count(spec: DesignSpec) -> int:
+    """Every drawer under a table's or desk's top: the front's and those on the other sides."""
+    return (spec.drawers or 0) + sum(b.count for b in spec.drawer_banks)
 
 
 def option_and_template(spec: DesignSpec, cat: Catalog) -> tuple[DesignOption, DesignTemplate]:
@@ -353,6 +408,8 @@ def with_defaults(spec: DesignSpec, cat: Catalog) -> DesignSpec:
                 else sum(c.count("drawer") for c in per_column(fronts, (pick("shelves") or 2) - 1, k, "open"))
                 if "fronts" in t.controls else (spec.drawers or None)
             ),
+            # back, left, right; kept as given on a style without table drawers, so validate() can name it
+            "drawer_banks": sorted(spec.drawer_banks, key=lambda b: DRAWER_SIDES.index(b.side)),
             "tier": pick("tier"),
             # catalog order, no repeats; unknown ids stay so validate() can name them
             "prefs": [p for p in cat.preferences if p in spec.prefs] + [p for p in spec.prefs if p not in cat.preferences],
@@ -406,6 +463,7 @@ def label(t: DesignTemplate, key: str) -> str:
         "top_shape": "Shape", "corner_radius_mm": "Corner radius",
         "drawer_width_mm": "Drawer width", "drawer_height_mm": "Drawer height", "drawer_align": "Drawer position",
         "drawer_insert": "Drawer dividers", "compartments_mm": "Compartment heights",
+        "drawer_depth_mm": "Drawer depth", "drawer_banks": "Drawers on the other sides",
         "tray": "Play top", "tray_compartments": "Tray compartments", "rim_height_mm": "Rim height",
         "columns": "Columns", "inside": "Inside", "headboard": "Headboard", "finish": "Finish",
         "wall": "Wall", "mount_height_mm": "Height above the floor", "supports": "Fixings",
@@ -440,7 +498,7 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
         if t.generator not in LEG_LAYOUT_GENERATORS:
             errors.append(f"The {t.name} style ({option.id}) stands on panels, not legs: its legs cannot be laid "
                           "out differently (a style with legs can)")
-        elif t.generator == "ST-01" and (spec.drawers or (spec.tray or "none") != "none"):
+        elif t.generator == "ST-01" and (drawer_count(spec) or (spec.tray or "none") != "none"):
             errors.append("Drawers and the play tray need the four corner legs (their runners and rim hang on the "
                           "square frame): choose one at each corner, or take the drawers and the tray off")
     keys = ["length_mm", "width_mm", "height_mm", "leg_inset_mm", "shelves", "drawers", "columns",
@@ -494,7 +552,7 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
             errors.append(f"Unknown front {f} (choose from {', '.join(kinds)})")
     if spec.drawers and "drawers" not in t.limits and not kinds:
         errors.append(f"The {t.name} style ({option.id}) cannot take drawers yet")
-    if not spec.drawers and spec.drawer_travel_mm is not None:
+    if not drawer_count(spec) and spec.drawer_travel_mm is not None:
         errors.append(f"{option.id} has no drawers, so it has no drawer travel")
     if spec.drawer_travel_mm is not None and spec.drawer_travel_mm <= 0:
         errors.append("Drawer travel must be more than 0 mm")
@@ -608,7 +666,8 @@ def _drawer_errors(spec: DesignSpec, t: DesignTemplate, cat: Catalog, oid: str) 
     table_drawers = "drawers" in t.limits  # drawers under a table's or desk's top
     has_drawers = bool(spec.drawers) or "drawer" in (spec.fronts or [])
     layout = {"drawer_width_mm": spec.drawer_width_mm, "drawer_height_mm": spec.drawer_height_mm,
-              "drawer_align": spec.drawer_align}
+              "drawer_align": spec.drawer_align, "drawer_depth_mm": spec.drawer_depth_mm,
+              "drawer_banks": spec.drawer_banks or None}
     for key, value in layout.items():
         if value is None:
             continue
@@ -620,6 +679,8 @@ def _drawer_errors(spec: DesignSpec, t: DesignTemplate, cat: Catalog, oid: str) 
         if isinstance(value, int) and lo is not None and not lo <= value <= hi:
             errors.append(f"{label(t, key)} {value} mm is outside {lo}-{hi} mm")
     aligns = dopt.get("aligns", {})
+    if table_drawers:
+        errors += _bank_errors(spec, t, aligns)
     if spec.drawer_align is not None and spec.drawer_align in aligns and table_drawers and spec.drawers:
         need = aligns[spec.drawer_align].get("min_drawers", 1)
         if spec.drawers < need:
@@ -640,6 +701,29 @@ def _drawer_errors(spec: DesignSpec, t: DesignTemplate, cat: Catalog, oid: str) 
             low = [v for v in spec.compartments_mm if 0 < v < gap]
             if low:
                 errors.append(f"A compartment needs {gap} mm or more ({low[0]} mm is set); 0 shares out the rest")
+    return errors
+
+
+def _bank_errors(spec: DesignSpec, t: DesignTemplate, aligns: dict) -> list[str]:
+    """Drawers on the back and the ends: one row per side, each within the style's counts and widths. Whether
+    they fit around each other is checked when the frame is built (generators/frame_drawers.py)."""
+    errors: list[str] = []
+    seen: set[str] = set()
+    names = {"back": "at the back", "left": "at the left end", "right": "at the right end"}
+    hi_n = t.limits.get("drawers", (0, 3))[1]
+    w_lim = t.limits.get("drawer_width_mm")
+    for b in spec.drawer_banks:
+        where = names[b.side]
+        if b.side in seen:
+            errors.append(f"Drawers {where} are set twice; give each side one row")
+        seen.add(b.side)
+        if b.count > hi_n:
+            errors.append(f"Drawers {where}: {b.count} is more than the {hi_n} a side can take")
+        if b.width_mm is not None and w_lim and not w_lim[0] <= b.width_mm <= w_lim[1]:
+            errors.append(f"Drawer width {where} {b.width_mm} mm is outside {w_lim[0]}-{w_lim[1]} mm")
+        if b.align is not None and b.align in aligns and b.count < aligns[b.align].get("min_drawers", 1):
+            errors.append(f"Drawers {where} {aligns[b.align]['label'].lower()} need "
+                          f"{aligns[b.align].get('min_drawers', 1)} drawers or more; {b.count} is set")
     return errors
 
 

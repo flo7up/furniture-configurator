@@ -808,25 +808,30 @@ def check_storage(asm: Assembly, ctx: Context) -> CheckResult | None:
 
 def _drawer_case(asm: Assembly, ctx: Context, travel: float | None):
     """Worst drawer for FR-07: every drawer open by `travel` (or its own travel) and filled; returns
-    (ratio, edge, drawer info, contents kg, travel used)."""
+    (ratio, edge, drawer info, contents kg, travel used).
+
+    Drawers on the opposite side of the piece (back-to-back under a table) stay shut while one side's are open:
+    open they would balance each other, which a child pulling on one side does not wait for."""
     cat, c = ctx.cat, ctx.cat.checks["drawer_tip"]
     movers = {m.id: m for m in asm.movers}
     drawers = asm.analysis.get("drawers", [])
     t_of = {d["mover"]: (min(travel, movers[d["mover"]].params.get("runner_mm", travel)) if travel is not None
                          else movers[d["mover"]].travel_mm) for d in drawers}
-    extra = []
-    for d in drawers:
-        m = movers[d["mover"]]
-        box = [asm.part(pid) for pid in m.parts if asm.part(pid).role == "drawer_bottoms"]
-        centre = box[0].center if box else asm.part(d["front"]).center
-        kg = d["volume_dm3"] * c["contents_kg_per_dm3"]
-        extra.append((kg, tuple(centre[i] + m.axis[i] * t_of[m.id] for i in range(3))))
     worst = None
     for d in drawers:
         m = movers[d["mover"]]
+        open_now = {o["mover"]: t_of[o["mover"]] if sum(a * b for a, b in zip(movers[o["mover"]].axis, m.axis)) > -0.5
+                    else 0.0 for o in drawers}
+        extra = []
+        for o in drawers:
+            om = movers[o["mover"]]
+            box = [asm.part(pid) for pid in om.parts if asm.part(pid).role == "drawer_bottoms"]
+            centre = box[0].center if box else asm.part(o["front"]).center
+            kg = o["volume_dm3"] * c["contents_kg_per_dm3"]
+            extra.append((kg, tuple(centre[i] + om.axis[i] * open_now[om.id] for i in range(3))))
         t = t_of[m.id]
         at = (d["x"] + m.axis[0] * t, d["front_y"] + m.axis[1] * t)
-        ratio, edge, _ = open_tip_ratio(asm, cat, c["vertical_n"], at, extra, t_of)
+        ratio, edge, _ = open_tip_ratio(asm, cat, c["vertical_n"], at, extra, open_now)
         if worst is None or ratio < worst[0]:
             worst = (ratio, edge, d, sum(k for k, _ in extra), t)
     return worst
@@ -981,6 +986,9 @@ def check_wall_pull(asm: Assembly, ctx: Context) -> CheckResult | None:
     )
 
 
+_SIDE_WHERE = {"front": "at the front", "back": "at the back", "left": "at the left end", "right": "at the right end"}
+
+
 def check_drawer_tip(asm: Assembly, ctx: Context) -> CheckResult | None:
     cat, c = ctx.cat, ctx.cat.checks["drawer_tip"]
     if asm.movers and _anchored(asm):
@@ -1000,7 +1008,12 @@ def check_drawer_tip(asm: Assembly, ctx: Context) -> CheckResult | None:
     ratio, edge, d, kg, travel = case
     passed = ratio >= c["min_ratio"]
     many = len(asm.analysis["drawers"]) > 1
+    sides = {x.get("side", "front") for x in asm.analysis["drawers"]}
     what = "every drawer" if many else "the drawer"
+    if len(sides) > 1:
+        mine = d.get("side", "front")
+        across = {"front": "back", "back": "front", "left": "right", "right": "left"}[mine]
+        what = f"the drawers {_SIDE_WHERE[mine]}" + (f" ({_SIDE_WHERE[across]} shut)" if across in sides else "")
     safe = None if passed else safe_drawer_travel(asm, ctx)
     if passed:
         fix = ""
