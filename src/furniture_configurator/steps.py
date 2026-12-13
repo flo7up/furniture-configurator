@@ -148,7 +148,7 @@ def _built(session: DesignSession, changes: dict[str, Any]) -> dict[str, Any] | 
         else:
             data = {**session.current()["spec"], **changes}
             spec = DesignSpec(**{k: v for k, v in data.items() if v is not None})
-            result = to_json(build(spec, session.cat), session.cat)
+            result = to_json(build(spec, session.cat, tiers=False), session.cat)  # a card needs no cost levels
     except (ToolError, ValidationError, ValueError):
         return None
     return result if result.get("parts") else None
@@ -219,6 +219,9 @@ def step(spec: DesignSpec, cat: Catalog, step_id: str | None = None) -> dict[str
         step_id = next(s["id"] for s in steps if s["open"])
     data = next(s for s in cat.steps["steps"] if s["id"] == step_id)
     session = DesignSession(cat=cat, spec=spec)
+    # the design as it stands, without its cost levels: a card compares one price, and each level is a build more
+    session.result = to_json(build(spec, cat, tiers=False), cat)
+    session.spec = DesignSpec(**{k: v for k, v in session.result["spec"].items() if v is not None})
     base = session.current()
     sets: list[dict[str, Any]] = []
     for s in data.get("sets", []):
