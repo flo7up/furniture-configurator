@@ -318,6 +318,8 @@ function PartMesh({
   const form = woodForm(part.stock_category);
   const materials = useMemo(() => woodMaterials(part.species, form, gl, paint), [part.species, form, gl, paint]);
   useEffect(() => () => materials.forEach((m) => m.dispose()), [materials]);
+  // the colour the highlights start from: the paint, or white so the wood's own map shows unchanged
+  const base = useMemo(() => (paint ? new THREE.Color(paint) : WHITE), [paint]);
 
   const ghost = view.show !== null && !view.show.has(part.id);
   const focus = view.focus.has(part.id);
@@ -352,7 +354,7 @@ function PartMesh({
     else if (focus && view.labels) [tint, mix, glow] = [FOCUS, 0.38, 0.08];
     else if (focus) [tint, mix, glow] = [FOCUS, 0.3, 0.05];
     for (const m of materials) {
-      m.color.copy(WHITE).lerp(tint, mix);
+      m.color.copy(base).lerp(tint, mix);
       m.emissive.copy(tint).multiplyScalar(glow);
     }
   });

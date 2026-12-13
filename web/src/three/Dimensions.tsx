@@ -51,7 +51,8 @@ export function dimSpecs(r: ModelResult, product: string): DimSpec[] {
     },
   ];
   const knee = measure(r, "knee_room");
-  if (knee && product !== "seat") {
+  // only where knees go under it: a coffee table has no knee room check, so no knee line either
+  if (knee && product !== "seat" && r.checks.some((c) => c.title === "Knee room")) {
     const h = knee.value_mm * M;
     out.push({
       key: "knee",
@@ -77,7 +78,10 @@ export function dimSpecs(r: ModelResult, product: string): DimSpec[] {
     const shelves = r.parts
       .filter((p) => p.kind === "shelf" || p.role === "shelves")
       .sort((a, b) => a.center[2] - b.center[2]);
-    if (shelves.length >= 2) {
+    // behind drawer fronts all the way up there is no shelf gap to plan around
+    const fronts = (r.layout?.fronts ?? []).flat();
+    const allDrawers = fronts.length > 0 && fronts.every((f) => f === "drawer");
+    if (shelves.length >= 2 && !allDrawers) {
       const [lo, hi] = shelves;
       const y0 = (lo.center[2] + lo.size[2] / 2) * M;
       const y1 = (hi.center[2] - hi.size[2] / 2) * M;
