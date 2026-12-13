@@ -1,52 +1,115 @@
-# furniture-configurator
+# Solid wood designer
 
-Parametric furniture configurator. Designs are composed from a catalog of furniture design patterns and built only from standard parts available at a Baumarkt or online shop. Products: play tables (plain, or with a rim, compartments and a lift-off lid), desks, benches (open or with storage under the seat) and shelves (open or with doors, drawers and flaps) in solid wood.
+Describe a piece of furniture in plain words, and a team of Claude agents designs it in solid wood while you
+watch it take shape in 3D. Every design is checked for tipping, sag, sway and knee room, priced at three
+solid-wood cost levels, turned into a shopping list for Swiss DIY stores, and comes with a step-by-step build
+guide and a printable manual. Every part is a standard board or length of timber from a Baumarkt, cut to size
+by the store's saw service, so the pieces can be built at home with a drill and a saw.
 
-Describe what you want to build in the chat, and a design team of Claude agents builds it with the configurator's own tools while you watch it in 3D: every design is checked for tipping, sag, sway and knee room, priced at three solid-wood cost levels, turned into a shopping list for Swiss DIY stores and a step-by-step build guide with a printable manual. The same controls are there to adjust it by hand. Designs can be saved in the browser, shared as a link or downloaded as a file.
+![The design team builds a desk from one sentence in the chat](docs/images/chat.jpg)
+
+Products: play tables (plain, round or oval, with a rim, compartments and a lift-off lid), desks, dining and
+coffee tables, stools, benches (open or with storage under the seat), shelves (open or with doors, drawers
+and flaps), cabinets in columns (sideboard, dresser, nightstand, wardrobe) and beds. The chat can also add
+parts it designs itself, saw openings, place three, five or more legs, and work from a photo or a sketch.
+
+Under the hood it is a parametric configurator: designs are composed from a catalog of furniture design
+patterns (`catalog/*.yaml`), and the chat drives the same tools that the controls use, so everything it
+builds can also be adjusted by hand. Designs can be saved in the browser, shared as a link or downloaded
+as a file.
+
+| | |
+|---|---|
+| ![Round play table on five legs, with the Adjust panel](docs/images/round-five-legs.jpg) | ![Desk with drawers at both ends, opened in 3D](docs/images/drawers-open.jpg) |
+| Adjust by hand: a round play table on five legs | Drawers with dividers, opened in 3D |
+| ![Finishes and three solid-wood cost levels](docs/images/cost-levels.jpg) | ![The build guide follows the step in the 3D view](docs/images/build-guide.jpg) |
+| Finishes and three cost levels, priced from real shop listings | A build guide written for this exact design |
+
+> **Status:** a working prototype. Thresholds come from secondary sources and prices are dated snapshots; see
+> [Safety and limits](#safety-and-limits) before building anything.
 
 ## Quickstart
 
+You need Python 3.10 or newer with [uv](https://docs.astral.sh/uv/), and Node.js 20.19 or newer for the web app.
+
 ```bash
+git clone https://github.com/flo7up/furniture-configurator.git
+cd furniture-configurator
 uv sync --extra dev --extra api
-uv run fc validate          # load the catalog, check all cross-references
-uv run fc list structures   # list a layer: structures | connections | parts | safety | options
-uv run fc show ST-01        # show one entry
-uv run pytest
-```
-
-### Design a table
-
-```bash
-uv run fc design PT-A --size-mark 2 --top 800x600 --tier premium   # parts, joints, shopping list, cost levels
-uv run fc design PT-B --tier essential --json                      # the same as JSON (what the web app reads)
-uv run fc manual PT-A --size-mark 3                                # build manual as Markdown
-```
-
-### Web designer
-
-```bash
 cd web && npm install && npm run build && cd ..
 uv run fc serve             # http://127.0.0.1:8000, serves the API and the built app
 ```
 
-For frontend work run `uv run fc serve` and `cd web && npm run dev` side by side; Vite (port 5173) proxies `/api` to port 8000.
+Without Claude credentials the designer opens with its controls, and the chat explains how to switch it on.
 
-### Chat design assistant
+For frontend work run `uv run fc serve` and `cd web && npm run dev` side by side; Vite (port 5173) proxies
+`/api` to port 8000.
 
-The chat needs Claude API credentials on the machine that runs `fc serve`:
+### Command line
 
 ```bash
-ant auth login                      # or: export ANTHROPIC_API_KEY=...
+uv run fc validate          # load the catalog, check all cross-references
+uv run fc list structures   # list a layer: structures | connections | parts | safety | options
+uv run fc show ST-01        # show one entry
+uv run fc design PT-A --size-mark 2 --top 800x600 --tier premium   # parts, joints, shopping list, cost levels
+uv run fc design PT-B --tier essential --json                      # the same as JSON (what the web app reads)
+uv run fc manual PT-A --size-mark 3                                # build manual as Markdown
+uv run pytest
+```
+
+## Chat design assistant
+
+The chat needs Claude on the machine that runs `fc serve`, either through the Claude API or through
+Microsoft Foundry.
+
+```bash
+export ANTHROPIC_API_KEY=...        # or: ant auth login
 uv run fc serve
 ```
 
-- Model: `claude-opus-5-5` by default; set `FC_MODEL` to use another (and `FC_TEAM_MODEL` for the reviewer and specialists only).
+For Microsoft Foundry, install the `azure` extra (`uv sync --extra api --extra azure`) and set
+`ANTHROPIC_FOUNDRY_RESOURCE` to your Foundry resource name; credentials come from `ANTHROPIC_FOUNDRY_API_KEY`
+or from Microsoft Entra ID (`az login`, or a managed identity in Azure). The model names are then deployment
+names in that resource. See `src/furniture_configurator/provider.py`.
+
+- Model: `claude-opus-5-5` by default; set `FC_MODEL` to use another (and `FC_TEAM_MODEL` for the reviewer
+  and specialists only).
 - `FC_ASSISTANT=0` turns the chat off; the designer then opens with its controls.
-- Server-side fallbacks are enabled: if the model declines a request, the API re-runs it on its recommended fallback model.
-- Each message costs API tokens: the lead designer plus, when it asks for a review, up to three reviewer rounds and three specialists.
+- On the Claude API, server-side fallbacks are enabled: if the model declines a request, the API re-runs it
+  on its recommended fallback model.
+- Each message costs API tokens: the lead designer plus, when it asks for a review, up to three reviewer
+  rounds and three specialists (about US$0.15 to 0.20 for a design turn).
 - Tests never call the API: `tests/test_assistant.py` answers every request from a local mock.
 
-### Feedback and evals
+### Configuration
+
+All settings are environment variables; none are needed for a local run.
+
+| Variable | What it does |
+|---|---|
+| `ANTHROPIC_API_KEY` | Claude API key (or sign in with `ant auth login`) |
+| `ANTHROPIC_FOUNDRY_RESOURCE`, `ANTHROPIC_FOUNDRY_BASE_URL`, `ANTHROPIC_FOUNDRY_API_KEY` | use Claude through Microsoft Foundry instead |
+| `FC_MODEL`, `FC_TEAM_MODEL`, `FC_GRADER_MODEL` | models for the lead designer, the team and the grader |
+| `FC_ASSISTANT=0` | turn the chat off |
+| `FC_RECORD=0` | store no conversations and hide the rating controls |
+| `FC_DATA_DIR` | where the quality database and the spend ledger live (default `data/`) |
+| `FC_CRITERIA`, `FC_CASES` | other files for the eval criteria and cases |
+| `FC_OWNER_KEY` | key for owner actions on the Quality page; set it whenever other machines can reach the server |
+| `FC_AUTOGRADE=1` | have Claude grade every new reply in the background (costs API credits) |
+| `FC_ACCESS_CODE` | visitors must enter this code first (for a public demo) |
+| `FC_DAILY_BUDGET_USD` | pause the chat for the rest of the UTC day once estimated Claude spend reaches it |
+| `FC_CHAT_PER_HOUR` | chat turns per visitor per hour |
+| `FC_TRUST_PROXY=1` | take the visitor's address from `X-Forwarded-For` behind a reverse proxy |
+
+Keep keys and codes in your shell or your host's secret store; `.env` files are ignored by git.
+
+### Hosting a demo
+
+`Dockerfile` builds one container with the web app and the API on port 8000; mount persistent storage on
+`/data`. [deploy/azure.md](deploy/azure.md) describes one way to run it on Azure Container Apps with Claude
+through Microsoft Foundry, scaled to zero, behind an access code and a daily spend cap.
+
+## Feedback and evals
 
 Every chat reply is stored (the request, the reply, the design and every tool step) in `data/quality.sqlite3` on the machine that runs `fc serve`. Under each reply people can give a thumbs up or down, or "Rate in detail" against your criteria.
 
@@ -110,6 +173,8 @@ web/                          React + three.js designer (Vite)
 scripts/import_sheet.py       regenerate catalog YAML from the research Sheet export (.xlsx)
 docs/PLAN.md                  architecture, milestones, open decisions
 docs/RESEARCH.md              sources and the research Sheet
+docs/images/                  screenshots for this README
+deploy/                       container entry point and the Azure guide
 tests/
 ```
 
@@ -119,4 +184,24 @@ tests/
 - A design that fails a safety (`SF`) or functional (`FR`) rule produces no build files.
 - No "EN compliant" claims: thresholds are from secondary sources until the standards are bought.
 
-See [docs/PLAN.md](docs/PLAN.md).
+See [docs/PLAN.md](docs/PLAN.md) for the architecture, milestones and open decisions.
+
+## Safety and limits
+
+- The checks are a design aid, not a certification. Every design is "checked against project rules"; the
+  thresholds come from secondary sources (see [docs/RESEARCH.md](docs/RESEARCH.md)), not from the standards
+  themselves. Have furniture for children checked by someone qualified, and build at your own risk.
+- Prices and SKUs in `catalog/shops/` are dated snapshots of public listings and will drift. This project
+  is not affiliated with or endorsed by Hornbach, OBI or any other store named in it; their names are used
+  only to identify where a part can be bought.
+- Answers from the design assistant come from a language model and can be wrong; the checks run on every
+  design it makes, but read the build guide with care.
+
+## Contributing
+
+Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). To report a security problem,
+see [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)

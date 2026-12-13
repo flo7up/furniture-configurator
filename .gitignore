@@ -1,18 +1,51 @@
+# Python
 __pycache__/
 *.py[cod]
 .venv/
 .pytest_cache/
 .ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 dist/
 build/
 *.egg-info/
+wheelhouse/
+
+# Node / web app
+node_modules/
+web/dist/
+*.tsbuildinfo
+
+# Build outputs
 out/
 *.stl
 *.step
 *.glb
-wheelhouse/
-node_modules/
-*.tsbuildinfo
 
-# local quality data (generations, ratings, eval runs)
+# Local quality data (generations, ratings, eval runs, spend ledger)
 data/
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+
+# Secrets and local deployment files: never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+app.yaml
+*.local.yaml
+*.local.yml
+.azure/
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+*.log
