@@ -235,7 +235,7 @@ function body(j: JointData, parts: Map<string, PartData>, params: Record<string,
   const P = j.position;
   const [pa, pb] = j.parts.map((id) => parts.get(id));
   const hw = (prefix: string) => j.hardware.find((h) => h.component.startsWith(prefix));
-  if (j.params.custom) return ownBody(j, params);
+  if (j.params.custom || (j.params.flange_a && j.params.points)) return ownBody(j, params);
 
   switch (j.connection) {
     case "CN-02": {
@@ -325,6 +325,21 @@ function body(j: JointData, parts: Map<string, PartData>, params: Record<string,
         <Local q={basis(d3)}>
           <Angle a={a * M} b={b * M} w={w * M} slot flangeOut={1} />
         </Local>
+      );
+    }
+    case "CN-44": {
+      // A clothes rail: a steel tube from one upright to the next, held in a socket at each end.
+      const ends = (j.params.ends as number[][] | undefined) ?? [];
+      if (ends.length !== 2) return null;
+      const r = (num(j.params.d_mm, 25) / 2) * M;
+      const [a, b] = ends.map((e) => off(e[0] - P[0], e[1] - P[1], 0));
+      const along = b.clone().sub(a).normalize();
+      return (
+        <>
+          <Rod a={a} b={b} r={r} mat={steel} seg={20} />
+          <Rod a={a} b={a.clone().addScaledVector(along, 0.012)} r={r * 1.5} mat={darkSteel} seg={20} />
+          <Rod a={b} b={b.clone().addScaledVector(along, -0.012)} r={r * 1.5} mat={darkSteel} seg={20} />
+        </>
       );
     }
     case "CN-19": {

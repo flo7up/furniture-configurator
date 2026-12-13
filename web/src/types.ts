@@ -24,8 +24,16 @@ export interface DesignSpec {
   drawer_align?: DrawerAlign | null;
   /** Loose dividers in every drawer. */
   drawer_insert?: DrawerInsert | null;
-  /** One per compartment, top to bottom (shelf with fronts). */
+  /** One per compartment, top to bottom: one column's list for all columns, or every column in a row. */
   fronts?: string[] | null;
+  /** Carcass columns side by side, with upright dividers between them. */
+  columns?: number | null;
+  /** Behind doors, laid out like fronts: none, 1..4 loose shelves, or rail (a clothes rail). */
+  inside?: string[] | null;
+  /** A bed's headboard. */
+  headboard?: boolean | null;
+  /** The finish on the wood (oil, hardwax, lacquer, paint); unset = bare wood. */
+  finish?: string | null;
   /** Clear height of each shelf compartment, top to bottom; 0 shares out what is left. */
   compartments_mm?: number[] | null;
   /** A play tray on a table top: a rim, compartments at the ends, a lid in two halves. */
@@ -69,6 +77,13 @@ export interface Layout {
   min_gap_mm?: number;
   /** The most compartments a play tray can have on this top. */
   tray_compartments_max?: number;
+  /** A bed's mattress on the slats (mm, API frame): drawn in 3D, not built. */
+  mattress?: { center: number[]; size: number[] };
+  /** A carcass in columns: how many, the clear width of one, and fronts and contents per column. */
+  columns?: number;
+  column_width_mm?: number;
+  fronts?: string[][];
+  inside?: string[][];
 }
 
 export interface CutoutSpec {
@@ -87,7 +102,7 @@ export type Control =
   | "size_mark" | "length_mm" | "width_mm" | "height_mm" | "shelves" | "leg_section_mm" | "leg_inset_mm" | "sit_on"
   | "drawers" | "fronts" | "top_shape" | "corner_radius_mm"
   | "drawer_width_mm" | "drawer_height_mm" | "drawer_align" | "drawer_insert" | "compartments_mm"
-  | "tray" | "tray_compartments" | "rim_height_mm";
+  | "tray" | "tray_compartments" | "rim_height_mm" | "columns" | "inside" | "headboard" | "finish";
 
 export interface Preset {
   label: string;
@@ -97,11 +112,20 @@ export interface Preset {
   shelves?: number;
   leg_inset_mm?: number;
   fronts?: string[];
+  columns?: number;
+  inside?: string[];
+  compartments_mm?: number[];
+  top_shape?: TopShape;
+  headboard?: boolean;
 }
+
+export type Family = "table" | "seat" | "carcass" | "bed";
 
 export interface OptionInfo {
   id: string;
   product: string;
+  /** What the piece is used as; decides what the designer shows around it. */
+  family: Family;
   name: string;
   tagline: string;
   concept: string;
@@ -113,6 +137,7 @@ export interface OptionInfo {
     size_mark?: number; length_mm: number; width_mm: number; height_mm?: number; shelves?: number;
     tier: string; leg_inset_mm: number; drawers?: number; fronts?: string[]; top_shape?: TopShape;
     corner_radius_mm?: number; tray?: TrayKind; tray_compartments?: number; rim_height_mm?: number;
+    columns?: number; inside?: string[]; compartments_mm?: number[]; headboard?: boolean; finish?: string;
   };
   limits: Record<string, [number, number]>;
   size_marks: number[];
@@ -125,6 +150,8 @@ export interface OptionInfo {
   roles: Record<string, { kind: string | null; tier_role: string }>;
   /** What a compartment can have in front of it, in the order to offer them. */
   fronts?: ({ id: string; label: string } & ProsCons)[];
+  /** What may sit behind a pair of doors: loose shelves or a clothes rail. */
+  inside?: { id: string; label: string }[];
   /** Storage benches: how the seat lid opens. */
   lid?: "lift_off" | "hinged" | null;
   /** Plan shapes the top may take (empty: rectangle only). */
@@ -142,6 +169,9 @@ export interface ProductInfo {
   name: string;
   noun: string;
   blurb: string;
+  family: Family;
+  /** The styles are different pieces (sideboard, wardrobe): choosing one starts from its own sizes. */
+  pieces?: boolean;
   options: string[];
 }
 
@@ -189,6 +219,8 @@ export interface CatalogInfo {
   tiers: TierInfo[];
   preferences?: PreferenceInfo[];
   species: SpeciesInfo[];
+  /** Finishes to choose from; the first is the default. */
+  finishes?: ({ id: string; label: string; blurb: string; colour: string | null; mixed: boolean } & ProsCons)[];
   shops: { id: string; shop: string; currency: string; retrieved: string; hardware_only: boolean }[];
   connections: Record<string, { name: string; params: Record<string, unknown> }>;
   rules: Record<string, string>;
@@ -384,6 +416,11 @@ export interface DesignResult {
   preferences?: PreferenceReport;
   title?: string;
   product?: string;
+  family?: Family;
+  /** Hours of work, drying time and the tools the build needs (a rough estimate). */
+  effort?: { work_h: number; drying_h: number; tools: string[]; note: string } | null;
+  /** The finish on the wood; a colour paints over the grain in 3D. */
+  finish?: { id: string; label: string; colour: string | null };
   preview?: boolean;
   structure?: string;
   dimensions?: { length_mm: number; width_mm: number; height_mm: number };

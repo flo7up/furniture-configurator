@@ -17,9 +17,10 @@ lean:
   body_share: 0.5             # share of the 95th-percentile body weight pressing down on the edge
   edge_inset_mm: 50           # load point this far in from the edge, at the worst place
   horizontal_share: 0.1       # sideways push at top height that comes with the lean, as a share of the lean force
+  low_table_n: 200            # side and coffee tables (too low to sit at): a hand pressing down instead of a lean
   min_ratio: 1.2              # restoring moment / tipping moment
   basis: project
-  source: Load point 50 mm from the edge follows the usual furniture stability test set-up; forces are project values until EN 1729-2 / EN 1730 are bought
+  source: Load point 50 mm from the edge follows the usual furniture stability test set-up; forces are project values until EN 1729-2 / EN 1730 are bought (the 200 N on low tables follows the vertical force EN 1730 uses on extension elements, as summarised by CATAS)
 
 # SF-10 Sit-on: a child sits on the edge of a top (opt-in for tables) or on a bench seat.
 sit_on:
@@ -45,6 +46,7 @@ knee_room:
   sitting_edges:               # where people sit, by product
     play-table: [front, back, left, right]
     desk: [front]
+    table: [front, back]
   leg_basis: project
   leg_source: OSHA eTool Computer Workstations, Work Space - 44 cm deep at knee level, 60 cm at foot level (adults); scaled by body height
 
@@ -194,3 +196,47 @@ rough_stock:
 age:
   rule: SF-07
   min_size_mark: 1            # size mark 0 (under 4 years) includes under-36-months users
+
+# FR-10 Clothes rail: room to hang, depth for a hanger, and the tube's sag under a row of clothes.
+clothes_rail:
+  rule: FR-10
+  load_kg_per_m: 30           # a tightly packed row of coats and jackets
+  max_ratio: 200              # span / sag
+  wall_mm: 1.0                # wall thickness assumed for the 25 mm steel tube (the listing does not state it)
+  e_mpa: 210000               # steel
+  basis: project
+  source: >-
+    Hanging heights and hanger width are usual wardrobe practice (shirts about 900-1000 mm, a hanger about 450 mm);
+    the load per metre, the sag limit and the tube's wall thickness are project values
+
+# FR-11 Bed: slats as beams on the ledgers (and the centre beam), the ledger screws in shear without the glue,
+# the side rails and the centre beam as beams. One sleeper per `sleeper_width_mm` of mattress.
+bed:
+  rule: FR-11
+  sleeper_kg: 100             # one adult; a child's bed is checked for an adult sitting on it too
+  sleeper_width_mm: 1000      # a mattress wider than this is for two
+  dynamic_factor: 1.5         # sitting down hard
+  spread_mm: 500              # a mattress spreads someone sitting down over the slats within this length
+  sit_width_mm: 350           # and over this much of a slat's span
+  slat_ratio: 100             # slat span / sag
+  rail_ratio: 300             # side rail and beam span / sag
+  strength_factor: 2.0        # bending stress stays below fm,k / this factor
+  mattress_kg_per_m2: 12
+  basis: project
+  source: >-
+    Simple beam models. Loads, the spread through the mattress and the limits are project values; slat gaps of
+    30-50 mm are what mattress makers usually ask for
+
+# Build time: a rough estimate for a first-time builder (effort.py). Minutes of work; drying is listed apart.
+build_time:
+  sand_min_per_m2: 14         # labelling, sanding in two grits, rounding the edges
+  finish_min_per_m2_per_coat: 6
+  primer_min_per_m2: 6
+  step_min: 6                 # reading the step, fetching tools, checking, per step
+  joint_min: 4                # marking and drilling a joint, unless listed below
+  piece_min: 0.6              # per screw, dowel or fitting of a joint
+  joint_min_by_connection: {CN-02: 8, CN-05: 10, CN-19: 1, CN-20: 2, CN-44: 8, CN-45: 6}
+  shaped_part_min: 25         # sawing and sanding a rounded, round or oval top
+  drying_h_per_coat: {oil: 8, paint: 6}
+  basis: project
+  source: Project estimate for a first-time builder; not measured

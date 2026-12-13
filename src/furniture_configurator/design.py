@@ -13,6 +13,7 @@ from . import checks as checks_engine
 from .assembly import Assembly
 from .catalog import Catalog
 from .checks import CheckResult
+from .effort import estimate
 from .generators import Context, DesignError, generate, tray
 from .instructions import Step, manual
 from .materials import MaterialError, available_leg_sections, species_order
@@ -60,6 +61,11 @@ def _report(ctx: Context, asm: Assembly) -> Choices | None:
 def _context(spec: DesignSpec, cat: Catalog) -> Context:
     option, template = option_and_template(spec, cat)
     seat, table = cat.heights(spec.size_mark, template) if spec.size_mark is not None else (0, 0)
+    if template.height_from == "table" and spec.height_mm is not None and "height_mm" in template.limits:
+        # a table at a height the person chose (side, coffee, dining): below params.sit_from_mm nobody sits
+        # at it on a chair, so it has no matching seat and no knee room to check
+        table = spec.height_mm
+        seat = seat if table >= template.params.get("sit_from_mm", 0) else 0
     tier = next(t for t in cat.materials.tiers if t.id == spec.tier)
     shop = cat.shops[spec.shop]
     return Context(
@@ -135,7 +141,7 @@ def quote_tiers(spec: DesignSpec, cat: Catalog) -> list[TierQuote]:
             q.reason = "Fails the " + " and ".join(f.lower() for f in failed) + " check"
         else:
             try:
-                q.total = plan(asm, cat, ctx.shop, spec.prefs).totals["total"]
+                q.total = plan(asm, cat, ctx.shop, spec.prefs, spec.finish).totals["total"]
             except ValueError as e:  # a part larger than any board the shop sells
                 q.ok, q.reason = False, f"{e}. Make the piece or its fronts smaller."
         quotes.append(q)
@@ -169,7 +175,7 @@ def build(spec: DesignSpec, cat: Catalog, tiers: bool = True) -> DesignResult:
             tiers=quotes, leg_sections=sections, checks=results, choices=_report(ctx, asm),
         )
     try:
-        buy = plan(asm, cat, ctx.shop, spec.prefs)
+        buy = plan(asm, cat, ctx.shop, spec.prefs, spec.finish)
     except ValueError as e:  # a part larger than any board the shop sells
         return DesignResult(
             spec=spec, ok=False, errors=[f"{e}. Make the piece or its fronts smaller."], assembly=asm,
@@ -185,6 +191,8 @@ def title(r: DesignResult, cat: Catalog) -> str:
     option = cat.options[r.spec.option]
     product = cat.products.get(option.product)
     name = option.design.name if option.design else option.id
+    if product and product.pieces:  # the style is the piece: "Wardrobe", not "Wardrobe cabinet"
+        return name
     return f"{name} {product.name.lower() if product else 'design'}"
 
 
@@ -220,6 +228,11 @@ def _part_json(p, cat: Catalog) -> dict[str, Any]:
     if p.custom:
         out["custom"] = True
     return out
+
+
+def _finish_json(cat: Catalog, finish_id: str | None) -> dict[str, Any]:
+    f = cat.materials.chosen_finish(finish_id)
+    return {"id": getattr(f, "id", "oil"), "label": getattr(f, "label", "Oiled"), "colour": getattr(f, "colour", None)}
 
 
 def _joint_json(j) -> dict[str, Any]:
@@ -282,11 +295,13 @@ def to_json(r: DesignResult, cat: Catalog) -> dict[str, Any]:
         {
             "title": title(r, cat),
             "product": option.product,
+            "family": cat.products[option.product].family if option.product in cat.products else "table",
             "preview": not r.ok,
             "structure": a.structure,
             "dimensions": {"length_mm": a.length_mm, "width_mm": a.width_mm, "height_mm": a.height_mm},
             "seat_height_mm": a.seat_height_mm,
             "edge_radius_mm": option.design.edge_radius_mm if option.design else 0,
+            "finish": _finish_json(cat, r.spec.finish),
             "materials": {
                 role: {
                     "species": m.species, "species_name": m.species_name, "stock": m.stock,
@@ -325,6 +340,8 @@ def to_json(r: DesignResult, cat: Catalog) -> dict[str, Any]:
                 "shops": b.shops, "by_shop": b.by_shop,
             },
             "steps": [asdict(s) for s in (r.steps or [])],
+            # hours of work, drying time and the tools the steps name (a rough estimate, see effort.py)
+            "effort": estimate(a, cat, r.steps or [], r.spec.finish),
         }
     )
     return out

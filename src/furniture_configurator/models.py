@@ -1,7 +1,8 @@
 """Typed models for the pattern catalog.
 
 ID scheme: ST structures, CN connections, CP stock parts, SF safety rules,
-FR functional rules, RP repos. Design options: PT play tables, DK desks, BN benches, SH shelves.
+FR functional rules, RP repos. Design options: PT play tables, DK desks, TB tables, BN benches,
+SL stools, SH shelves, CB cabinets, BD beds.
 """
 from __future__ import annotations
 
@@ -185,16 +186,23 @@ class Preference(_Base):
     tips: list[str] = []
 
 
+# What a product is used as: decides which checks apply and how the designer and the 3D view present it.
+Family = Literal["table", "seat", "carcass", "bed"]
+
+
 class Product(_Base):
     id: str
     name: str
     noun: str
     blurb: str = ""
+    family: Family = "table"
+    # the styles are different pieces (sideboard, wardrobe): choosing one starts from its own sizes
+    pieces: bool = False
     options_file: str
 
 
 class DesignOption(_Base):
-    id: str = Field(pattern=r"^(PT|DK|BN|SH)-[A-Z]$")
+    id: str = Field(pattern=r"^(PT|DK|TB|BN|SL|SH|CB|BD)-[A-Z]$")
     product: str = ""
     concept: str
     structures: list[str]
@@ -235,10 +243,28 @@ class FinishSpec(_Base):
     rule: str = ""
 
 
+class FinishChoice(FinishSpec):
+    """A finish the person can choose: what to buy, how it looks, what speaks for and against it."""
+
+    id: str
+    label: str
+    blurb: str = ""
+    pros: str = ""
+    cons: str = ""
+    colour: str | None = None  # paint: the colour that covers the wood in the 3D view
+    primer: bool = False
+    mixed: bool = False  # mixed to order: the listed can stands in for the price
+
+
 class Materials(_Base):
     species: list[Species]
     tiers: list[Tier]
     finish: FinishSpec
+    finishes: list[FinishChoice] = []
+
+    def chosen_finish(self, finish_id: str | None) -> FinishSpec:
+        """The finish a design uses: the chosen one, or the default."""
+        return next((f for f in self.finishes if f.id == finish_id), self.finish)
 
 
 class Sku(_Base):

@@ -6,7 +6,7 @@ def test_catalog_loads_and_references_resolve():
     assert len(cat.structures) == 16
     assert len(cat.connections) >= 39
     assert len(cat.stock_parts) >= 47
-    assert set(cat.products) == {"play-table", "desk", "bench", "shelf"}
+    assert set(cat.products) == {"play-table", "desk", "table", "bench", "stool", "shelf", "cabinet", "bed"}
     assert {o for o in cat.options if cat.options[o].design} >= {"PT-A", "PT-B", "DK-A", "DK-B", "BN-A", "BN-B", "BN-C", "BN-D", "SH-A", "SH-B"}
     assert cat.errors == []
 

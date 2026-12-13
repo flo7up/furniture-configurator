@@ -601,3 +601,41 @@ items:
   price: 10.90
   note: One for flaps up to 300 x 500 mm and 1.6 kg, two up to 500 x 600 mm and 3.2 kg
   url: https://www.hornbach.ch/de/p/klappenstuetze-lift-basic-rechts-links-verwendbar-oeffnungswinkel-80-110-1-stueck/7832616/
+- sku: '6791334'
+  stock: CP-53
+  component: wardrobe-tube-1000
+  name: Hettich Schrankrohr rund verchromt Ø 25 mm, 1 m
+  pack: 1
+  price: 13.45
+  note: Cut to length with a hacksaw; price from a stored copy of the listing (October 2026)
+  url: https://www.hornbach.ch/de/p/schrankrohr-rund-verchromt-o-25-mm-1-m/6791334/
+- sku: '10485630'
+  stock: CP-54
+  component: wardrobe-socket-25
+  name: Hettich Schrankrohrlager für runde Schrankrohre Ø 25 mm schwarz, 10 Stück
+  pack: 10
+  price: 13.45
+  note: The listing does not say whether screws are included
+  url: https://www.hornbach.ch/de/p/schrankrohrlager-fuer-runde-schrankrohre-o-25-mm-schwarz-10-stueck/10485630/
+# Beds (added 2026-12-13, price from the hornbach.ch brand listing)
+- sku: '10434648'
+  stock: CP-28
+  component: wood-screw-4x40
+  name: HECO-TOPIX-plus Holzschraube Senkkopf TX Teilgewinde 4 x 40 mm, 500 Stück
+  pack: 500
+  price: 23.35
+  url: https://www.hornbach.ch/de/p/heco-topix-plus-holzschraube-senkkopf-mit-fraestaschen-tx-teilgewinde-4-x-40-mm-blau-verzinkt-500-stueck/10434648/
+# Paint (added 2026-12-13, from the product page)
+- sku: '8735683'
+  stock: CP-21
+  component: finish-paint
+  name: HORNBACH Buntlack PU Acryllack seidenmatt RAL 9002 grauweiss 750 ml
+  pack: 1
+  volume_l: 0.75
+  coverage_m2_per_l: 12
+  price: 17.95
+  url: https://www.hornbach.ch/de/p/hornbach-buntlack-pu-acryllack-seidenmatt-ral-9002-grauweiss-750-ml/8735683/
+  declared: [EN 71-3]
+  note: >-
+    The listing says dried coats are tested to DIN EN 71.3 for sweat and saliva fastness; check the can. It
+    recommends a primer on bare wood, which is not in this list. Other tones are mixed at the colour centre.

@@ -91,11 +91,13 @@ const WOOD_3 = "#a8743f";
 const STEEL = "#9aa0a6";
 
 /** Pictogram of a design option, drawn from its structure and product. */
-export function StructurePictogram({ structure, product, fronts, lid }: {
-  structure: string; product?: string; fronts?: boolean; lid?: string | null;
+export function StructurePictogram({ structure, product, fronts, lid, id, low: lowProp }: {
+  structure: string; product?: string; fronts?: boolean; lid?: string | null; id?: string; low?: boolean;
 }) {
-  const low = product === "bench";
+  const low = lowProp ?? product === "bench";
   const top = low ? 18 : 8;
+  if (product === "cabinet") return <CabinetPictogram id={id ?? "CB-A"} />;
+  if (product === "bed") return <ProductPictogram product="bed" />;
   if (structure === "ST-04" && low) {
     // storage bench: a box under the seat lid; the hinged lid is drawn a little open
     return (
@@ -158,12 +160,103 @@ export function StructurePictogram({ structure, product, fronts, lid }: {
   );
 }
 
+/** The four cabinet pieces: sideboard, dresser, nightstand, wardrobe. */
+function CabinetPictogram({ id }: { id: string }) {
+  const knob = (x: number, y: number) => <circle cx={x} cy={y} r="0.8" fill={WOOD_3} />;
+  if (id === "CB-D") {
+    // wardrobe: tall, two doors
+    return (
+      <svg viewBox="0 0 64 40" width="64" height="40" aria-hidden>
+        <rect x="20" y="2" width="24" height="34" rx="1" fill={WOOD_3} />
+        <rect x="21.2" y="3.2" width="10.4" height="30.6" rx="0.6" fill={WOOD} />
+        <rect x="32.4" y="3.2" width="10.4" height="30.6" rx="0.6" fill={WOOD} />
+        {knob(30, 19)}{knob(34, 19)}
+        <rect x="22" y="36" width="20" height="2" fill={WOOD_2} />
+      </svg>
+    );
+  }
+  if (id === "CB-B") {
+    // dresser: a stack of drawers
+    return (
+      <svg viewBox="0 0 64 40" width="64" height="40" aria-hidden>
+        <rect x="16" y="6" width="32" height="30" rx="1" fill={WOOD_3} />
+        {[7.4, 14.6, 21.8, 29].map((y) => (
+          <g key={y}>
+            <rect x="17.4" y={y} width="29.2" height="6" rx="0.6" fill={WOOD} />
+            {knob(32, y + 3)}
+          </g>
+        ))}
+        <rect x="18" y="36" width="28" height="2" fill={WOOD_2} />
+      </svg>
+    );
+  }
+  if (id === "CB-C") {
+    // nightstand: small, a drawer over an open compartment
+    return (
+      <svg viewBox="0 0 64 40" width="64" height="40" aria-hidden>
+        <rect x="22" y="14" width="20" height="22" rx="1" fill={WOOD_3} />
+        <rect x="23.2" y="15.2" width="17.6" height="7" rx="0.6" fill={WOOD} />
+        {knob(32, 18.7)}
+        <rect x="23.2" y="23.6" width="17.6" height="11" rx="0.4" fill={WOOD_2} opacity="0.55" />
+        <rect x="23.5" y="36" width="17" height="2" fill={WOOD_2} />
+      </svg>
+    );
+  }
+  // sideboard: low and wide, doors in three columns
+  return (
+    <svg viewBox="0 0 64 40" width="64" height="40" aria-hidden>
+      <rect x="5" y="14" width="54" height="20" rx="1" fill={WOOD_3} />
+      {[6.2, 23.8, 41.4].map((x) => (
+        <g key={x}>
+          <rect x={x} y="15.2" width="7.9" height="17.6" rx="0.5" fill={WOOD} />
+          <rect x={x + 8.5} y="15.2" width="7.9" height="17.6" rx="0.5" fill={WOOD} />
+          {knob(x + 6.6, 24)}{knob(x + 9.8, 24)}
+        </g>
+      ))}
+      <rect x="7" y="34" width="50" height="2.5" fill={WOOD_2} />
+    </svg>
+  );
+}
+
 /** Kept for older imports. */
 export const TablePictogram = StructurePictogram;
 
 /** Pictogram of a product for the product picker. */
 export function ProductPictogram({ product }: { product: string }) {
   if (product === "shelf") return <StructurePictogram structure="ST-04" />;
+  if (product === "cabinet") return <CabinetPictogram id="CB-A" />;
+  if (product === "table") {
+    // a dining table with a round top hint: wide top, four slim legs
+    return (
+      <svg viewBox="0 0 64 40" width="64" height="40" aria-hidden>
+        <rect x="6" y="10" width="52" height="4.5" rx="2.2" fill={WOOD} />
+        <rect x="11" y="14.5" width="4" height="22.5" rx="1" fill={WOOD_3} />
+        <rect x="49" y="14.5" width="4" height="22.5" rx="1" fill={WOOD_3} />
+        <rect x="15" y="14.5" width="34" height="3.4" rx="0.8" fill={WOOD_2} />
+      </svg>
+    );
+  }
+  if (product === "stool") {
+    return (
+      <svg viewBox="0 0 64 40" width="64" height="40" aria-hidden>
+        <rect x="21" y="16" width="22" height="4.5" rx="2" fill={WOOD} />
+        <rect x="23.5" y="20.5" width="3.6" height="16.5" rx="1" fill={WOOD_3} />
+        <rect x="36.9" y="20.5" width="3.6" height="16.5" rx="1" fill={WOOD_3} />
+        <rect x="27.1" y="20.5" width="9.8" height="3" rx="0.8" fill={WOOD_2} />
+      </svg>
+    );
+  }
+  if (product === "bed") {
+    return (
+      <svg viewBox="0 0 64 40" width="64" height="40" aria-hidden>
+        <rect x="5" y="8" width="4.5" height="29" rx="1" fill={WOOD_3} />
+        <rect x="55" y="20" width="4" height="17" rx="1" fill={WOOD_3} />
+        <rect x="9.5" y="10" width="2.5" height="12" rx="0.8" fill={WOOD} />
+        <rect x="9.5" y="19" width="45.5" height="5" rx="2.2" fill="#e9e4da" />
+        <rect x="9.5" y="24" width="45.5" height="5.5" rx="0.8" fill={WOOD} />
+      </svg>
+    );
+  }
   if (product === "bench") {
     return (
       <svg viewBox="0 0 64 40" width="64" height="40" aria-hidden>

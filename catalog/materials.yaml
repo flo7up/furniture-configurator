@@ -58,3 +58,58 @@ finish:
   component: finish-oil
   coats: 2
   rule: SF-13
+# Finishes the person can choose (spec.finish). The first is the default and equals `finish` above.
+# colour: what the 3D view paints the wood with (none: the wood shows as it is). mixed: the tone is mixed to
+# order from the same lacquer, so the listed can only stands in for its price.
+finishes:
+- id: oil
+  label: Oiled
+  blurb: Clear hardwax oil. The wood keeps its colour and grain.
+  pros: Shows the wood; a scratch is sanded and re-oiled on the spot; quick to apply
+  cons: Marks from water and felt pens go into the wood sooner than through lacquer
+  stock: CP-21
+  component: finish-oil
+  coats: 2
+- id: paint-white
+  label: Painted, grey white
+  blurb: Satin water-based lacquer in grey white (RAL 9002). The grain no longer shows.
+  pros: Wipes clean; hides the knots and colour of cheaper wood; bright in a small room
+  cons: Needs a primer and two coats; chips show the wood; spruce knots can bleed through without a knot primer
+  stock: CP-21
+  component: finish-paint
+  coats: 2
+  colour: '#E3E1D6'
+  primer: true
+- id: paint-sage
+  label: Painted, sage green
+  blurb: The same satin lacquer, mixed to a soft sage green at the colour centre.
+  pros: Wipes clean; a calm colour for a child's room
+  cons: Needs a primer and two coats; a mixed tone can cost more than the ready-mixed can in the list
+  stock: CP-21
+  component: finish-paint
+  coats: 2
+  colour: '#A8B8A0'
+  primer: true
+  mixed: true
+- id: paint-blue
+  label: Painted, dusty blue
+  blurb: The same satin lacquer, mixed to a dusty blue at the colour centre.
+  pros: Wipes clean; a calm colour for a child's room
+  cons: Needs a primer and two coats; a mixed tone can cost more than the ready-mixed can in the list
+  stock: CP-21
+  component: finish-paint
+  coats: 2
+  colour: '#9CB0C2'
+  primer: true
+  mixed: true
+- id: paint-charcoal
+  label: Painted, charcoal
+  blurb: The same satin lacquer, mixed to a dark charcoal at the colour centre.
+  pros: Wipes clean; strong contrast with a wooden floor
+  cons: Needs a primer and two coats; dust and chips show sooner on a dark colour
+  stock: CP-21
+  component: finish-paint
+  coats: 2
+  colour: '#4B4E52'
+  primer: true
+  mixed: true

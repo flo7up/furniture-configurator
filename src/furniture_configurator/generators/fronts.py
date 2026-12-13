@@ -37,6 +37,8 @@ class Bay:
     carrier: str = "bearer"  # what the fixed runner strips are glued to, in part names
     deeper: str = "Choose a deeper top."  # the fix when the runners do not fit behind the front
     room: str = "the aprons give"  # what limits the height, in messages
+    hinge: str = "left"  # which side a single door hangs on
+    hinge_shift: float = 0.0  # hinges this much further from the door's ends (plates on both faces of a divider)
 
 
 @dataclass
@@ -416,10 +418,11 @@ def doors(ctx: Context, bay: Bay, front_m: Material, tag: str) -> Front:
         tallest = cp["hinges_by_height"][-1][0]
         raise DesignError(f"A door {h:.0f} mm high is taller than cup hinges carry ({tallest} mm). Add a shelf to split it.")
     z0 = bay.z0 + r
-    end = min(cp["from_end_mm"], h / 4)
+    end = min(cp["from_end_mm"] + bay.hinge_shift, h / 4)
     zs = [z0 + end + k * (h - 2 * end) / (count - 1) for k in range(count)]
     label = bay.name or f"Door {tag}"
-    leaves = [("l", bay.x0 + r, 1, bay.sides[0])] + ([("r", bay.x1 - r, -1, bay.sides[1])] if two else [])
+    left, right = ("l", bay.x0 + r, 1, bay.sides[0]), ("r", bay.x1 - r, -1, bay.sides[1])
+    leaves = [left, right] if two else [right if bay.hinge == "right" else left]
     parts: list[Part] = []
     joints: list[Joint] = []
     movers: list[Mover] = []

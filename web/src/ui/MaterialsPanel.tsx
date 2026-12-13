@@ -12,7 +12,7 @@ const KIND_LABEL: Record<string, string> = { wood: "Solid wood", hardware: "Hard
 
 export function roleLabel(role: string, option: OptionInfo) {
   if (role === "top") return option.surface.label;
-  if (role === "rail" && option.product === "bench") return "Stretcher";
+  if (role === "rail" && option.family === "seat") return "Stretcher";
   return ROLE_LABEL[role] ?? role;
 }
 
@@ -69,8 +69,37 @@ export function MaterialsPanel({
   const cheapest = Math.min(...tiers.filter((t) => t.ok && t.total !== null).map((t) => t.total!));
   const p = good?.purchase;
 
+  const finishes = catalog.finishes ?? [];
+  const finishId = result?.finish?.id ?? spec.finish ?? finishes[0]?.id;
+  const finish = finishes.find((f) => f.id === finishId);
+
   return (
     <div className="panel-body">
+      {finishes.length > 1 && (
+        <section>
+          <h3>Finish</h3>
+          <div className="finishes" role="radiogroup" aria-label="Finish">
+            {finishes.map((f) => (
+              <button
+                key={f.id}
+                role="radio"
+                aria-checked={f.id === finishId}
+                className={"finish" + (f.id === finishId ? " active" : "")}
+                title={f.label}
+                onClick={() => update({ finish: f.id === finishes[0].id ? null : f.id })}
+              >
+                <span className={"finish-dot" + (f.colour ? "" : " wood")} style={f.colour ? { background: f.colour } : undefined} />
+                <span>{f.label.replace("Painted, ", "")}</span>
+              </button>
+            ))}
+          </div>
+          {finish && (
+            <p className="fine">
+              {finish.blurb} <b>+</b> {finish.pros}. <b>−</b> {finish.cons}.
+            </p>
+          )}
+        </section>
+      )}
       <section>
         <h3>Cost levels for this design</h3>
         <p className="fine">Same size and joints, different solid wood. Prices are for the parts list below.</p>

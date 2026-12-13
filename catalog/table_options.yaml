@@ -1,0 +1,148 @@
+# TB - tables at a height the person chooses: side and coffee tables, dining tables.
+# The same leg-and-apron frame as the desk (ST-01). The height is free between the limits; the checks take an
+# adult's weight (size mark 7), and from params.sit_from_mm up the table is one to sit at, so knee room is checked.
+options:
+- id: TB-A
+  concept: 'Frame table: legs and aprons under a solid top, at any height from coffee table to dining table'
+  structures: [ST-01]
+  connections: [CN-07, CN-11, CN-19, CN-01, CN-02, CN-09, CN-22, CN-23, CN-24, CN-25, CN-32, CN-33, CN-34, CN-35, CN-36, CN-37, CN-41]
+  stock_parts: [CP-02, CP-25, CP-07, CP-24, CP-10, CP-01, CP-32, CP-34]
+  size_mark: 7
+  tool_tier: T1
+  pros: Rigid and knock-down; one frame for a side table, a coffee table or a dining table
+  cons: Aprons take some knee room at a dining table
+  design:
+    name: Frame
+    tagline: Legs and aprons, from coffee table to dining table
+    generator: ST-01
+    size_marks: [7]
+    height_overrides:
+      7:
+        label: Adult
+        table_height_mm: 750
+        seat_height_mm: 460
+        source: Dining tables 740-760 mm with a 450-460 mm chair seat (usual furniture practice, project value)
+    controls: [length_mm, width_mm, height_mm, leg_section_mm, leg_inset_mm, drawers, top_shape, corner_radius_mm, drawer_width_mm, drawer_height_mm, drawer_align, drawer_insert]
+    labels:
+      height_mm: Height
+    presets:
+    - {label: Side table, length_mm: 500, width_mm: 500, height_mm: 550}
+    - {label: Coffee table, length_mm: 1100, width_mm: 600, height_mm: 450}
+    - {label: Dining for 4, length_mm: 1200, width_mm: 800, height_mm: 750}
+    - {label: Dining for 6, length_mm: 1800, width_mm: 800, height_mm: 750}
+    - {label: Round coffee table, length_mm: 800, width_mm: 800, height_mm: 450, top_shape: round}
+    defaults:
+      top_shape: rectangle
+      corner_radius_mm: 60
+      size_mark: 7
+      length_mm: 1400
+      width_mm: 800
+      height_mm: 750
+      tier: premium
+      drawers: 0
+    limits:
+      length_mm: [400, 2000]
+      width_mm: [400, 800]
+      height_mm: [350, 780]
+      corner_radius_mm: [20, 400]
+      leg_inset_mm: [0, 80]
+      drawers: [0, 3]
+      drawer_width_mm: [194, 494]
+      drawer_height_mm: [60, 200]
+    leg_inset_mm: 15
+    apron_setback_mm: 6
+    edge_radius_mm: 3
+    # every plan shape: the tip-over check decides whether a round or oval top holds when an adult leans on it
+    shapes: [rectangle, rounded, round, oval]
+    params:
+      sit_from_mm: 700            # from this height up people sit at it on chairs: knee room and a matching seat
+      drawers:
+        reveal_mm: 3
+        top_space_mm: 5
+        back_space_mm: 5
+        min_end_mm: 110
+        min_middle_mm: 60
+        min_width_mm: 200
+        max_width_mm: 500
+        knee_zone_mm: 600
+    roles:
+      top:
+        stock: [CP-02, CP-25]
+        thickness_mm: [20, 28]
+        kind: surface
+      legs:
+        stock: [CP-07, CP-24]
+        section_mm: [54, 60]
+        preferred_section_mm: 60
+        kind: leg
+      aprons:
+        stock: [CP-10, CP-24]
+        height_mm: [60, 95]
+        thickness_mm: [20, 45]
+        kind: rail
+      fronts:
+        stock: [CP-10, CP-24]
+        kind: front
+        tier_role: aprons
+      bearers:
+        stock: [CP-10, CP-24]
+        kind: rail
+        tier_role: aprons
+      drawer_box:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: drawer
+        tier_role: top
+      drawer_bottoms:
+        stock: [CP-32]
+        thickness_mm: [6, 6]
+        kind: drawer
+        species: [Buche]
+      runners:
+        stock: [CP-34]
+        kind: rail
+        species: [Buche]
+    joints:
+      leg_frame:
+        connection: CN-07
+        per: leg
+        keep_note: The frame corners take the most strain, and both joints the frame offers need careful drilling. The guide walks you through it, with a dry fit first.
+      top_fixing:
+        connection: CN-11
+        keep_note: A solid top swells and shrinks across its width with the seasons; the slotted angles let it move without splitting. Wooden buttons would need a groove routed into the aprons.
+      floor:
+        connection: CN-19
+        per: leg
+      bearer_end:
+        connection: CN-09
+      drawer_runner:
+        connection: CN-22
+      drawer_box:
+        connection: CN-02
+        qty: {dowel-8x35: 2}
+        keep_note: Dowels keep the drawer box square and strong; a dowel jig places the holes for you.
+      drawer_bottom:
+        connection: CN-01
+        qty: {wood-screw-4x16: 6}
+      knob:
+        connection: CN-23
+      drawer_stop:
+        connection: CN-24
+    alternatives:
+      knob:
+      - connection: CN-32
+      - connection: CN-33
+      - connection: CN-34
+      - connection: CN-35
+      - connection: CN-36
+      - connection: CN-37
+      leg_frame:
+      - connection: CN-02
+        per: leg
+        qty: {dowel-8x35: 2}
+      bearer_end:
+      - connection: CN-02
+        qty: {dowel-8x35: 2}
+      drawer_runner:
+      - connection: CN-25
+      - connection: CN-41

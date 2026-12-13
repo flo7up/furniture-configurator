@@ -1,22 +1,52 @@
 # Furniture products. Each product's options (compositions with a generator) live in their own file.
+# family: what the piece is used as (table, seat, carcass, bed); it decides how the designer presents it.
 products:
 - id: play-table
   name: Play table
   noun: table
+  family: table
   blurb: A children's table sized to the child's age
   options_file: play_table_options.yaml
 - id: desk
   name: Desk
   noun: desk
+  family: table
   blurb: A work desk for older children, teens and adults
   options_file: desk_options.yaml
+- id: table
+  name: Table
+  noun: table
+  family: table
+  blurb: A side, coffee or dining table at the height you choose
+  options_file: table_options.yaml
 - id: bench
   name: Bench
   noun: bench
+  family: seat
   blurb: A bench at the matching seat height, open or with storage under the seat
   options_file: bench_options.yaml
+- id: stool
+  name: Stool
+  noun: stool
+  family: seat
+  blurb: A stool at the matching seat height, square or round
+  options_file: stool_options.yaml
 - id: shelf
   name: Shelf
   noun: shelf
+  family: carcass
   blurb: A bookshelf anchored to the wall, open or with doors, drawers and flaps
   options_file: shelf_options.yaml
+- id: cabinet
+  name: Cabinet
+  noun: cabinet
+  family: carcass
+  pieces: true
+  blurb: A sideboard, dresser, nightstand or wardrobe with doors, drawers, shelves and a clothes rail
+  options_file: cabinet_options.yaml
+- id: bed
+  name: Bed
+  noun: bed
+  family: bed
+  blurb: A bed for the mattress you have, with its slats, that comes apart for a move
+  options_file: bed_options.yaml
