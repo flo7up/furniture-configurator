@@ -37,9 +37,13 @@ from .guard import ChatGuard, install_access_gate
 from .part_edits import PartError, inspect, preview
 from .preferences import offered
 from .quality_api import quality_router
-from .spec import DesignSpec, label, round_limits
+from .spec import INSIDE, DesignSpec, label, round_limits
 
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
+
+
+INSIDE_LABELS = {"none": "Empty", "1": "1 shelf", "2": "2 shelves", "3": "3 shelves", "4": "4 shelves",
+                 "rail": "Clothes rail"}
 
 
 @lru_cache(maxsize=1)
@@ -65,7 +69,7 @@ def catalog_json(cat: Catalog) -> dict:
             }
         options.append(
             {
-                "id": o.id, "product": o.product, "name": d.name, "tagline": d.tagline, "concept": o.concept,
+                "id": o.id, "product": o.product, "family": cat.products[o.product].family, "name": d.name, "tagline": d.tagline, "concept": o.concept,
                 "pros": o.pros, "cons": o.cons, "tool_tier": o.tool_tier,
                 "structure": {"id": st.id, "pattern": st.pattern},
                 "defaults": {**d.defaults, "leg_inset_mm": d.leg_inset_mm},
@@ -80,7 +84,7 @@ def catalog_json(cat: Catalog) -> dict:
                            ("length_mm", "width_mm", "height_mm", "shelves", "leg_inset_mm", "leg_section_mm",
                             "top_shape", "corner_radius_mm", "drawer_width_mm", "drawer_height_mm",
                             "drawer_align", "drawer_insert", "compartments_mm", "tray", "tray_compartments",
-                            "rim_height_mm")},
+                            "rim_height_mm", "columns", "inside")},
                 # plan shapes the top may take; a round top's diameter range
                 "shapes": list(d.shapes),
                 "round_limits": list(round_limits(d) or []) if "round" in d.shapes else [],
@@ -89,6 +93,8 @@ def catalog_json(cat: Catalog) -> dict:
                 "fronts": [{"id": k, "label": v.get("label", k), "pros": v.get("pros", ""), "cons": v.get("cons", "")}
                            for k, v in d.params.get("fronts", {}).get("kinds", {}).items()]
                 if "fronts" in d.controls else [],
+                # what may sit behind a pair of doors: loose shelves or a clothes rail
+                "inside": [{"id": k, "label": INSIDE_LABELS[k]} for k in INSIDE] if "inside" in d.controls else [],
                 # a play tray on the top (generators/tray.py): its kinds in the order to offer them, the rim heights
                 "tray": {
                     "kinds": [{"id": k, "label": v.get("label", k), "pros": v.get("pros", ""), "cons": v.get("cons", "")}
@@ -102,7 +108,8 @@ def catalog_json(cat: Catalog) -> dict:
             }
         )
     products = [
-        {"id": p.id, "name": p.name, "noun": p.noun, "blurb": p.blurb,
+        {"id": p.id, "name": p.name, "noun": p.noun, "blurb": p.blurb, "family": p.family,
+         "pieces": p.pieces,
          "options": [o["id"] for o in options if o["product"] == p.id]}
         for p in cat.products.values()
     ]

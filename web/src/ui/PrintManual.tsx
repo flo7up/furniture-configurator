@@ -19,10 +19,10 @@ export function PrintManual({
   const p = good.purchase;
   const d = good.dimensions;
   const dimsLine =
-    option.product === "shelf"
+    option.family === "carcass"
       ? `${d.length_mm} mm wide · ${d.width_mm} mm deep · ${d.height_mm} mm high`
       : `${d.length_mm} × ${d.width_mm} mm ${option.surface.label.toLowerCase()} · ${d.height_mm} mm high`;
-  const extra = good.measurements.filter((m) => !["height", "table_height"].includes(m.id) || option.product === "bench");
+  const extra = good.measurements.filter((m) => !["height", "table_height"].includes(m.id) || option.family === "seat");
   const multiShop = p.shops.length > 1;
   return createPortal(
     <div className="print-root">

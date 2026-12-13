@@ -85,10 +85,10 @@ interface Ghost {
   label: string;
 }
 
-function ghostFor(r: ModelResult, product: string): Ghost | null {
+function ghostFor(r: ModelResult, family: string): Ghost | null {
   const L = r.dimensions.length_mm * M;
   const W = r.dimensions.width_mm * M;
-  if (product === "bench") {
+  if (family === "seat") {
     const table = r.measurements.find((m) => m.id === "table_height");
     if (!table) return null;
     const tl = Math.max(0.8, L);
@@ -98,7 +98,7 @@ function ghostFor(r: ModelResult, product: string): Ghost | null {
       label: `Table ${Math.round(table.value_mm)} mm`,
     };
   }
-  if (product === "shelf" || !r.seat_height_mm) return null;
+  if (family !== "table" || !r.seat_height_mm) return null;
   const s = 0.28;
   return {
     kind: "stool", origin: [-L / 2 - 0.32, 0, W * 0.12], height: r.seat_height_mm * M, size: [s, s],
@@ -638,7 +638,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
     return out;
   }, [specs, showGhost, ghost, placed, view.labels, view.focus, hovered, partsById, pins]);
   const labelNodes = useRef(new Map<string, HTMLDivElement>());
-  const wallZ = product === "shelf" ? -(result.dimensions.width_mm * M) / 2 : null;
+  const wallZ = product === "carcass" ? -(result.dimensions.width_mm * M) / 2 : null;
   const span = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
 
   return (

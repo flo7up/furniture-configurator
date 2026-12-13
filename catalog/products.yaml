@@ -41,5 +41,6 @@ products:
   name: Cabinet
   noun: cabinet
   family: carcass
+  pieces: true
   blurb: A sideboard, dresser, nightstand or wardrobe with doors, drawers, shelves and a clothes rail
   options_file: cabinet_options.yaml

@@ -12,7 +12,7 @@ const KIND_LABEL: Record<string, string> = { wood: "Solid wood", hardware: "Hard
 
 export function roleLabel(role: string, option: OptionInfo) {
   if (role === "top") return option.surface.label;
-  if (role === "rail" && option.product === "bench") return "Stretcher";
+  if (role === "rail" && option.family === "seat") return "Stretcher";
   return ROLE_LABEL[role] ?? role;
 }
 

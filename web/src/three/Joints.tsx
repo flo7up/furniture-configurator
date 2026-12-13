@@ -327,6 +327,21 @@ function body(j: JointData, parts: Map<string, PartData>, params: Record<string,
         </Local>
       );
     }
+    case "CN-44": {
+      // A clothes rail: a steel tube from one upright to the next, held in a socket at each end.
+      const ends = (j.params.ends as number[][] | undefined) ?? [];
+      if (ends.length !== 2) return null;
+      const r = (num(j.params.d_mm, 25) / 2) * M;
+      const [a, b] = ends.map((e) => off(e[0] - P[0], e[1] - P[1], 0));
+      const along = b.clone().sub(a).normalize();
+      return (
+        <>
+          <Rod a={a} b={b} r={r} mat={steel} seg={20} />
+          <Rod a={a} b={a.clone().addScaledVector(along, 0.012)} r={r * 1.5} mat={darkSteel} seg={20} />
+          <Rod a={b} b={b.clone().addScaledVector(along, -0.012)} r={r * 1.5} mat={darkSteel} seg={20} />
+        </>
+      );
+    }
     case "CN-19": {
       const r = (num(params.glide_diameter_mm, 24) / 2) * M;
       return <Rod a={new THREE.Vector3(0, 0, 0)} b={new THREE.Vector3(0, 0.003, 0)} r={r} mat={felt} seg={24} />;

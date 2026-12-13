@@ -18,6 +18,7 @@ const measure = (r: ModelResult, id: string) => r.measurements.find((m) => m.id 
  * Dimension lines for the design: overall size for everything, plus what matters for the product:
  * knee room under tables and desks, seat height on benches, the space between shelves.
  */
+/** `product` is the piece's family: table, seat, carcass or bed. */
 export function dimSpecs(r: ModelResult, product: string): DimSpec[] {
   const L = r.dimensions.length_mm * M;
   const W = r.dimensions.width_mm * M;
@@ -46,11 +47,11 @@ export function dimSpecs(r: ModelResult, product: string): DimSpec[] {
       from: new THREE.Vector3(L / 2, 0, -W / 2),
       to: new THREE.Vector3(L / 2, H, -W / 2),
       offset: new THREE.Vector3(0.14, 0, 0),
-      label: product === "bench" ? `Seat ${r.dimensions.height_mm} mm` : `${r.dimensions.height_mm} mm`,
+      label: product === "seat" ? `Seat ${r.dimensions.height_mm} mm` : `${r.dimensions.height_mm} mm`,
     },
   ];
   const knee = measure(r, "knee_room");
-  if (knee && product !== "bench") {
+  if (knee && product !== "seat") {
     const h = knee.value_mm * M;
     out.push({
       key: "knee",
@@ -72,7 +73,7 @@ export function dimSpecs(r: ModelResult, product: string): DimSpec[] {
       label: `Play surface ${Math.round(surface.value_mm)} mm`,
     });
   }
-  if (product === "shelf") {
+  if (product === "carcass") {
     const shelves = r.parts
       .filter((p) => p.kind === "shelf" || p.role === "shelves")
       .sort((a, b) => a.center[2] - b.center[2]);

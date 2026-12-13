@@ -4006,3 +4006,29 @@ input[type="range"]::-moz-range-thumb {
 .seg button svg + * {
   margin-left: 0;
 }
+
+/* ---- fronts with columns: what sits behind a pair of doors ---------------------------------------- */
+.fronts-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+.fronts-inside {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted, #6b6259);
+}
+.fronts-inside select {
+  font: inherit;
+  font-size: 12.5px;
+  color: inherit;
+  padding: 3px 6px;
+  border: 1px solid var(--line, #e4ddd2);
+  border-radius: 7px;
+  background: transparent;
+}

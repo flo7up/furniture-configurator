@@ -196,6 +196,8 @@ class Product(_Base):
     noun: str
     blurb: str = ""
     family: Family = "table"
+    # the styles are different pieces (sideboard, wardrobe): choosing one starts from its own sizes
+    pieces: bool = False
     options_file: str
 
 

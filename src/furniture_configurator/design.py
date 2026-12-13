@@ -190,6 +190,8 @@ def title(r: DesignResult, cat: Catalog) -> str:
     option = cat.options[r.spec.option]
     product = cat.products.get(option.product)
     name = option.design.name if option.design else option.id
+    if product and product.pieces:  # the style is the piece: "Wardrobe", not "Wardrobe cabinet"
+        return name
     return f"{name} {product.name.lower() if product else 'design'}"
 
 
@@ -287,6 +289,7 @@ def to_json(r: DesignResult, cat: Catalog) -> dict[str, Any]:
         {
             "title": title(r, cat),
             "product": option.product,
+            "family": cat.products[option.product].family if option.product in cat.products else "table",
             "preview": not r.ok,
             "structure": a.structure,
             "dimensions": {"length_mm": a.length_mm, "width_mm": a.width_mm, "height_mm": a.height_mm},
