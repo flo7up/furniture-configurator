@@ -65,6 +65,18 @@ class CustomJoint(BaseModel):
     connection: str = Field(default="auto", pattern=r"^(CN-\d{2}|auto)$")
 
 
+class Repeat(BaseModel):
+    """Copies of an own part: in a ring (turned round `center_mm`, `count` in all, the part itself the first) or in
+    a row (each one `step_mm` further on). Every copy is placed, joined and checked like the part itself."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["ring", "row"] = "ring"
+    count: int = Field(ge=2, le=12)
+    center_mm: list[float] = Field(default_factory=lambda: [0.0, 0.0], min_length=2, max_length=2)
+    step_mm: list[float] = Field(default_factory=lambda: [0.0, 0.0, 0.0], min_length=3, max_length=3)
+
+
 class CustomPart(BaseModel):
     """A part the design assistant designs for this piece: a board or a length of timber from stock,
     placed by anchors so it follows the piece when its size changes, fixed with catalog connections."""
@@ -84,6 +96,10 @@ class CustomPart(BaseModel):
     corner_radius_mm: float | None = Field(default=None, ge=0)
     joints: list[CustomJoint] = Field(default_factory=list, max_length=8)
     carries: Literal["nothing", "storage", "lean", "sitting"] = "nothing"
+    # turned about the vertical axis through the box's centre (degrees, counter-clockwise seen from above): the
+    # box is given as it lies before the turn
+    yaw_deg: float = Field(default=0.0, ge=-360, le=360)
+    repeat: Repeat | None = None
 
 
 class LegLayout(BaseModel):

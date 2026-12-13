@@ -17,7 +17,7 @@ from ..design import build, to_json
 from ..generators import custom as own
 from ..models import FRONT_KINDS
 from ..preferences import offered
-from ..spec import LEG_LAYOUT_GENERATORS, SHAPES, CutoutSpec, DesignSpec, LegLayout
+from ..spec import LEG_LAYOUT_GENERATORS, SHAPES, CutoutSpec, DesignSpec, LegLayout, Repeat
 
 
 # Fields Claude may set. Most are nullable in the tool schema (null keeps the current value); fields added
@@ -388,6 +388,9 @@ class DesignSession:
                     "hint": "Read get_design_details parts for the boxes of the parts around it and try again."}
         self._commit(result, by, note)
         out: dict[str, Any] = {"applied": True, "design": summary(result)}
+        copies = [d for d in left if d["id"].startswith(own_id + "-") and d["kind"] == kind]
+        if copies:
+            out["copies_left_out"] = [f"{d['name']}: {d['reason']}" for d in copies]
         if kind == "part":
             part = next((p for p in result.get("parts", []) if p["id"] == f"x-{own_id}"), None)
             info = next((i for i in (result.get("own") or {}).get("parts", []) if i["id"] == own_id), {})
@@ -409,7 +412,7 @@ class DesignSession:
         base = build(self.spec.model_copy(update={"custom": others}), self.cat, tiers=False)
         if base.assembly is None:
             raise ToolError("The design without this part cannot be built: " + "; ".join(base.errors[:2]))
-        data = {k: v for k, v in args.items() if v not in (None, "auto") and k != "note"}
+        data = {k: v for k, v in args.items() if v not in (None, "auto") and k not in ("note", "yaw_deg", "repeat")}
         if not data.get("corner_radius_mm"):
             data.pop("corner_radius_mm", None)  # 0 = the default radius
         data["id"] = pid
@@ -419,9 +422,25 @@ class DesignSession:
         ):
             raise ToolError("box_mm needs x, y and z, each [from, to] in mm with two different values.")
         cfg = self.cat.custom_parts.get("contact", {})
+        yaw = float(args.get("yaw_deg") or 0.0)
+        rep = args.get("repeat") if isinstance(args.get("repeat"), dict) else {}
         try:
-            part = own.from_box(base.assembly, data, float(cfg.get("tolerance_mm", 1.0)),
-                                float(cfg.get("min_overlap_mm", 15)))
+            if yaw % 360:
+                # a turned part: what it touches is found in its own frame (everything else turned the other
+                # way), and it stays where it is put rather than following faces it no longer lies square to
+                cx, cy = (sum(box["x"]) / 2, sum(box["y"]) / 2)
+                local = own.turned(base.assembly, cx, cy, -yaw)
+                found = own.from_box(local, data, float(cfg.get("tolerance_mm", 1.0)), float(cfg.get("min_overlap_mm", 15)))
+                part = found.model_copy(update={
+                    **{a: own.fixed_span(min(box[a]), max(box[a])) for a in "xyz"}, "yaw_deg": yaw})
+            else:
+                part = own.from_box(base.assembly, data, float(cfg.get("tolerance_mm", 1.0)),
+                                    float(cfg.get("min_overlap_mm", 15)))
+            if rep.get("kind") in ("ring", "row"):
+                part = part.model_copy(update={"repeat": Repeat(
+                    kind=rep["kind"], count=rep.get("count") or 2,
+                    center_mm=list(rep.get("center_mm") or [0.0, 0.0])[:2],
+                    step_mm=list(rep.get("step_mm") or [0.0, 0.0, 0.0])[:3])})
         except (ValidationError, ValueError, KeyError) as e:
             raise ToolError(f"INVALID_INPUT: {e}") from e
         if not part.joints:
@@ -748,6 +767,17 @@ def own_part_schema(cat: Catalog) -> dict[str, Any]:
         "shape": {"type": "string", "enum": list(SHAPES),
                   "description": "Boards only: rectangle for most parts; rounded, round or oval."},
         "corner_radius_mm": {"type": "number", "description": "Corner radius of a rounded board; 0 for the default."},
+        "yaw_deg": {"type": "number",
+                    "description": "Turn about the vertical axis through the box's centre, degrees counter-clockwise "
+                                   "seen from above; box_mm is the box before the turn. 0 for none."},
+        "repeat": strict_object({
+            "kind": {"type": "string", "enum": ["none", "ring", "row"]},
+            "count": {"type": "integer", "description": "How many in all, the part itself included (2-12)."},
+            "center_mm": {"type": "array", "items": {"type": "number"},
+                          "description": "ring: [x, y] it turns round, usually [0, 0]."},
+            "step_mm": {"type": "array", "items": {"type": "number"},
+                        "description": "row: [dx, dy, dz] from one copy to the next."},
+        }),
         "note": {"type": "string", "description": "Under 8 words, shown on the 3D view."},
     })
 
@@ -961,7 +991,10 @@ def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
                 "section), joined to the parts it touches, and runs through every check, the shopping list, the 3D "
                 "view and the build guide. Its sides follow the faces they lie on, so it adapts when the piece "
                 "changes size. It is refused, with the reason, if it would hang in the air, run into a part or a "
-                "moving drawer, or no stock fits. " + FRAME + " Connections: " + tool_connections_text(cat)
+                "moving drawer, or no stock fits. Arrange freely: yaw_deg sets it at an angle, and repeat makes "
+                "copies in a ring (a stretcher between two legs, repeated round the ring, joins every pair of "
+                "neighbouring legs) or in a row (slats, shelves, dividers); each copy is fixed to what it touches in "
+                "its own place and checked like the first. " + FRAME + " Connections: " + tool_connections_text(cat)
             ),
             "input_schema": own_part_schema(cat),
         },

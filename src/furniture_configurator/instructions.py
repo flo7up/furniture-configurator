@@ -2217,7 +2217,19 @@ def _own_part_steps(m: _Manual) -> list[Step]:
         kind = "board" if cat.stock_parts[p.stock].category == "Board" else "timber"
         size = f"{mm(p.length_mm)} x {mm(p.width_mm)} x {mm(p.thickness_mm)}"
         items = [f"{p.label} {p.name}: {size}, {p.material.species_name.lower()} {kind}."]
-        items += _where(asm, p, cp)
+        first = asm.part(f"x-{info['copy_of']}") if info.get("copy_of") else None
+        if first is not None:
+            rep = specs[info["copy_of"]].repeat if info["copy_of"] in specs else None
+            how = (f"turned {p.yaw_deg - first.yaw_deg:.0f} degrees further round the ring" if rep and rep.kind == "ring"
+                   else "moved along the row")
+            items.append(f"It is a copy of {first.label}, {how}: set it like {first.label}, as the 3D view shows.")
+        elif p.yaw_deg:
+            items.append(f"It stands turned {p.yaw_deg:.0f} degrees from the {m.noun}'s length, its middle "
+                         f"{mm(abs(p.center[0]))} {'right' if p.center[0] >= 0 else 'left'} and "
+                         f"{mm(abs(p.center[1]))} {'behind' if p.center[1] >= 0 else 'in front of'} the centre: draw "
+                         "its outline in place with a sliding bevel set to that angle.")
+        else:
+            items += _where(asm, p, cp)
         tools = ["Tape measure", "Pencil", "Square"]
         for j in fixings:
             other = asm.part(j.parts[1])
