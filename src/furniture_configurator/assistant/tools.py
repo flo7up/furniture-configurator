@@ -6,6 +6,7 @@ choose (DesignSpec) and report what the catalog-driven core makes of them.
 """
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -609,6 +610,17 @@ def part_row(p: dict[str, Any]) -> dict[str, Any]:
         "size_mm": f"{p['length_mm']:g} x {p['width_mm']:g} x {p['thickness_mm']:g}", "stock": p["stock_item"],
         "box_mm": {a: [round(c - s / 2, 1), round(c + s / 2, 1)] for a, c, s in zip("xyz", p["center"], p["size"])},
     }
+    yaw = p.get("yaw_deg") or 0.0
+    if yaw % 360:
+        # a turned part: box_mm is its box before the turn; outer_box_mm is what it fills after it, and what a
+        # new part's box touches when it is put against it
+        c, s = abs(math.cos(math.radians(yaw))), abs(math.sin(math.radians(yaw)))
+        hx = (c * p["size"][0] + s * p["size"][1]) / 2
+        hy = (s * p["size"][0] + c * p["size"][1]) / 2
+        row["yaw_deg"] = round(yaw, 1)
+        row["outer_box_mm"] = {"x": [round(p["center"][0] - hx, 1), round(p["center"][0] + hx, 1)],
+                               "y": [round(p["center"][1] - hy, 1), round(p["center"][1] + hy, 1)],
+                               "z": row["box_mm"]["z"]}
     if p.get("custom"):
         row["own"] = True
     o = p.get("outline")
@@ -730,7 +742,8 @@ SECTIONS = ["parts", "own", "checks", "shopping", "steps"]
 FRAME = (
     "Coordinates are millimetres in the piece's frame: x from left to right, y from front (negative) to back, z up "
     "from the floor; x = 0, y = 0 is the middle of the footprint. get_design_details parts gives every part's box "
-    "(box_mm: x, y, z as [from, to])."
+    "(box_mm: x, y, z as [from, to]); a turned part also gives yaw_deg and outer_box_mm, the box it fills after the "
+    "turn, which is what a new part touches when it is put against it."
 )
 
 
