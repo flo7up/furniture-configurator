@@ -112,9 +112,9 @@ class LegLayout(BaseModel):
             raise ValueError("a ring of legs needs a count (3 to 8)")
         if self.pattern == "sides" and (self.count is None or self.count % 2 or self.count < 4):
             raise ValueError("legs along the sides need an even count (4, 6 or 8)")
-        if self.pattern == "free":
-            if not 3 <= len(self.positions_mm) <= 8 or any(len(q) != 2 for q in self.positions_mm):
-                raise ValueError("free legs need 3 to 8 positions, each [x, y] in mm from the top's centre")
+        if self.pattern == "free" and (not 3 <= len(self.positions_mm) <= 8
+                                       or any(len(q) != 2 for q in self.positions_mm)):
+            raise ValueError("free legs need 3 to 8 positions, each [x, y] in mm from the top's centre")
         return self
 
     @property

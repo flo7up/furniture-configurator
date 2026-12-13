@@ -322,6 +322,7 @@ def to_json(r: DesignResult, cat: Catalog) -> dict[str, Any]:
             "hardware": _hardware_json(r, cat),
             "movers": [asdict(m) for m in a.movers],
             "layout": a.analysis.get("layout", {}),  # what the drawer and compartment controls may offer
+            "legs": a.analysis.get("legs", []),  # each leg's centre and turn, when they are laid out (spec.legs)
             "measurements": [asdict(m) for m in a.measurements],
             "notes": a.notes,
         }

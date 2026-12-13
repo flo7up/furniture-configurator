@@ -133,9 +133,9 @@ def generate(ctx: Context) -> Assembly:
                 Measurement("overhang", f"{t.surface.label} overhang past legs", inset,
                             "at the corners" if (fx, fy) != (L / 2 - inset, W / 2 - inset) else ""),
             ] if default else [
-                Measurement("legs", "Legs", len(spots), layout_note(ctx)),
-                Measurement("leg_span", "Longest span between legs", span, "Leg centre to leg centre"),
-                Measurement("overhang", f"{t.surface.label} overhang past legs", over or 0.0,
+                Measurement("leg_span", "Longest span between legs", span,
+                            f"{len(spots)} legs {layout_note(ctx)}, leg centre to leg centre"),
+                Measurement("overhang", f"{t.surface.label} overhang past legs", round(over or 0.0),
                             "at the widest place, from the leg faces"),
             ]),
         ],

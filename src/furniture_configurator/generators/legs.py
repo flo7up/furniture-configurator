@@ -55,7 +55,7 @@ def order_ccw(pts: list[tuple[float, float]]) -> list[int]:
     """Indices of the points counter-clockwise around their centre, starting at the front left."""
     cx = sum(x for x, _ in pts) / len(pts)
     cy = sum(y for _, y in pts) / len(pts)
-    start = math.radians(-135.0)  # front left
+    start = math.radians(-181.0)  # from the left end, round by the front: the front left leg is L1
     return sorted(range(len(pts)), key=lambda i: (math.atan2(pts[i][1] - cy, pts[i][0] - cx) - start) % (2 * math.pi))
 
 

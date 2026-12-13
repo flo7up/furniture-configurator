@@ -324,7 +324,9 @@ def check_lean(asm: Assembly, ctx: Context) -> CheckResult | None:
             + ("the " + _noun(ctx) + " stays down." if passed else "the " + _noun(ctx) + " could tip.")
         ),
         measured=f"{ratio:.2f} x", limit=f"at least {c['min_ratio']} x",
-        fix="" if passed else {
+        fix="" if passed else (
+            "Spread the legs further: more legs in a ring (5 or 6 under a round top), legs further out (a smaller "
+            "leg inset), or a larger or heavier top." if asm.analysis.get("legs") else None) or {
             "ST-02": "Choose a heavier top (the Select or Premium tier), a larger top, or the Frame design.",
             "ST-03": "Set the end panels further out (smaller inset) or choose a larger top.",
         }.get(asm.structure,
@@ -373,7 +375,9 @@ def check_sit_on(asm: Assembly, ctx: Context) -> list[CheckResult]:
             ),
             measured="no tipping (load inside the feet)" if math.isinf(ratio) else f"{ratio:.2f} x",
             limit=f"at least {c['min_ratio']} x",
-            fix="" if passed else "Set the legs or end panels further out (smaller inset).",
+            fix="" if passed else ("Spread the legs further: more legs in a ring, or legs further out (smaller "
+                                   "inset)." if asm.analysis.get("legs") else
+                                   "Set the legs or end panels further out (smaller inset)."),
             focus=[p.id for p in asm.parts if p.kind in ("leg", "panel")] if not passed else [],
             **_meta(cat, "sit_on"),
         )

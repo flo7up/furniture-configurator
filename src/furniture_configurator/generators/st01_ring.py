@@ -215,11 +215,11 @@ def generate(ctx: Context) -> Assembly:
         materials={"top": top_m, "legs": legs_m, "aprons": aprons_m},
         measurements=[
             *height_measurements(ctx, knee, "Knee room under the aprons"),
-            Measurement("legs", "Legs", len(spots), _pattern_words(ctx)),
-            Measurement("leg_span", "Longest span between legs", span_side["leg_centres_mm"], "Leg centre to leg centre"),
-            Measurement("overhang", f"{t.surface.label} overhang past the aprons", over, "at the widest place"),
-            *([Measurement("end_cut", "Apron end cuts", worst_misfit, "degrees off square, at the most")]
-              if worst_misfit > 0.5 else []),
+            Measurement("leg_span", "Longest span between legs", span_side["leg_centres_mm"],
+                        f"{len(spots)} legs {_pattern_words(ctx)}, leg centre to leg centre"),
+            Measurement("overhang", f"{t.surface.label} overhang past the aprons", round(over),
+                        "at the widest place" + (f"; apron ends sawn up to {worst_misfit:.0f} degrees off square"
+                                                 if worst_misfit > 0.5 else "")),
         ],
         notes=notes,
         analysis={
