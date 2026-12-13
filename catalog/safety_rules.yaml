@@ -115,3 +115,11 @@ safety_rules:
   applies_to: Openings sawn into boards (own parts and cutouts), ST-04
   type: Standard-derived
   source: US CPSC Public Playground Safety Handbook (Pub. 325), head entrapment band 3.5-9 in
+- id: SF-18
+  rule: Pulling on a hung shelf
+  threshold: >-
+    Where a child can reach the front edge of a wall shelf, its fixings also hold a child hanging on that edge on
+    top of the load; otherwise hang it higher or choose stronger fixings
+  applies_to: ST-17 wall shelves
+  type: Project
+  source: Project rule; the pull and the reach height are project values

@@ -1,0 +1,81 @@
+# Walls a hung piece is fixed to (FR-12), what it carries, and the plugs and screws the shopping list buys.
+#
+# load_n is the recommended load of ONE plug in that wall, the maker's safety factor included, valid for a pull
+# in any direction (out of the wall, down along it, or slanting). Source: fischer load tables
+#   DuoPower: https://fiproductmedia.azureedge.net/media/Load%20Tables/Load%20Tables%20fischer/LT_01_DUOPOWER-DE.pdf
+#   DuoTec:   https://media.contorion.de/content/pdf/fischer/de/lt_01_duotec_f__sd__aip__v1.pdf
+# Screw rule (fischer): a DuoPower screw is at least as long as the fixture + the plug + one screw diameter; a
+# DuoTec screw at least the fixture + 55 mm. The hole is drilled 10 mm deeper than the plug, or deeper when a longer
+# screw has to fit.
+basis: secondary
+source: fischer load tables for DuoPower and DuoTec (recommended loads of one plug, safety factor included)
+max_top_mm: 2400              # a wall piece's top edge at most this high: under the usual ceiling, within a ladder's reach
+
+walls:
+- id: concrete
+  label: Concrete
+  hint: Grey dust and hard to drill; most load-bearing walls in newer flats
+  plug: {stock: CP-30, component: wall-plug-8x40, label: 'Wall plug fischer DuoPower 8 x 40 mm', d_mm: 8, length_mm: 40}
+  screw_d_mm: 6
+  hammer: true
+  load_n: 1100
+  basis: fischer DuoPower 8 x 40, concrete C20/25 or better
+- id: solid_brick
+  label: Solid brick
+  hint: Red or pale dust that comes out evenly; solid clay or sand-lime brick
+  plug: {stock: CP-30, component: wall-plug-8x40, label: 'Wall plug fischer DuoPower 8 x 40 mm', d_mm: 8, length_mm: 40}
+  screw_d_mm: 6
+  hammer: true
+  load_n: 620
+  basis: fischer DuoPower 8 x 40, solid clay brick Mz 12 (sand-lime brick KS 12 holds 1250 N)
+- id: hollow_brick
+  label: Hollow brick
+  hint: Red dust, and the drill suddenly runs free in the cavities; most inside walls of older Swiss flats (Backstein)
+  plug: {stock: CP-30, component: wall-plug-8x40, label: 'Wall plug fischer DuoPower 8 x 40 mm', d_mm: 8, length_mm: 40}
+  screw_d_mm: 6
+  hammer: false
+  load_n: 250
+  basis: fischer DuoPower 8 x 40, vertically perforated brick HLz 12
+- id: aerated
+  label: Aerated concrete
+  hint: Light grey, soft and drills like chalk (Ytong, Porenbeton)
+  plug: {stock: CP-30, component: wall-plug-10x50, label: 'Wall plug fischer DuoPower 10 x 50 mm', d_mm: 10, length_mm: 50}
+  screw_d_mm: 8
+  hammer: false
+  load_n: 200
+  basis: fischer DuoPower 10 x 50, aerated concrete AAC 2 (AAC 4 holds 600 N)
+- id: drywall
+  label: Plasterboard
+  hint: Sounds hollow when you knock; white gypsum dust (Rigips, Gipskarton on a stud frame)
+  plug: {stock: CP-30, component: cavity-anchor-10, label: 'Cavity anchor fischer DuoTec 10', d_mm: 10, length_mm: 50}
+  screw_d_mm: 5
+  hammer: false
+  cavity: true
+  screw_extra_mm: 55          # DuoTec 10: screw at least the fixture + 55 mm
+  load_n: 200
+  basis: fischer DuoTec 10, one layer of 12.5 mm plasterboard on studs 625 mm apart (two layers hold 430 N)
+
+# Wood screws for the wall plugs, shortest first per diameter (Hornbach CH, see the shop file).
+screws:
+- {stock: CP-28, component: wood-screw-5x60, d_mm: 5, length_mm: 60, label: 'Wood screw 5 x 60 mm'}
+- {stock: CP-28, component: wood-screw-5x70, d_mm: 5, length_mm: 70, label: 'Wood screw 5 x 70 mm'}
+- {stock: CP-28, component: wood-screw-5x80, d_mm: 5, length_mm: 80, label: 'Screw 5 x 80 mm'}
+- {stock: CP-28, component: wood-screw-6x60, d_mm: 6, length_mm: 60, label: 'Wood screw 6 x 60 mm'}
+- {stock: CP-28, component: wood-screw-6x70, d_mm: 6, length_mm: 70, label: 'Wood screw 6 x 70 mm'}
+- {stock: CP-28, component: wood-screw-6x80, d_mm: 6, length_mm: 80, label: 'Wood screw 6 x 80 mm'}
+- {stock: CP-28, component: wood-screw-8x80, d_mm: 8, length_mm: 80, label: 'Wood screw 8 x 80 mm'}
+
+# What goes on the shelves: an even load along every metre of shelf (FR-06 sag and FR-12 fixings).
+loads:
+- id: books
+  label: Books
+  kg_per_m: 40
+  hint: Densely packed books, the heaviest everyday load
+- id: mixed
+  label: Toys and things
+  kg_per_m: 25
+  hint: Toy boxes, baskets, a few books
+- id: light
+  label: Light decor
+  kg_per_m: 10
+  hint: Plants, pictures, small things

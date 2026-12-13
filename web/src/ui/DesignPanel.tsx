@@ -48,6 +48,11 @@ export interface Values {
   cutouts: CutoutSpec[];
   /** Fittings the user picked: joint kind to connection id. */
   hardware: Record<string, string>;
+  /** Wall shelves: the wall, the lowest edge above the floor, the fixings (null: the fewest that pass), the load. */
+  wall: string | null;
+  mount_height_mm: number | null;
+  supports: number | null;
+  shelf_load: string | null;
 }
 
 export const SHAPE_LABEL: Record<TopShape, string> = {
@@ -866,6 +871,94 @@ function Fronts({ catalog, option, values, result, update }: {
   );
 }
 
+/** A wall shelf: the wall it goes on, how high it hangs, what goes on it and how many fixings carry it. */
+function WallMount({ catalog, option, values, result, update }: {
+  catalog: CatalogInfo;
+  option: OptionInfo;
+  values: Values;
+  result: DesignResult | null;
+  update: (patch: Partial<DesignSpec>) => void;
+}) {
+  const walls = catalog.walls ?? [];
+  const loads = catalog.shelf_loads ?? [];
+  const lim = option.limits;
+  const mountCn = values.hardware.mount ?? option.hardware?.mount?.[0] ?? "";
+  const allowed = (catalog.connections[mountCn]?.params.walls as string[] | undefined) ?? null;
+  const fixName = (catalog.connections[mountCn]?.name ?? "").toLowerCase();
+  const wall = walls.find((w) => w.id === values.wall);
+  const load = loads.find((x) => x.id === values.shelf_load);
+  const hung = result?.hung && result.spec.option === option.id ? result.hung : null;
+  const count = hung?.mount.count ?? null;
+  const per = option.roles.boards ? " per board" : "";
+  const [lo, hi] = lim.supports ?? [2, 6];
+  return (
+    <section className="wall-mount">
+      <h3>Wall</h3>
+      <div className="field">
+        <label>What the wall is made of</label>
+        <div className="part-choices fit-choices" role="radiogroup" aria-label="Wall">
+          {walls.map((w) => {
+            const ok = !allowed || allowed.includes(w.id);
+            return (
+              <button
+                key={w.id}
+                role="radio"
+                aria-checked={w.id === values.wall}
+                className={"part-choice" + (w.id === values.wall ? " active" : "") + (ok ? "" : " muted")}
+                title={ok ? w.hint : `Not with ${fixName}: choose another wall fixing below`}
+                onClick={() => w.id !== values.wall && update({ wall: w.id })}
+              >
+                <span className="choice-main">{w.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        {wall && (
+          <p className="field-note">
+            {wall.hint}. {wall.plug}, {wall.load_n} N per plug.
+          </p>
+        )}
+      </div>
+      {values.mount_height_mm !== null && lim.mount_height_mm && (
+        <Slider
+          label={option.labels.mount_height_mm ?? "Height above the floor"}
+          value={values.mount_height_mm}
+          min={lim.mount_height_mm[0]}
+          max={lim.mount_height_mm[1]}
+          hint={option.roles.boards ? "underside of the lowest board" : "bottom edge of the box"}
+          onChange={(v) => update({ mount_height_mm: v })}
+        />
+      )}
+      <div className="field">
+        <label>What goes on it</label>
+        <div className="seg">
+          {loads.map((x) => (
+            <button key={x.id} className={x.id === values.shelf_load ? "active" : ""} title={x.hint}
+                    onClick={() => update({ shelf_load: x.id })}>
+              {x.label}
+            </button>
+          ))}
+        </div>
+        {load && <p className="field-note">{load.hint}: checked with {load.kg_per_m} kg per metre of shelf.</p>}
+      </div>
+      <div className="field">
+        <label>Fixings{per}</label>
+        <div className="seg">
+          <button className={values.supports === null ? "active" : ""} onClick={() => update({ supports: null })}
+                  title="The fewest that pass the checks">
+            Auto{values.supports === null && count ? ` · ${count}` : ""}
+          </button>
+          {Array.from({ length: hi - lo + 1 }, (_, k) => lo + k).map((k) => (
+            <button key={k} className={values.supports === k ? "active" : ""} onClick={() => update({ supports: k })}>
+              {k}
+            </button>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function presetText(p: Preset) {
   const parts = [p.length_mm, p.width_mm, p.height_mm].filter((x) => x !== undefined);
   return parts.join("×");
@@ -999,7 +1092,7 @@ export function DesignPanel({
       )}
 
       <section>
-        <h3>{option.family === "carcass" ? "Size" : option.family === "bed" ? "Mattress and frame" : `Size of the ${option.surface.label.toLowerCase()}`}</h3>
+        <h3>{option.family === "carcass" || option.family === "wall" ? "Size" : option.family === "bed" ? "Mattress and frame" : `Size of the ${option.surface.label.toLowerCase()}`}</h3>
         {shapes.length > 1 && (
           <div className="field">
             <label>Shape</label>
@@ -1058,7 +1151,7 @@ export function DesignPanel({
             onChange={(v) => update({ corner_radius_mm: v })}
           />
         )}
-        {has("height_mm") && values.height_mm !== null && lim.height_mm && (
+        {has("height_mm") && values.height_mm !== null && lim.height_mm && !(option.roles.boards && values.shelves === 1) && (
           <Slider
             label={label("height_mm")}
             value={values.height_mm}
@@ -1075,7 +1168,8 @@ export function DesignPanel({
             max={lim.shelves[1]}
             step={1}
             unit=""
-            hint="fixed top and bottom included"
+            hint={option.family === "wall" ? (option.roles.boards ? "each on its own fixings" : "top and bottom included")
+              : "fixed top and bottom included"}
             onChange={(v) => {
               // fronts and contents set per column keep their bottom end in every column
               const cols = values.columns ?? 1;
@@ -1140,6 +1234,8 @@ export function DesignPanel({
           </div>
         )}
       </section>
+
+      {has("wall") && <WallMount catalog={catalog} option={option} values={values} result={result} update={update} />}
 
       {has("fronts") && <Fronts catalog={catalog} option={option} values={values} result={result} update={update} />}
 

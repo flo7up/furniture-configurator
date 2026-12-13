@@ -647,3 +647,141 @@ items:
   note: >-
     The listing says dried coats are tested to DIN EN 71.3 for sweat and saliva fastness; check the can. It
     recommends a primer on bare wood, which is not in this list. Other tones are mixed at the colour centre.
+
+# Wall shelves (ST-17): hidden rods, brackets, cabinet hangers, wall plugs and their screws (retrieved 2026-12-13).
+- sku: '6786814'
+  stock: CP-55
+  component: shelf-rod-12x200
+  name: Dolle Regalträger Atlas Ø 12 x 200 mm schwarz, 2 Stück
+  pack: 2
+  price: 12.80
+  url: https://www.hornbach.ch/de/p/dolle-regaltraeger-atlas-o-12-x-200-mm-schwarz-2-stueck/6786814/
+  note: 10 kg per rod; plugs for solid walls come with it
+- sku: '2441589'
+  stock: CP-56
+  component: shelf-bracket-125
+  name: Vormann Stahlblechkonsole 125 x 150 mm schwarz
+  pack: 1
+  price: 0.70
+  url: https://www.hornbach.ch/de/p/vormann-stahlblechkonsole-125-x-150-mm-schwarz/2441589/
+  note: 25 kg per bracket
+- sku: '2441636'
+  stock: CP-56
+  component: shelf-bracket-150
+  name: Vormann Stahlblechkonsole 150 x 200 mm schwarz
+  pack: 1
+  price: 0.80
+  url: https://www.hornbach.ch/de/p/vormann-stahlblechkonsole-150-x-200-mm-schwarz/2441636/
+  note: 40 kg per bracket
+- sku: '2441669'
+  stock: CP-56
+  component: shelf-bracket-200
+  name: Vormann Stahlblechkonsole 200 x 250 mm schwarz
+  pack: 1
+  price: 1.45
+  url: https://www.hornbach.ch/de/p/vormann-stahlblechkonsole-200-x-250-mm-schwarz/2441669/
+  note: 30 kg per bracket
+- sku: '2441716'
+  stock: CP-56
+  component: shelf-bracket-250
+  name: Vormann Stahlblechkonsole 250 x 300 mm schwarz
+  pack: 1
+  price: 1.80
+  url: https://www.hornbach.ch/de/p/vormann-stahlblechkonsole-250-x-300-mm-schwarz/2441716/
+  note: 35 kg per bracket
+- sku: '2441749'
+  stock: CP-56
+  component: shelf-bracket-300
+  name: Vormann Stahlblechkonsole 300 x 350 mm schwarz
+  pack: 1
+  price: 2.10
+  url: https://www.hornbach.ch/de/p/vormann-stahlblechkonsole-300-x-350-mm-schwarz/2441749/
+  note: 40 kg per bracket
+- sku: '8673817'
+  stock: CP-57
+  component: cabinet-hanger-30
+  name: Hettich Schrankaufhänger Ø 30 mm, 25 Stück
+  pack: 25
+  price: 23.95
+  url: https://www.hornbach.ch/de/p/hettich-schrankaufhaenger-o-30-mm-25-stueck/8673817/
+  note: 15 kg per hanger
+- sku: '10185456'
+  stock: CP-30
+  component: wall-plug-8x40
+  name: fischer Universaldübel DuoPower 8 x 40 mm, 100 Stück
+  pack: 100
+  price: 8.90
+  url: https://www.hornbach.ch/de/p/fischer-universalduebel-duopower-8-x-40-mm-100-stueck/10185456/
+  note: Concrete, brick and aerated concrete; screws 4.5-6 mm
+- sku: '10185457'
+  stock: CP-30
+  component: wall-plug-10x50
+  name: fischer Universaldübel DuoPower 10 x 50 mm, 50 Stück
+  pack: 50
+  price: 10.20
+  url: https://www.hornbach.ch/de/p/fischer-universalduebel-duopower-10-x-50-mm-50-stueck/10185457/
+  note: Screws 6-8 mm
+- sku: '6199821'
+  stock: CP-30
+  component: cavity-anchor-10
+  name: fischer Nylon-Kippdübel DuoTec 10 x 50 mm, 50 Stück
+  pack: 50
+  price: 32.90
+  url: https://www.hornbach.ch/de/p/fischer-nylon-kippduebel-duotec-10-x-50-mm-50-stueck/6199821/
+  note: Plasterboard and other hollow panels; screws 4.5-5 mm
+- sku: '10434409'
+  stock: CP-28
+  component: wood-screw-5x60
+  name: HECO-TOPIX-plus Holzschraube Senkkopf TX 5 x 60 mm, 200 Stück
+  pack: 200
+  price: 24.35
+  url: https://www.hornbach.ch/de/p/heco-topix-plus-holzschraube-senkkopf-tx-5-x-60-mm-blau-verzinkt-200-stueck/10434409/
+- sku: '10434677'
+  stock: CP-28
+  component: wood-screw-5x70
+  name: HECO-TOPIX-plus Holzschraube Senkkopf TX 5 x 70 mm, 200 Stück
+  pack: 200
+  price: 30.45
+  url: https://www.hornbach.ch/de/p/heco-topix-plus-holzschraube-senkkopf-tx-5-x-70-mm-blau-verzinkt-200-stueck/10434677/
+- sku: '7817974'
+  stock: CP-28
+  component: wood-screw-5x80
+  name: SWG Universalschraube 5,0 x 80 mm, 100 Stück
+  pack: 100
+  price: 15.30
+  url: https://www.hornbach.ch/de/p/swg-universalschraube-5-0-x-80-mm-100-stueck/7817974/
+- sku: '10434742'
+  stock: CP-28
+  component: wood-screw-6x60
+  name: HECO-TOPIX-plus Holzschraube Senkkopf TX 6 x 60 mm, 200 Stück
+  pack: 200
+  price: 31.60
+  url: https://www.hornbach.ch/de/p/heco-topix-plus-holzschraube-senkkopf-tx-6-x-60-mm-blau-verzinkt-200-stueck/10434742/
+- sku: '10434408'
+  stock: CP-28
+  component: wood-screw-6x70
+  name: HECO-TOPIX-plus Holzschraube Senkkopf TX 6 x 70 mm, 200 Stück
+  pack: 200
+  price: 34.15
+  url: https://www.hornbach.ch/de/p/heco-topix-plus-holzschraube-senkkopf-tx-6-x-70-mm-blau-verzinkt-200-stueck/10434408/
+- sku: '10434139'
+  stock: CP-28
+  component: wood-screw-6x80
+  name: HECO-TOPIX-plus Holzschraube Senkkopf TX 6 x 80 mm, 100 Stück
+  pack: 100
+  price: 20.25
+  url: https://www.hornbach.ch/de/p/heco-topix-plus-holzschraube-senkkopf-tx-6-x-80-mm-blau-verzinkt-100-stueck/10434139/
+- sku: '10434638'
+  stock: CP-28
+  component: wood-screw-8x80
+  name: HECO-TOPIX-plus Holzschraube Senkkopf TX 8 x 80 mm, 100 Stück
+  pack: 100
+  price: 39.50
+  url: https://www.hornbach.ch/de/p/heco-topix-plus-holzschraube-senkkopf-tx-8-x-80-mm-blau-verzinkt-100-stueck/10434638/
+- sku: '10434537'
+  stock: CP-28
+  component: wood-screw-4x30
+  name: HECO-TOPIX-plus Holzschraube Senkkopf TX 4 x 30 mm, 200 Stück
+  pack: 200
+  price: 9.50
+  url: https://www.hornbach.ch/de/p/heco-topix-plus-holzschraube-senkkopf-tx-4-x-30-mm-blau-verzinkt-200-stueck/10434537/

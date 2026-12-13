@@ -71,7 +71,7 @@ class Context:
 
 
 def _registry() -> dict[str, Callable[[Context], Assembly]]:
-    from . import st01_frame, st02_direct_legs, st03_bed, st03_slab, st04_chest, st04_shelf
+    from . import st01_frame, st02_direct_legs, st03_bed, st03_slab, st04_chest, st04_shelf, st17_wall
 
     def st03(ctx: Context) -> Assembly:
         # ST-03 slab ends: a desk or bench on two end panels, or a bed between a head and a foot panel
@@ -87,6 +87,7 @@ def _registry() -> dict[str, Callable[[Context], Assembly]]:
         "ST-02": st02_direct_legs.generate,
         "ST-03": st03,
         "ST-04": st04,
+        "ST-17": st17_wall.generate,
     }
 
 

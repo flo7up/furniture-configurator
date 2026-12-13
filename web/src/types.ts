@@ -52,6 +52,12 @@ export interface DesignSpec {
   cutouts?: CutoutSpec[];
   /** Where the legs stand (unset: one in each corner); set by the design assistant's set_legs tool. */
   legs?: LegLayout | null;
+  /** Wall shelves: the wall it is fixed to (walls.yaml id), its lowest edge above the floor, how many fixings
+   * carry it (unset: the fewest that pass) and what goes on it. */
+  wall?: string | null;
+  mount_height_mm?: number | null;
+  supports?: number | null;
+  shelf_load?: string | null;
   shop?: string;
 }
 
@@ -112,7 +118,8 @@ export type Control =
   | "size_mark" | "length_mm" | "width_mm" | "height_mm" | "shelves" | "leg_section_mm" | "leg_inset_mm" | "sit_on"
   | "drawers" | "fronts" | "top_shape" | "corner_radius_mm"
   | "drawer_width_mm" | "drawer_height_mm" | "drawer_align" | "drawer_insert" | "compartments_mm"
-  | "tray" | "tray_compartments" | "rim_height_mm" | "columns" | "inside" | "headboard" | "finish";
+  | "tray" | "tray_compartments" | "rim_height_mm" | "columns" | "inside" | "headboard" | "finish"
+  | "wall" | "mount_height_mm" | "supports" | "shelf_load";
 
 export interface Preset {
   label: string;
@@ -129,7 +136,7 @@ export interface Preset {
   headboard?: boolean;
 }
 
-export type Family = "table" | "seat" | "carcass" | "bed";
+export type Family = "table" | "seat" | "carcass" | "bed" | "wall";
 
 export interface OptionInfo {
   id: string;
@@ -148,6 +155,7 @@ export interface OptionInfo {
     tier: string; leg_inset_mm: number; drawers?: number; fronts?: string[]; top_shape?: TopShape;
     corner_radius_mm?: number; tray?: TrayKind; tray_compartments?: number; rim_height_mm?: number;
     columns?: number; inside?: string[]; compartments_mm?: number[]; headboard?: boolean; finish?: string;
+    wall?: string; mount_height_mm?: number; shelf_load?: string;
   };
   limits: Record<string, [number, number]>;
   size_marks: number[];
@@ -234,6 +242,9 @@ export interface CatalogInfo {
   shops: { id: string; shop: string; currency: string; retrieved: string; hardware_only: boolean }[];
   connections: Record<string, { name: string; params: Record<string, unknown> }>;
   rules: Record<string, string>;
+  /** Wall shelves: the walls they can be fixed to, and what goes on the shelves. */
+  walls?: { id: string; label: string; hint: string; plug: string; load_n: number }[];
+  shelf_loads?: { id: string; label: string; kg_per_m: number; hint: string }[];
   /** Where a table's drawers may sit, and the dividers any drawer may take (drawers.yaml). */
   drawers?: {
     aligns: ({ id: DrawerAlign; label: string; min_drawers?: number } & ProsCons)[];
@@ -516,6 +527,13 @@ export interface DesignResult {
   movers?: MoverData[];
   /** What the drawer and compartment controls may offer (table drawers, shelf compartments). */
   layout?: Layout;
+  /** A piece hung on the wall: how high it hangs, what carries it and every hole in the wall. */
+  hung?: {
+    mount_height_mm: number;
+    mount: { connection: string; kind: "rods" | "brackets" | "cleat" | "hangers"; count: number; wall: string;
+             wall_label: string; plug: string; auto: boolean; load: string };
+    wall_holes: { x_mm: number; z_mm: number; what: string; joint: string }[];
+  } | null;
   /** Own parts and openings: notes on how they were placed, and those left out with the reason. */
   own?: { parts: { id: string; part: string; notes: string[]; carries: string }[];
           left_out: { id: string; kind: "part" | "opening"; name: string; reason: string }[] };

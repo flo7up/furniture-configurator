@@ -628,6 +628,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
     if (showDims) {
       box.max.x += 0.2;
       box.max.z += 0.2;
+      if (result.hung) box.min.y = 0; // a wall piece's height above the floor is one of its dimensions
     }
     if (showGhost && ghost) {
       const [x, , z] = ghost.origin;

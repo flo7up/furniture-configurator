@@ -260,3 +260,26 @@ structures:
   kid_fit: High
   strengths: Grows across size marks; seat and table in one
   weaknesses: Every orientation must pass every check
+- id: ST-17
+  pattern: Wall-hung (no floor contact)
+  how_it_works: >-
+    The piece hangs on fixings in the wall: rods or brackets under single boards, or a cleat or hangers behind a
+    box whose bottom edge bears against the wall
+  load_path_stability: >-
+    Everything goes into the wall plugs: they are pulled out of the wall by the lever of the load and slide down
+    it under the weight. Nothing stands on the floor, so it cannot tip, but a child must not climb or hang on it
+  typical_furniture: Wall boards, floating shelves, hanging cabinets
+  stock_parts:
+  - CP-01
+  - CP-02
+  - CP-25
+  - CP-30
+  connections:
+  - CN-46
+  - CN-47
+  - CN-48
+  - CN-49
+  tool_tier: T1
+  kid_fit: Medium
+  strengths: Leaves the floor free; nothing to tip over
+  weaknesses: Only as strong as the wall and its plugs; the wall type decides what it may carry

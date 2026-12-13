@@ -208,6 +208,20 @@ class DesignSpec(BaseModel):
                     "doors) or rail (a clothes rail)",
     )
     headboard: bool | None = Field(default=None, description="A bed's head panel stands up as a headboard")
+    wall: str | None = Field(
+        default=None, description="The wall a wall piece is fixed to: an id from walls.yaml (concrete, drywall, ...)",
+    )
+    mount_height_mm: int | None = Field(
+        default=None, description="A wall piece's lowest edge above the floor",
+    )
+    supports: int | None = Field(
+        default=None,
+        description="Fixings that carry a wall piece: rods or brackets per board, hangers or plugs in the wall strip; "
+                    "unset = the fewest that pass the checks",
+    )
+    shelf_load: str | None = Field(
+        default=None, description="What goes on a wall piece's shelves: an id from walls.yaml loads (books, mixed, light)",
+    )
     finish: str | None = Field(default=None, description="The finish on the wood: an id from materials.yaml finishes")
     hardware: dict[str, str] = Field(
         default_factory=dict,
@@ -318,6 +332,10 @@ def with_defaults(spec: DesignSpec, cat: Catalog) -> DesignSpec:
             "columns": cols,
             "inside": inside,
             "headboard": bool(pick("headboard", False)) if "headboard" in t.controls else None,
+            # a wall piece: kept as given on a piece without, so validate() can name the problem
+            "wall": pick("wall") if "wall" in t.controls else spec.wall,
+            "mount_height_mm": pick("mount_height_mm") if "mount_height_mm" in t.controls else spec.mount_height_mm,
+            "shelf_load": pick("shelf_load") if "shelf_load" in t.controls else spec.shelf_load,
             "compartments_mm": comps,
             "size_mark": pick("size_mark") if t.size_marks else None,
             "length_mm": length,
@@ -390,6 +408,8 @@ def label(t: DesignTemplate, key: str) -> str:
         "drawer_insert": "Drawer dividers", "compartments_mm": "Compartment heights",
         "tray": "Play top", "tray_compartments": "Tray compartments", "rim_height_mm": "Rim height",
         "columns": "Columns", "inside": "Inside", "headboard": "Headboard", "finish": "Finish",
+        "wall": "Wall", "mount_height_mm": "Height above the floor", "supports": "Fixings",
+        "shelf_load": "What goes on it",
     }
     return t.labels.get(key, defaults.get(key, key))
 
@@ -422,7 +442,8 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
         elif t.generator == "ST-01" and (spec.drawers or (spec.tray or "none") != "none"):
             errors.append("Drawers and the play tray need the four corner legs (their runners and rim hang on the "
                           "square frame): choose one at each corner, or take the drawers and the tray off")
-    keys = ["length_mm", "width_mm", "height_mm", "leg_inset_mm", "shelves", "drawers", "columns"]
+    keys = ["length_mm", "width_mm", "height_mm", "leg_inset_mm", "shelves", "drawers", "columns",
+            "mount_height_mm", "supports"]
     laid_out = spec.legs is not None and not spec.legs.is_corners and t.generator in LEG_LAYOUT_GENERATORS
     # A style leaves a shape out when its corner legs tip under it; with the legs laid out otherwise (a ring
     # under a round top) the tip checks decide instead.
@@ -449,7 +470,7 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
         if lo is None or value is None:
             continue
         if not lo <= value <= hi:
-            unit = "" if key in ("shelves", "drawers", "columns") else " mm"
+            unit = "" if key in ("shelves", "drawers", "columns", "supports") else " mm"
             errors.append(f"{label(t, key)} {value}{unit} is outside {lo}-{hi}{unit}")
     finishes = [f.id for f in cat.materials.finishes]
     if spec.finish is not None and spec.finish not in finishes:
@@ -499,6 +520,7 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
     for p in spec.prefs:
         if p not in cat.preferences:
             errors.append(f"Unknown build preference {p} (choose from {', '.join(cat.preferences)})")
+    errors += _wall_errors(spec, t, cat, option.id)
     errors += _custom_errors(spec, t, cat, known)
     shop = cat.shops.get(spec.shop)
     if shop is None:
@@ -506,6 +528,48 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
     elif shop.hardware_only:
         errors.append(f"{shop.shop} sells no wood; choose a main shop")
     return errors
+
+
+def _wall_errors(spec: DesignSpec, t: DesignTemplate, cat: Catalog, oid: str) -> list[str]:
+    """A wall piece: a known wall and load, and a fixing that suits the wall."""
+    hung = "wall" in t.controls
+    given = [k for k in ("wall", "mount_height_mm", "supports", "shelf_load") if getattr(spec, k) is not None]
+    if not hung:
+        return [f"The {t.name} style ({oid}) stands on the floor: it has no {label(t, k).lower()}" for k in given]
+    errors: list[str] = []
+    walls = {w["id"]: w for w in cat.walls.get("walls", [])}
+    loads = [x["id"] for x in cat.walls.get("loads", [])]
+    if spec.wall not in walls:
+        errors.append(f"Unknown wall {spec.wall} (choose from {', '.join(walls)})")
+    if spec.shelf_load not in loads:
+        errors.append(f"Unknown load {spec.shelf_load} (choose from {', '.join(loads)})")
+    if spec.supports is not None and "supports" not in t.limits:
+        errors.append(f"The {t.name} style ({oid}) sets its own fixings")
+    joint = "mount"
+    if spec.wall in walls and joint in t.joints:
+        cn = spec.hardware.get(joint) or t.joints[joint].connection
+        conn = cat.connections.get(cn)
+        allowed = conn.params.get("walls") if conn else None
+        if allowed and spec.wall not in allowed:
+            others = [a.connection for a in [t.joints[joint], *t.alternatives.get(joint, [])]
+                      if a.connection != cn and spec.wall in cat.connections[a.connection].params.get("walls", walls)]
+            names = " or ".join(fitting_name(cat.connections[c].short or cat.connections[c].connection)
+                                for c in others)
+            errors.append(
+                f"{conn.short or conn.connection} need {' or '.join(walls[w]['label'].lower() for w in allowed)}; "
+                f"{walls[spec.wall]['label'].lower()} does not hold them"
+                + (f". Choose {names} for this wall." if names else ".")
+            )
+    return errors  # the top's height above the floor is checked where the piece is built (generators/st17_wall.py)
+
+
+def fitting_name(name: str) -> str:
+    """A fitting's short name inside a sentence: "brackets", "a French cleat" (proper words keep their capital)."""
+    first, _, rest = name.partition(" ")
+    if first not in ("French",):
+        first = first.lower()
+    words = f"{first} {rest}".strip()
+    return words if words.endswith("s") else f"a {words}"
 
 
 def _inside_errors(spec: DesignSpec, t: DesignTemplate, oid: str) -> list[str]:

@@ -93,7 +93,8 @@ def catalog_json(cat: Catalog) -> dict:
                            ("length_mm", "width_mm", "height_mm", "shelves", "leg_inset_mm", "leg_section_mm",
                             "top_shape", "corner_radius_mm", "drawer_width_mm", "drawer_height_mm",
                             "drawer_align", "drawer_insert", "compartments_mm", "tray", "tray_compartments",
-                            "rim_height_mm", "columns", "inside")},
+                            "rim_height_mm", "columns", "inside", "wall", "mount_height_mm", "supports",
+                            "shelf_load")},
                 # plan shapes the top may take; a round top's diameter range
                 "shapes": list(d.shapes),
                 "round_limits": list(round_limits(d) or []) if "round" in d.shapes else [],
@@ -149,6 +150,11 @@ def catalog_json(cat: Catalog) -> dict:
             "inserts": [{"id": k, "label": v["label"], "pros": v.get("pros", ""), "cons": v.get("cons", "")}
                         for k, v in cat.drawer_options.get("inserts", {}).items()],
         },
+        # wall pieces: the walls they can be fixed to (with the plug each takes) and what goes on the shelves
+        "walls": [{"id": w["id"], "label": w["label"], "hint": w.get("hint", ""), "plug": w["plug"]["label"],
+                   "load_n": w["load_n"]} for w in cat.walls.get("walls", [])],
+        "shelf_loads": [{"id": x["id"], "label": x["label"], "kg_per_m": x["kg_per_m"], "hint": x.get("hint", "")}
+                        for x in cat.walls.get("loads", [])],
         # the room the 3D view can show a piece in: sizes, floors, paints, places (room.yaml)
         "room": {k: cat.room.get(k) for k in ("default", "limits", "floors", "walls", "places",
                                                 "place_by_product", "place_by_family")},

@@ -1,0 +1,152 @@
+# WS - wall shelves (ST-17): fixed straight to the wall, nothing stands on the floor.
+#
+# Every style takes the wall it goes on (walls.yaml: the plugs and screws come from it), the height of its lowest
+# edge above the floor, how many fixings carry it (supports; unset = the fewest that pass FR-12 and FR-06) and what
+# goes on it (shelf_load). The wall is where the back edge is: API y = +depth / 2.
+options:
+- id: WS-A
+  concept: 'Wall boards: single solid boards, each on hidden rods or steel brackets'
+  structures: [ST-17]
+  connections: [CN-46, CN-47]
+  stock_parts: [CP-01, CP-02, CP-25, CP-28, CP-30, CP-55, CP-56]
+  size_mark: 4
+  tool_tier: T1
+  pros: The simplest wall shelf; one board or a column of them, at any height
+  cons: Each board hangs on its own fixings, so every board needs its own holes in the wall
+  design:
+    name: Boards
+    tagline: Single boards on hidden rods or brackets
+    generator: ST-17
+    height_from: free
+    size_marks: []
+    controls: [length_mm, width_mm, shelves, height_mm, compartments_mm, wall, mount_height_mm, supports, shelf_load]
+    labels:
+      length_mm: Width
+      width_mm: Depth
+      height_mm: Height of the column
+      shelves: Boards
+      compartments_mm: Space between boards
+    presets:
+    - {label: One board, length_mm: 800, width_mm: 200, shelves: 1, mount_height_mm: 1400}
+    - {label: Three boards, length_mm: 800, width_mm: 200, shelves: 3, height_mm: 700, mount_height_mm: 900}
+    - {label: Bookshelf, length_mm: 1000, width_mm: 250, shelves: 4, height_mm: 1100, mount_height_mm: 700, shelf_load: books}
+    defaults:
+      length_mm: 800
+      width_mm: 200
+      height_mm: 700
+      shelves: 3
+      mount_height_mm: 900
+      wall: concrete
+      shelf_load: mixed
+      tier: essential
+    limits:
+      length_mm: [300, 2000]
+      width_mm: [150, 350]
+      height_mm: [150, 1800]
+      shelves: [1, 6]
+      supports: [2, 6]
+      mount_height_mm: [200, 2200]
+    leg_inset_mm: 0
+    edge_radius_mm: 3
+    params:
+      min_gap_mm: 150             # between one board's top and the underside of the next
+      overhang_share: 0.4         # the board reaches past its outer fixings this share of their spacing
+      reach_mm: 1400              # SF-18: a front edge lower than this is within a child's reach
+    roles:
+      boards:
+        stock: [CP-01, CP-02, CP-25]
+        thickness_mm: [18, 28]
+        kind: shelf
+        tier_role: top
+    joints:
+      mount:
+        connection: CN-46
+        keep_note: >-
+          Every board hangs on the wall, so its fixings always stay; choose the brackets for the most strength.
+    alternatives:
+      mount:
+      - connection: CN-47
+
+# WS-B: a box of solid boards, dowelled and glued like the open shelf, hung on the wall from its top back rail.
+- id: WS-B
+  concept: 'Hanging box: sides, fixed shelves and back rails, hung on a French cleat or cabinet hangers'
+  structures: [ST-17]
+  connections: [CN-02, CN-48, CN-49]
+  stock_parts: [CP-01, CP-25, CP-28, CP-30, CP-51, CP-57]
+  size_mark: 4
+  tool_tier: T1
+  pros: A small open cabinet on the wall; the whole box goes up and comes down in one piece
+  cons: Heavier than single boards, so the wall and its plugs carry more
+  design:
+    name: Box
+    tagline: An open box hung on a wall strip
+    generator: ST-17
+    height_from: free
+    size_marks: []
+    controls: [length_mm, height_mm, width_mm, shelves, compartments_mm, wall, mount_height_mm, supports, shelf_load]
+    labels:
+      length_mm: Width
+      width_mm: Depth
+      height_mm: Height
+    presets:
+    - {label: Small, length_mm: 600, width_mm: 200, height_mm: 400, shelves: 2, mount_height_mm: 1300}
+    - {label: Medium, length_mm: 800, width_mm: 250, height_mm: 600, shelves: 3, mount_height_mm: 1200}
+    - {label: Wide, length_mm: 1200, width_mm: 250, height_mm: 450, shelves: 2, mount_height_mm: 1300}
+    defaults:
+      length_mm: 800
+      width_mm: 250
+      height_mm: 600
+      shelves: 3
+      mount_height_mm: 1200
+      wall: concrete
+      shelf_load: mixed
+      tier: essential
+    limits:
+      length_mm: [300, 1600]
+      width_mm: [150, 400]
+      height_mm: [250, 1200]
+      shelves: [2, 6]
+      supports: [2, 6]
+      mount_height_mm: [200, 2000]
+    leg_inset_mm: 0
+    edge_radius_mm: 3
+    params:
+      min_gap_mm: 150
+      rail_height_mm: 100         # the cutting service's narrowest piece is 100 mm
+      reach_mm: 1400
+    roles:
+      sides:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: panel
+        tier_role: top
+      shelves:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: shelf
+        tier_role: top
+      rails:
+        stock: [CP-01, CP-25]
+        thickness_mm: [18, 20]
+        kind: rail
+        tier_role: top
+      wall_strips:
+        stock: [CP-51]
+        height_mm: [40, 60]
+        thickness_mm: [20, 20]
+        kind: rail
+        species: [Fichte, Buche]
+    joints:
+      fixed_shelf:
+        connection: CN-02
+        keep_note: Dowels hold the shelves square and strong; a dowel jig places the holes for you.
+      rail:
+        connection: CN-02
+        qty: {dowel-8x35: 2}
+        keep_note: Dowels hold the back rails; a dowel jig places the holes for you.
+      mount:
+        connection: CN-48
+        keep_note: The box hangs on the wall, so its fixing always stays; the French cleat needs no metal.
+    alternatives:
+      mount:
+      - connection: CN-49

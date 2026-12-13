@@ -201,7 +201,8 @@ def test_set_bed_and_switching_to_another_piece_starts_from_its_own_sizes(cat):
 
 def test_list_options_names_the_new_products_and_what_goes_behind_doors(cat):
     o = options_overview(cat)
-    assert [p["id"] for p in o["products"]] == ["play-table", "desk", "table", "bench", "stool", "shelf", "cabinet", "bed"]
+    assert [p["id"] for p in o["products"]] == ["play-table", "desk", "table", "bench", "stool", "shelf", "cabinet", "bed",
+                                              "wall-shelf"]
     wardrobe = next(x for p in o["products"] for x in p["options"] if x["id"] == "CB-D")
     assert "rail" in wardrobe["behind_doors"] and wardrobe["controls"]["columns"] == [1, 3]
 

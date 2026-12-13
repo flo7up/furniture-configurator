@@ -18,18 +18,19 @@ const measure = (r: ModelResult, id: string) => r.measurements.find((m) => m.id 
  * Dimension lines for the design: overall size for everything, plus what matters for the product:
  * knee room under tables and desks, seat height on benches, the space between shelves.
  */
-/** `product` is the piece's family: table, seat, carcass or bed. */
+/** `product` is the piece's family: table, seat, carcass, bed or wall. */
 export function dimSpecs(r: ModelResult, product: string): DimSpec[] {
   const L = r.dimensions.length_mm * M;
   const W = r.dimensions.width_mm * M;
   const H = r.dimensions.height_mm * M;
   const g = 0.002;
   const round = r.spec?.top_shape === "round"; // one size: the diameter
+  const lift = r.hung ? r.hung.mount_height_mm * M : 0; // a wall piece hangs this high: its sizes are drawn there
   const out: DimSpec[] = [
     {
       key: "len",
-      from: new THREE.Vector3(-L / 2, g, W / 2),
-      to: new THREE.Vector3(L / 2, g, W / 2),
+      from: new THREE.Vector3(-L / 2, lift + g, W / 2),
+      to: new THREE.Vector3(L / 2, lift + g, W / 2),
       offset: new THREE.Vector3(0, 0, 0.14),
       label: `${round ? "Ø " : ""}${r.dimensions.length_mm} mm`,
     },
@@ -37,15 +38,15 @@ export function dimSpecs(r: ModelResult, product: string): DimSpec[] {
       ? []
       : [{
           key: "wid",
-          from: new THREE.Vector3(L / 2, g, W / 2),
-          to: new THREE.Vector3(L / 2, g, -W / 2),
+          from: new THREE.Vector3(L / 2, lift + g, W / 2),
+          to: new THREE.Vector3(L / 2, lift + g, -W / 2),
           offset: new THREE.Vector3(0.14, 0, 0),
           label: `${r.dimensions.width_mm} mm`,
         }]),
     {
       key: "hgt",
-      from: new THREE.Vector3(L / 2, 0, -W / 2),
-      to: new THREE.Vector3(L / 2, H, -W / 2),
+      from: new THREE.Vector3(L / 2, lift, -W / 2),
+      to: new THREE.Vector3(L / 2, lift + H, -W / 2),
       offset: new THREE.Vector3(0.14, 0, 0),
       label: product === "seat" ? `Seat ${r.dimensions.height_mm} mm` : `${r.dimensions.height_mm} mm`,
     },
@@ -74,7 +75,7 @@ export function dimSpecs(r: ModelResult, product: string): DimSpec[] {
       label: `Play surface ${Math.round(surface.value_mm)} mm`,
     });
   }
-  if (product === "carcass") {
+  if (product === "carcass" || product === "wall") {
     const shelves = r.parts
       .filter((p) => p.kind === "shelf" || p.role === "shelves")
       .sort((a, b) => a.center[2] - b.center[2]);
@@ -91,7 +92,7 @@ export function dimSpecs(r: ModelResult, product: string): DimSpec[] {
         from: new THREE.Vector3(-L * 0.22, y0, z + 0.004),
         to: new THREE.Vector3(-L * 0.22, y1, z + 0.004),
         offset: new THREE.Vector3(0, 0, 0),
-        label: `${Math.round((y1 - y0) / M)} mm between shelves`,
+        label: `${Math.round((y1 - y0) / M)} mm between ${r.parts.some((p) => p.role === "boards") ? "boards" : "shelves"}`,
         accent: true,
       });
     }
@@ -105,7 +106,7 @@ export function dimSpecs(r: ModelResult, product: string): DimSpec[] {
           from: new THREE.Vector3(L * 0.22, 0, z + 0.004),
           to: new THREE.Vector3(L * 0.22, yb, z + 0.004),
           offset: new THREE.Vector3(0, 0, 0),
-          label: `${Math.round(yb / M)} mm`,
+          label: product === "wall" ? `${Math.round(yb / M)} mm above the floor` : `${Math.round(yb / M)} mm`,
         });
       }
     }

@@ -176,6 +176,7 @@ stock_parts:
   - CN-01
   - CN-02
   - CN-17
+  - CN-48
   source: OBI listing
 - id: CP-21
   category: Consumable
@@ -246,7 +247,11 @@ stock_parts:
   - CN-11
   - CN-21
   - CN-43
-  source: Hornbach CH listings 10434668 (4 x 16), 10434391 (4 x 45 partial thread)
+  - CN-47
+  - CN-48
+  source: >-
+    Hornbach CH listings 10434668 (4 x 16), 10434391 (4 x 45 partial thread), 10434537 (4 x 30); screws for wall
+    plugs (walls.yaml) 10434409, 10434677, 10434742, 10434408, 10434139, 10434638, 7817974
 - id: CP-29
   category: Fitting
   item: Bodenträger 5 mm (shelf pins)
@@ -262,8 +267,13 @@ stock_parts:
   material_grade: Nylon plug, steel screw
   used_in:
   - CN-21
-  notes: Pick plugs that suit the wall (masonry, concrete or plasterboard)
-  source: Hornbach CH listing 8244917
+  - CN-47
+  - CN-48
+  - CN-49
+  notes: >-
+    Pick plugs that suit the wall (masonry, concrete or plasterboard). A wall shelf buys the plugs walls.yaml names
+    for its wall: fischer DuoPower 8 x 40 or 10 x 50, or the DuoTec 10 cavity anchor in plasterboard
+  source: Hornbach CH listings 8244917, 10185456, 10185457, 6199821
 
 - id: CP-31
   category: Fitting
@@ -447,6 +457,7 @@ stock_parts:
   material_grade: Beech or pine/spruce, unplaned smooth (roh)
   used_in:
   - CN-43
+  - CN-48
   source: Hornbach CH listings 7845578, 6274884, 6274885, 6274887, 5485738, 5485740
 - id: CP-52
   category: Fitting
@@ -472,3 +483,27 @@ stock_parts:
   used_in:
   - CN-44
   source: Hornbach CH listing 10485630 (Hettich)
+- id: CP-55
+  category: Fitting
+  item: Regalträger verdeckt Ø 12 x 200 mm (hidden shelf supports)
+  standard_sizes: Ø 12 mm, 200 mm long; 2 per pack, with plugs
+  material_grade: Steel, black
+  used_in:
+  - CN-46
+  source: Hornbach CH listing 6786814 (Dolle Atlas)
+- id: CP-56
+  category: Fitting
+  item: Stahlblechkonsole schwarz (shelf brackets)
+  standard_sizes: 125 x 150, 150 x 200, 200 x 250, 250 x 300, 300 x 350 mm; 25-40 kg each
+  material_grade: Pressed steel, black
+  used_in:
+  - CN-47
+  source: Hornbach CH listings 2441589, 2441636, 2441669, 2441716, 2441749 (Vormann)
+- id: CP-57
+  category: Fitting
+  item: Schrankaufhänger Ø 30 mm (recessed cabinet hangers)
+  standard_sizes: Ø 30 mm, pressed into an 11.5 mm deep hole; 15 kg each; 25 per pack
+  material_grade: Steel
+  used_in:
+  - CN-49
+  source: Hornbach CH listing 8673817 (Hettich)

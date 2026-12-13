@@ -13,13 +13,14 @@ def client():
 
 def test_catalog_lists_products_options_tiers_and_size_marks(client):
     j = client.get("/api/catalog").json()
-    assert [p["id"] for p in j["products"]] == ["play-table", "desk", "table", "bench", "stool", "shelf", "cabinet", "bed"]
+    assert [p["id"] for p in j["products"]] == ["play-table", "desk", "table", "bench", "stool", "shelf", "cabinet", "bed",
+                                              "wall-shelf"]
     assert {p["id"]: p["family"] for p in j["products"]} == {
         "play-table": "table", "desk": "table", "table": "table", "bench": "seat", "stool": "seat",
-        "shelf": "carcass", "cabinet": "carcass", "bed": "bed"}
+        "shelf": "carcass", "cabinet": "carcass", "bed": "bed", "wall-shelf": "wall"}
     assert {o["id"] for o in j["options"]} == {
         "PT-A", "PT-B", "DK-A", "DK-B", "TB-A", "BN-A", "BN-B", "BN-C", "BN-D", "SL-A", "SH-A", "SH-B",
-        "CB-A", "CB-B", "CB-C", "CB-D", "BD-A"}
+        "CB-A", "CB-B", "CB-C", "CB-D", "BD-A", "WS-A", "WS-B"}
     assert [t["id"] for t in j["tiers"]] == ["essential", "select", "premium"]
     assert any(m["size_mark"] == 2 and m["table_height_mm"] == 530 for m in j["size_marks"])
     desk = next(o for o in j["options"] if o["id"] == "DK-A")
