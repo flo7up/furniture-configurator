@@ -5,6 +5,9 @@ const base = (p: SVGProps<SVGSVGElement>) => ({
   strokeWidth: 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, ...p,
 });
 
+export const IconImage = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><circle cx="9" cy="10" r="1.6" /><path d="M20.5 15.5l-5-5-8.5 9" /></svg>
+);
 export const IconSave = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="M5 4h11l3 3v13H5z" /><path d="M8 4v5h8V4" /><path d="M8 20v-6h8v6" /></svg>
 );

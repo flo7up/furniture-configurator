@@ -90,6 +90,13 @@ CREATE TABLE IF NOT EXISTS eval_results (
     PRIMARY KEY (run_id, case_id)
 );
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS generation_images (
+    generation_id TEXT NOT NULL REFERENCES generations (id) ON DELETE CASCADE,
+    idx INTEGER NOT NULL,
+    media_type TEXT NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY (generation_id, idx)
+);
 """
 
 JSON_COLUMNS = {"start_spec", "final_spec", "design", "steps", "usage", "scores", "reasons", "expectations",
@@ -155,14 +162,35 @@ class Store:
                   "origin": rec.get("origin") or "chat", "reply": rec.get("reply") or "",
                   "steps": rec.get("steps") or [], "usage": rec.get("usage") or {}, "error": rec.get("error") or ""}
         args = tuple(json.dumps(values.get(c)) if c in JSON_COLUMNS else values.get(c) for c in cols)
-        self._x(f"INSERT INTO generations ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})", args)
+        images = rec.get("images") or []
+        with self._lock, self._db:
+            self._db.execute(f"INSERT INTO generations ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                             args)
+            # Reference images (small previews) live in their own table so listing generations stays light.
+            self._db.executemany(
+                "INSERT INTO generation_images (generation_id, idx, media_type, data) VALUES (?, ?, ?, ?)",
+                [(gid, i, img["media_type"], img["data"]) for i, img in enumerate(images)])
         return gid
+
+    def images(self, gid: str) -> list[dict[str, str]]:
+        """The reference images the person attached to this generation's message: {media_type, data}."""
+        return self._q("SELECT media_type, data FROM generation_images WHERE generation_id = ? ORDER BY idx", (gid,))
+
+    def _image_counts(self, gids: list[str]) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for i in range(0, len(gids), 500):
+            chunk = gids[i:i + 500]
+            for r in self._q(f"SELECT generation_id, COUNT(*) AS n FROM generation_images WHERE generation_id IN "
+                             f"({', '.join('?' * len(chunk))}) GROUP BY generation_id", tuple(chunk)):
+                counts[r["generation_id"]] = r["n"]
+        return counts
 
     def generation(self, gid: str) -> dict[str, Any] | None:
         rows = self._q("SELECT * FROM generations WHERE id = ?", (gid,))
         if not rows:
             return None
         gen = rows[0]
+        gen["images"] = self.images(gid)
         gen["ratings"] = self._ratings([gid]).get(gid, [])
         gen["earlier"] = [r["brief"] for r in self._q(
             "SELECT brief FROM generations WHERE conversation_id = ? AND turn < ? ORDER BY turn",
@@ -257,6 +285,7 @@ class Store:
     def _scored(self, gens: list[dict[str, Any]], criteria: Criteria) -> list[dict[str, Any]]:
         """Each generation with its people's and Claude's scores, thumbs and comments."""
         ratings = self._ratings([g["id"] for g in gens])
+        image_counts = self._image_counts([g["id"] for g in gens])
         out = []
         for g in gens:
             rs = ratings.get(g["id"], [])
@@ -275,6 +304,7 @@ class Store:
                 "people_score": _avg(p_scores), "claude_score": _avg(c_scores),
                 "thumbs": {"up": sum(r["thumb"] == 1 for r in people), "down": sum(r["thumb"] == -1 for r in people)},
                 "rated": bool(people), "comments": [r["comment"] for r in people if r["comment"]],
+                "image_count": image_counts.get(g["id"], 0),
                 "_people": people, "_claude": claude,
             })
         return out

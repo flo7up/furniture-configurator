@@ -38,6 +38,7 @@ from typing import Any
 from ..catalog import Catalog
 from ..provider import credentials_hint, fallback_args, make_client, provider_name
 from ..spec import DesignSpec
+from . import references
 from .team import (
     ADVICE_SCHEMA,
     AGENTS,
@@ -82,6 +83,7 @@ How to work:
 - Prefer solid wood. When you present a design, give the cost levels (essential, select, premium) with their totals; the person chooses.
 - Only for what no tool can come close to (upholstery, metalwork, a wardrobe, a bed) say so plainly, offer the closest piece it can build, and note the wish.
 - The person may also change the design by hand; an <editor_state> block in their message then shows what they have open now. Work from that.
+- The person can attach photos or sketches as a reference: a piece they like, a drawing with sizes, the spot where it will stand. Take from the image what the catalog can build: the kind of piece, its proportions, open or closed storage, leg and top shapes, rounded corners, handles, the wood tone or paint colour, and any sizes written on a sketch. A photo has no scale: estimate sizes from things of known size in it (a door, a chair seat about 45 cm high, a person) and say they are estimates, unless the person gives sizes. Build the closest piece from solid wood with the catalog's parts, then say in one or two sentences what you took from the image and what differs (metal legs become wooden ones, a veneered board becomes solid wood). Use people in a photo only to judge scale. The review team does not see images: put what matters from the reference into the brief you give review_with_team.
 - The person can click a part in the 3D view. A <selected_part> block then names it, and "this", "it" or "the leg" in their message mean that part. A part's size comes from the input that drives it (a leg's length from the size mark, a top's length from length_mm), and parts of a group change together: say so when a change reaches more than the part they picked, such as all four legs. Your own parts change with add_part (same id) or remove_own.
 
 Writing: the person is a home builder, not an engineer. Reply in their language, in a few short sentences or a short list; no headings and no tables. Give sizes in cm in prose (120 x 60 cm, 73 cm high). Say "checked against the project's safety rules", never that something complies with a standard. Prices are indicative, in CHF, from Swiss DIY stores."""
@@ -278,13 +280,23 @@ class Assistant:
     async def chat(
         self, conversation_id: str | None, message: str, spec: dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None, part: str | None = None,
+        images: list[dict[str, Any]] | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Run one user turn; yields events until `done`. `meta` tags the stored generation (eval runs);
-        `part` is the part the person selected in the 3D view, if any."""
+        `part` is the part the person selected in the 3D view, if any; `images` are reference images
+        ({media_type, data, thumb}, base64), checked with references.check."""
         conv = self.conversation(conversation_id)
+        images = list(images or [])
         yield {"type": "start", "conversation_id": conv.id, "model": self.model}
         if conv.lock.locked():
             yield {"type": "error", "message": "Still working on your previous message."}
+            yield {"type": "done"}
+            return
+        if images and references.count(conv.messages) + len(images) > references.MAX_PER_CONVERSATION:
+            yield {"type": "error", "message": (
+                f"This chat already holds {references.count(conv.messages)} reference images and keeps at most "
+                f"{references.MAX_PER_CONVERSATION}. Start a new chat to show more, or send the message without "
+                "images.")}
             yield {"type": "done"}
             return
         generation = None
@@ -294,14 +306,14 @@ class Assistant:
             conv.turn_start = None
             queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
             conv.session.on_event = queue.put_nowait
-            task = asyncio.create_task(self._turn(conv, message, spec, queue.put_nowait, part))
+            task = asyncio.create_task(self._turn(conv, message, spec, queue.put_nowait, part, images))
             task.add_done_callback(lambda _: queue.put_nowait(None))
             try:
                 while (event := await queue.get()) is not None:
                     conv.log.observe(event)
                     yield event
                 await task
-                generation = self._record(conv, message, meta)
+                generation = self._record(conv, message, meta, images)
             finally:
                 if not task.done():
                     task.cancel()
@@ -315,7 +327,8 @@ class Assistant:
             yield {"type": "generation", "id": generation}
         yield {"type": "done"}
 
-    def _record(self, conv: Conversation, message: str, meta: dict[str, Any] | None) -> str | None:
+    def _record(self, conv: Conversation, message: str, meta: dict[str, Any] | None,
+                images: list[dict[str, Any]] | None = None) -> str | None:
         """Store the finished turn as a generation. A storage failure never breaks the chat."""
         if self.store is None:
             return None
@@ -323,7 +336,9 @@ class Assistant:
             start = conv.turn_start
             gid = self.store.record_generation({
                 "conversation_id": conv.id, "turn": conv.turns, "model": self.model,
-                "fingerprint": self.prompt_version(), "brief": message.strip()[:4000],
+                "fingerprint": self.prompt_version(),
+                "brief": message.strip()[:4000] or ("(reference image only)" if images else ""),
+                "images": references.previews(images or []),
                 "reply": conv.log.text.strip(), "start_spec": start.model_dump() if start else None,
                 "final_spec": conv.session.spec.model_dump(), "design": summary(conv.session.current()),
                 "steps": conv.log.steps, "usage": conv.log.usage,
@@ -371,11 +386,11 @@ class Assistant:
         conv.known_spec = None
 
     async def _turn(self, conv: Conversation, message: str, spec: dict[str, Any] | None, emit: Any,
-                    part: str | None = None) -> None:
+                    part: str | None = None, images: list[dict[str, Any]] | None = None) -> None:
         self._trim(conv)
         start = len(conv.messages)
         try:
-            await self._run(conv, message, spec, emit, part)
+            await self._run(conv, message, spec, emit, part, images)
         except asyncio.CancelledError:
             # Stopped by the person: keep what the team changed; the browser sends it with the next message.
             self._rollback(conv, start)
@@ -395,7 +410,7 @@ class Assistant:
         conv.known_spec = None
 
     def _user_content(self, conv: Conversation, message: str, spec: dict[str, Any] | None,
-                      part: str | None = None) -> list[dict[str, Any]]:
+                      part: str | None = None, images: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
         content: list[dict[str, Any]] = []
         if spec:
             try:
@@ -417,7 +432,13 @@ class Assistant:
                     **({"own": True, "own_id": found["id"].removeprefix("x-")} if found.get("custom") else {}),
                 }
                 content.append({"type": "text", "text": f"<selected_part>{json.dumps(selected)}</selected_part>"})
-        content.append({"type": "text", "text": message.strip()[:4000] or "(empty message)"})
+        if images:
+            # Images go right before the person's words, so "this" and "like the photo" read naturally.
+            content.extend(references.blocks(images))
+            text = message.strip()[:4000] or "(No words, only the reference image above.)"
+        else:
+            text = message.strip()[:4000] or "(empty message)"
+        content.append({"type": "text", "text": text})
         return content
 
     @staticmethod
@@ -429,8 +450,8 @@ class Assistant:
         return True
 
     async def _run(self, conv: Conversation, message: str, spec: dict[str, Any] | None, emit: Any,
-                   part: str | None = None) -> None:
-        content = self._user_content(conv, message, spec, part)
+                   part: str | None = None, images: list[dict[str, Any]] | None = None) -> None:
+        content = self._user_content(conv, message, spec, part, images)
         conv.session.current()
         conv.turn_start = conv.session.spec
         conv.messages.append({"role": "user", "content": content})

@@ -5,7 +5,8 @@ POST /api/design     DesignSpec -> parts, joints, shopping list, cost tiers, bui
 POST /api/part       a clicked part: what can change, suggestions (part_edits.inspect)
 POST /api/part/preview  what one change to a part does, with every way to apply it (part_edits.preview)
 GET  /api/assistant  whether the chat design assistant can run here, its model and agents
-POST /api/chat       one chat turn with the design assistant, streamed as server-sent events
+POST /api/chat       one chat turn with the design assistant, streamed as server-sent events; the
+                     message can carry up to 4 reference images (see assistant/references.py)
 /api/quality/...     ratings, criteria, generations and eval runs (see quality_api)
 GET  /healthz        liveness probe
 The built web app (web/dist) is served at / when present.
@@ -23,13 +24,14 @@ import os
 from collections.abc import AsyncIterator
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .assistant import references
 from .catalog import Catalog
 from .design import build, to_json
 from .evals.store import Store, data_dir
@@ -147,11 +149,20 @@ def catalog_json(cat: Catalog) -> dict:
     }
 
 
+class ChatImage(BaseModel):
+    """A reference image, scaled down in the browser: base64 without the data: prefix."""
+
+    media_type: Literal["image/jpeg", "image/png", "image/webp", "image/gif"]
+    data: str = Field(max_length=references.b64_length(references.MAX_IMAGE_BYTES))
+    thumb: str | None = Field(default=None, max_length=references.b64_length(references.MAX_THUMB_BYTES))
+
+
 class ChatRequest(BaseModel):
     conversation_id: str | None = Field(default=None, max_length=64)
     message: str = Field(max_length=4000)
     spec: dict[str, Any] | None = None
     part: str | None = Field(default=None, max_length=64)  # the part selected in the 3D view
+    images: list[ChatImage] = Field(default_factory=list, max_length=references.MAX_PER_MESSAGE)
 
 
 class PartRequest(BaseModel):
@@ -180,6 +191,17 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
     state: dict[str, Any] = {"assistant": assistant, "store": store}
     guard = ChatGuard(data_dir())
     install_access_gate(app)
+
+    @app.middleware("http")
+    async def limit_chat_body(request: Request, call_next: Any) -> Any:
+        # Refuse an oversized chat message before reading it; the browser scales images down well below this.
+        if request.url.path == "/api/chat":
+            length = request.headers.get("content-length", "")
+            if length.isdigit() and int(length) > references.MAX_CHAT_BODY:
+                return JSONResponse({"detail": "The message is too large. Attach fewer or smaller images."},
+                                    status_code=413)
+        return await call_next(request)
+
     if assistant is not None and hasattr(assistant, "on_usage"):
         assistant.on_usage = guard.record
 
@@ -248,7 +270,12 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
 
     @app.post("/api/chat")
     async def post_chat(req: ChatRequest, request: Request) -> StreamingResponse:
-        refusal = guard.refuse(request)
+        images = [i.model_dump() for i in req.images]
+        try:
+            references.check(images)
+            refusal = guard.refuse(request)  # a refused image does not count against the visitor's hourly limit
+        except references.ImageError as e:
+            refusal = str(e)
 
         async def events() -> AsyncIterator[str]:
             if refusal:
@@ -262,7 +289,9 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
                     yield sse({"type": "error", "message": info["reason"]})
                     yield sse({"type": "done"})
                     return
-                async for event in get_assistant().chat(req.conversation_id, req.message, req.spec, part=req.part):
+                chat = get_assistant().chat(req.conversation_id, req.message, req.spec, part=req.part,
+                                            images=images)
+                async for event in chat:
                     yield sse(event)
             except ImportError:
                 yield sse({"type": "error", "message": "Install the api extra to use the design assistant."})
