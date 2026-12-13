@@ -4,6 +4,11 @@ All three are off unless their environment variable is set, so `fc serve` on a l
 
 FC_ACCESS_CODE        visitors enter this code once (or open a link with ?access=<code>); a cookie
                       remembers it for 30 days. Every page and API route needs it except /healthz.
+FC_ACCESS_SCOPE=chat  only the design chat and the Quality API need the code; the designer, its 3D view,
+                      the build guide and the prices are open to everyone (and cost no Claude tokens).
+FC_ACCESS_HELP_URL    where visitors without a code can ask for one (shown next to the locked chat).
+FC_VERIFY_META        site-ownership tags for the app's page, as name=content pairs separated by commas
+                      (for example shipscreener-verify=<token>); each becomes a <meta> tag in <head>.
 FC_DAILY_BUDGET_USD   chat turns stop for the rest of the UTC day once Claude usage reaches this
                       estimate in US dollars. The ledger is a small JSON file in FC_DATA_DIR (or data/),
                       so it survives restarts when that folder is on persistent storage.
@@ -21,6 +26,7 @@ import hmac
 import html
 import json
 import os
+import re
 import threading
 import time
 from collections import defaultdict, deque
@@ -35,6 +41,11 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 COOKIE = "fc_access"
 COOKIE_DAYS = 30
 OPEN_PATHS = {"/healthz", "/access"}
+# With FC_ACCESS_SCOPE=chat only these need the code: the chat (it spends Claude tokens) and the stored
+# conversations, ratings and eval runs behind the Quality page.
+CHAT_PATHS = ("/api/chat", "/api/quality")
+LOCKED_REASON = ("This demo keeps the chat private for now. Without a code you can still design every piece "
+                 "by hand, see it in 3D, and get its prices and build guide.")
 
 # US$ per million tokens: (input, output). Cache writes cost 1.25x input, cache reads 0.1x input.
 PRICES: dict[str, tuple[float, float]] = {
@@ -69,6 +80,24 @@ def access_code() -> str:
     return os.environ.get("FC_ACCESS_CODE", "").strip()
 
 
+def access_scope() -> str:
+    """"chat" when only the chat needs the code, otherwise "all"."""
+    return "chat" if os.environ.get("FC_ACCESS_SCOPE", "").strip().lower() == "chat" else "all"
+
+
+def access_help_url() -> str | None:
+    url = os.environ.get("FC_ACCESS_HELP_URL", "").strip()
+    return url if url.startswith("https://") else None
+
+
+def needs_code(path: str) -> bool:
+    if path in OPEN_PATHS:
+        return False
+    if access_scope() == "chat":
+        return any(path == p or path.startswith(p + "/") for p in CHAT_PATHS)
+    return True
+
+
 def cookie_value(code: str) -> str:
     return hashlib.sha256(f"fc-access:{code}".encode()).hexdigest()
 
@@ -76,6 +105,12 @@ def cookie_value(code: str) -> str:
 def has_access(request: Request, code: str) -> bool:
     given = request.cookies.get(COOKIE, "")
     return bool(given) and hmac.compare_digest(given, cookie_value(code))
+
+
+def chat_locked(request: Request) -> bool:
+    """True when this visitor would need the access code to chat."""
+    code = access_code()
+    return bool(code) and not has_access(request, code)
 
 
 def code_matches(given: str, code: str) -> bool:
@@ -108,20 +143,33 @@ ACCESS_PAGE = """<!doctype html>
   button {{ width: 100%; padding: 10px; font: inherit; border: 0; border-radius: 10px; background: #2b2620;
            color: #fff; cursor: pointer; }}
   .error {{ color: #a33; font-size: 14px; margin: -4px 0 12px; }}
+  a {{ color: #6b6259; }}
+  .links {{ margin: 16px 0 0; font-size: 14px; text-align: center; }}
 </style></head>
 <body><form method="post" action="/access">
   <h1>Furniture configurator</h1>
-  <p>This demo is private. Enter the access code you were given.</p>
+  <p>{lead}</p>
   <input type="hidden" name="next" value="{next}">
   <input name="code" type="password" autocomplete="current-password" placeholder="Access code" autofocus required>
-  {error}<button type="submit">Open the configurator</button>
+  {error}<button type="submit">{button}</button>{links}
 </form></body></html>"""
 
 
 def access_page(next_path: str, error: str = "", status: int = 401) -> HTMLResponse:
     error_html = f'<div class="error">{html.escape(error, quote=False)}</div>' if error else ""
-    return HTMLResponse(ACCESS_PAGE.format(next=html.escape(safe_next(next_path)), error=error_html),
-                        status_code=status, headers={"Cache-Control": "no-store"})
+    if access_scope() == "chat":
+        lead = "The design chat on this demo is private. Enter the access code you were given."
+        button = "Open the chat"
+        links = ['<a href="/">Design by hand without a code</a>']
+        if help_url := access_help_url():
+            links.append(f'<a href="{html.escape(help_url)}" rel="noopener">Ask for a code</a>')
+        links_html = f'<p class="links">{" · ".join(links)}</p>'
+    else:
+        lead = "This demo is private. Enter the access code you were given."
+        button, links_html = "Open the configurator", ""
+    page = ACCESS_PAGE.format(next=html.escape(safe_next(next_path)), error=error_html, lead=lead,
+                              button=button, links=links_html)
+    return HTMLResponse(page, status_code=status, headers={"Cache-Control": "no-store"})
 
 
 def install_access_gate(app: FastAPI) -> None:
@@ -131,15 +179,17 @@ def install_access_gate(app: FastAPI) -> None:
     async def gate(request: Request, call_next: Any) -> Response:
         code = access_code()
         path = request.url.path
-        if not code or path in OPEN_PATHS or has_access(request, code):
+        if not code or path in OPEN_PATHS:
             return await call_next(request)
         given = request.query_params.get("access")
-        if given is not None and code_matches(given, code):
+        if given is not None and code_matches(given, code) and not has_access(request, code):
             rest = [(k, v) for k, v in request.query_params.multi_items() if k != "access"]
             target = path + (f"?{urlencode(rest)}" if rest else "")
             response = RedirectResponse(target, status_code=303)
             set_access_cookie(response, request, code)
             return response
+        if not needs_code(path) or has_access(request, code):
+            return await call_next(request)
         if path.startswith("/api/"):
             return JSONResponse({"detail": "Access code required"}, status_code=401)
         query = request.url.query
@@ -165,6 +215,24 @@ def install_access_gate(app: FastAPI) -> None:
         response = RedirectResponse(next_path, status_code=303)
         set_access_cookie(response, request, code)
         return response
+
+
+# -- site verification -----------------------------------------------------------------------------------
+
+def verification_meta() -> str:
+    """<meta> tags from FC_VERIFY_META, for directories and search consoles that check who runs a site."""
+    tags = []
+    for pair in os.environ.get("FC_VERIFY_META", "").split(","):
+        name, sep, content = pair.partition("=")
+        name, content = name.strip(), content.strip()
+        if sep and re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", name) and content and len(content) <= 256:
+            tags.append(f'<meta name="{name}" content="{html.escape(content)}">')
+    return "".join(tags)
+
+
+def with_verification_meta(page: str) -> str:
+    tags = verification_meta()
+    return page.replace("</head>", tags + "</head>", 1) if tags else page
 
 
 # -- spend and rate limits ----------------------------------------------------------------------------

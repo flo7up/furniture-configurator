@@ -100,6 +100,9 @@ All settings are environment variables; none are needed for a local run.
 | `FC_OWNER_KEY` | key for owner actions on the Quality page; set it whenever other machines can reach the server |
 | `FC_AUTOGRADE=1` | have Claude grade every new reply in the background (costs API credits) |
 | `FC_ACCESS_CODE` | visitors must enter this code first (for a public demo) |
+| `FC_ACCESS_SCOPE=chat` | only the chat and the Quality page need the access code; the designer is open to everyone |
+| `FC_ACCESS_HELP_URL` | where visitors can ask for an access code (a link next to the locked chat) |
+| `FC_VERIFY_META` | site-ownership `<meta>` tags for the page, as `name=content` pairs separated by commas |
 | `FC_DAILY_BUDGET_USD` | pause the chat for the rest of the UTC day once estimated Claude spend reaches it |
 | `FC_CHAT_PER_HOUR` | chat turns per visitor per hour |
 | `FC_TRUST_PROXY=1` | take the visitor's address from `X-Forwarded-For` behind a reverse proxy |

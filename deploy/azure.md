@@ -26,6 +26,9 @@ repository: they belong in your shell, in Container App secrets or in an `app.ya
 | `ANTHROPIC_FOUNDRY_RESOURCE` | the Foundry account name (`https://<foundry-account>.services.ai.azure.com`) |
 | `AZURE_CLIENT_ID` | client id of the managed identity (so azure-identity picks it) |
 | `FC_ACCESS_CODE` | secret: the code visitors enter; `https://<app>/?access=<code>` signs in with one click |
+| `FC_ACCESS_SCOPE` | optional, `chat`: the designer is open to everyone and only the chat (Claude spend) and the Quality page need the code |
+| `FC_ACCESS_HELP_URL` | optional: where visitors can ask for a code, for example the repository's issues page |
+| `FC_VERIFY_META` | optional: site-ownership tags such as `shipscreener-verify=<token>`; set them with `az containerapp update --set-env-vars`, no rebuild needed |
 | `FC_OWNER_KEY` | secret: unlocks owner actions on the Quality page |
 | `FC_DAILY_BUDGET_USD` | for example `5`: chat pauses for the rest of the UTC day once estimated Claude spend reaches it |
 | `FC_CHAT_PER_HOUR` | `30`: chat turns per visitor per hour |

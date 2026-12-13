@@ -16,6 +16,10 @@ export interface AssistantStatus {
   model: string | null;
   reason: string;
   agents: AgentInfo[];
+  /** The server is set up, but this visitor needs the access code to chat (FC_ACCESS_SCOPE=chat). */
+  locked?: boolean;
+  /** Where to ask for an access code. */
+  access_help?: string | null;
 }
 
 export interface PinnedNote {
