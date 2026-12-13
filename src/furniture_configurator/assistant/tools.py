@@ -1160,6 +1160,7 @@ def offer_choices(session: DesignSession, args: dict[str, Any]) -> tuple[dict[st
     told: list[dict[str, Any]] = []
     left_out: list[dict[str, str]] = []
     seen: dict[str, str] = {}
+    now: str | None = None  # the card that is the design as it stands
     for i, c in enumerate(raw[:MAX_CHOICES]):
         label = str(c.get("label") or "").strip()[:40] if isinstance(c, dict) else ""
         try:
@@ -1194,6 +1195,12 @@ def offer_choices(session: DesignSession, args: dict[str, Any]) -> tuple[dict[st
         # naming the fitting or finish the piece already has changes the spec, not the piece: the current one
         same_finish = (base.get("finish") or {}).get("id") == (result.get("finish") or {}).get("id")
         current = not patch or (not changed and same_finish and not delta)
+        if current and now is not None:
+            # a second card for the piece as it stands would be marked "now" too: one says it
+            left_out.append({"label": label, "reason": f"builds the same piece as the design now ({now})"})
+            continue
+        if current:
+            now = label
         cards.append({
             "id": f"c{len(cards) + 1}", "label": label, "why": str(c.get("why") or "").strip()[:160],
             "patch": patch, "revert": revert, "spec": result["spec"], "current": current,

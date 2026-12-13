@@ -41,6 +41,22 @@ def session(cat: Any, **spec: Any) -> DesignSession:
     return s
 
 
+def test_only_one_card_stands_for_the_design_as_it_is(cat: Any) -> None:
+    # "as wide as fits" when the drawers already are: the same piece as now, so it is not a second "now" card
+    events: list[dict[str, Any]] = []
+    s = session(cat, option="PT-A", length_mm=1000, drawers=2, drawer_align="sides")
+    s.on_event = events.append
+    update = {"tool": "update_design"}
+    reply = run_tool(s, "offer_choices", {"question": "How big should the drawers be?", "choices": [
+        {"label": "Flat (now)", "why": "", **update, "input": {"drawer_height_mm": 60}},
+        {"label": "Wider", "why": "", **update, "input": {"drawer_width_mm": -1}},
+        {"label": "Narrower", "why": "", **update, "input": {"drawer_width_mm": 200}},
+    ]})
+    cards = events[0]["choices"]
+    assert [(c["label"], c["current"]) for c in cards] == [("Flat (now)", True), ("Narrower", False)]
+    assert reply["left_out"] == [{"label": "Wider", "reason": "builds the same piece as the design now (Flat (now))"}]
+
+
 def test_cards_show_each_choice_without_changing_the_design(cat: Any) -> None:
     events: list[dict[str, Any]] = []
     s = session(cat, option="PT-A", length_mm=1000, drawers=2)

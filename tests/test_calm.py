@@ -119,7 +119,7 @@ def test_each_specialist_leaves_one_note() -> None:
 
 
 def test_the_lead_is_told_to_be_brief_offer_next_steps_and_review_on_request() -> None:
-    assert "about 60 words" in SYSTEM
+    assert "at most 60 words" in SYSTEM
     assert 'starting with ">> "' in SYSTEM
     assert "needs no team review" in SYSTEM
     assert 'never an id (PT-A, CN-33, SF-04) or "size mark"' in SYSTEM
