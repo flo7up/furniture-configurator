@@ -26,6 +26,13 @@ export const IconCube = (p: SVGProps<SVGSVGElement>) => (
 export const IconRuler = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><rect x="3" y="8" width="18" height="8" rx="1" /><path d="M7 8v3M11 8v4M15 8v3M19 8v4" /></svg>
 );
+export const IconEye = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.8" /></svg>
+);
+/** A plan: a sheet with a size line and a figure beside it. */
+export const IconPlan = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M3.5 19.5h11M3.5 17.5v4M14.5 17.5v4" /><rect x="3.5" y="5" width="11" height="9" rx="1" /><circle cx="19" cy="7" r="1.6" /><path d="M19 9.5v5.5M17 21l2-6 2 6M17 12h4" /></svg>
+);
 export const IconChair = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="M6 11h12M7 11v9M17 11v9M7 15h10" /></svg>
 );

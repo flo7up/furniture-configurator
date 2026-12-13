@@ -67,6 +67,8 @@ interface Props {
   editableDims?: string;
   /** A size label was tapped; `at` is the label's place on the page. */
   onDimEdit?: (key: string, at: DOMRect) => void;
+  /** Show a part's name and size when the mouse rests on it (the Plan mode). A tap still selects it. */
+  tips?: boolean;
 }
 
 const NO_PINS: Pin[] = [];
@@ -157,6 +159,8 @@ export interface SceneLabel {
   part?: string; // follow a part as it moves
   cls: string;
   content: React.ReactNode;
+  /** Placed by TipPlacer beside its part, not on it. */
+  beside?: boolean;
 }
 
 /**
@@ -174,6 +178,7 @@ function LabelProjector({
   useFrame(({ camera, size }) => {
     camera.updateMatrixWorld(); // the camera may have moved earlier in this frame
     for (const l of labels) {
+      if (l.beside) continue;
       const el = nodes.current.get(l.key);
       if (!el) continue;
       const p = l.part ? live.current.position.get(l.part) : l.pos;
@@ -187,6 +192,117 @@ function LabelProjector({
       el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
       el.style.visibility = behind ? "hidden" : "visible";
     }
+  });
+  return null;
+}
+
+// ---- a part's details, beside the part --------------------------------------------------------------
+
+/** How long the mouse rests on a part before its details come up (ms). */
+const TIP_DELAY = 450;
+/** After a tip goes away, the next part's comes up at once for this long (ms): moving along the piece. */
+const TIP_WARM = 600;
+/** Strips at the top and foot of the stage where its tools and summary float (two rows of tools on a narrow stage). */
+const TIP_SAFE_TOP = 64;
+const TIP_SAFE_TOP_NARROW = 106;
+const NARROW_STAGE = 780; // styles.css moves the camera row under the other tools here
+const TIP_SAFE_BOTTOM = 66;
+const TIP_GAP = 12;
+const TIP_MARGIN = 8;
+
+export interface PointerInfo {
+  x: number; // page coordinates
+  y: number;
+  touch: boolean;
+}
+
+type Side = "above" | "below" | "right" | "left" | "near";
+
+/**
+ * Puts a part's tip next to the part on the screen, never over it: above it if there is room, else
+ * below, to the right or to the left, near where the mouse came in. It keeps its side while that
+ * side still fits, so it does not jump about when the view turns.
+ */
+function TipPlacer({
+  part, labelKey, nodes, anchor,
+}: {
+  part: string;
+  labelKey: string;
+  nodes: MutableRefObject<Map<string, HTMLDivElement>>;
+  /** Where the mouse was when the tip came up, in page coordinates. */
+  anchor: MutableRefObject<PointerInfo | null>;
+}) {
+  const scene = useThree((s) => s.scene);
+  const mesh = useRef<THREE.Object3D | null>(null);
+  const side = useRef<Side | null>(null);
+  const box = useMemo(() => new THREE.Box3(), []);
+  const v = useMemo(() => new THREE.Vector3(), []);
+  useEffect(() => {
+    side.current = null;
+    mesh.current = null;
+  }, [part]);
+  useFrame(({ camera, size, gl }) => {
+    const el = nodes.current.get(labelKey);
+    if (!el) return;
+    if (!mesh.current || !mesh.current.parent) {
+      mesh.current = null;
+      scene.traverse((o) => {
+        if (!mesh.current && o.userData.part === part) mesh.current = o;
+      });
+    }
+    const m = mesh.current;
+    if (!m) return;
+    camera.updateMatrixWorld();
+    m.updateWorldMatrix(true, false);
+    box.setFromObject(m);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < 8; i++) {
+      v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(camera);
+      if (v.z > 1) continue; // a corner behind the camera
+      const x = ((v.x + 1) / 2) * size.width;
+      const y = ((1 - v.y) / 2) * size.height;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+    }
+    if (x0 === Infinity) {
+      el.style.visibility = "hidden";
+      return;
+    }
+    const W = size.width;
+    const H = size.height;
+    const safeTop = W <= NARROW_STAGE ? TIP_SAFE_TOP_NARROW : TIP_SAFE_TOP;
+    x0 = Math.max(0, x0);
+    y0 = Math.max(0, y0);
+    x1 = Math.min(W, x1);
+    y1 = Math.min(H, y1);
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const rect = gl.domElement.getBoundingClientRect();
+    const a = anchor.current;
+    const ax = Math.min(x1, Math.max(x0, a ? a.x - rect.left : (x0 + x1) / 2));
+    const ay = Math.min(y1, Math.max(y0, a ? a.y - rect.top : (y0 + y1) / 2));
+    const clampX = (x: number) => Math.min(W - w - TIP_MARGIN, Math.max(TIP_MARGIN, x));
+    const clampY = (y: number) => Math.min(H - TIP_SAFE_BOTTOM - h, Math.max(safeTop, y));
+    const spots: Record<Side, [number, number] | null> = {
+      above: y0 - TIP_GAP - h >= safeTop ? [clampX(ax - w / 2), y0 - TIP_GAP - h] : null,
+      below: y1 + TIP_GAP + h <= H - TIP_SAFE_BOTTOM ? [clampX(ax - w / 2), y1 + TIP_GAP] : null,
+      right: x1 + TIP_GAP + w <= W - TIP_MARGIN ? [x1 + TIP_GAP, clampY(ay - h / 2)] : null,
+      left: x0 - TIP_GAP - w >= TIP_MARGIN ? [x0 - TIP_GAP - w, clampY(ay - h / 2)] : null,
+      // a part that fills the view: beside the mouse, on the side away from the part's middle
+      near: [
+        clampX(ax < (x0 + x1) / 2 ? ax - w - 18 : ax + 18),
+        clampY(ay < (y0 + y1) / 2 ? ay - h - 18 : ay + 18),
+      ],
+    };
+    const order: Side[] = ["above", "below", "right", "left", "near"];
+    const keep = side.current && spots[side.current] ? side.current : null;
+    const pick = keep ?? order.find((s) => spots[s])!;
+    side.current = pick;
+    const [x, y] = spots[pick]!;
+    el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+    el.style.visibility = "visible";
   });
   return null;
 }
@@ -579,6 +695,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
   {
     result, product, connections, view, dims, pair, hovered, selected, onHover, onSelect, stale, camera, frameKey,
     insetTop = 0, insetBottom = 0, pins = NO_PINS, figures = NO_FIGURES, room = null, editableDims = "", onDimEdit,
+    tips = false,
   },
   ref,
 ) {
@@ -607,6 +724,50 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
     return () => clearTimeout(t);
   }, [problem]);
   const live = useRef<LiveState>({ factor: new Map(), position: new Map(), lift: 0 });
+
+  // A part's details come up after the mouse has rested on it a moment, and never while the view is
+  // being turned, for a part already open in the part pane, or for a finger (a tap opens the pane).
+  const pointer = useRef<PointerInfo>({ x: 0, y: 0, touch: false });
+  const tipAnchor = useRef<PointerInfo | null>(null);
+  const [pressed, setPressed] = useState(false);
+  const [tip, setTip] = useState<string | null>(null);
+  const tipNow = useRef<string | null>(null);
+  const warmUntil = useRef(0);
+  useEffect(() => {
+    const want = tips && hovered && hovered !== selected && !pressed && !pointer.current.touch ? hovered : null;
+    const show = (id: string | null) => {
+      if (tipNow.current && !id) warmUntil.current = performance.now() + TIP_WARM;
+      if (id) tipAnchor.current = { ...pointer.current };
+      tipNow.current = id;
+      setTip(id);
+    };
+    if (!want) {
+      show(null);
+      return;
+    }
+    if (want === tipNow.current) return;
+    const quick = tipNow.current !== null || performance.now() < warmUntil.current;
+    if (quick) {
+      show(want);
+      return;
+    }
+    const t = window.setTimeout(() => show(want), TIP_DELAY);
+    return () => window.clearTimeout(t);
+  }, [tips, hovered, selected, pressed]);
+  useEffect(() => {
+    if (!pressed) return;
+    const up = () => setPressed(false);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    return () => {
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+    };
+  }, [pressed]);
+  const notePointer = (e: React.PointerEvent) => {
+    pointer.current = { x: e.clientX, y: e.clientY, touch: e.pointerType === "touch" };
+  };
+
   const assembled = view.explode < 0.05;
   const showDims = dims && assembled;
   const ghost = useMemo(() => ghostFor(result, product), [result, product]);
@@ -706,7 +867,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
     }
     if (view.labels) {
       for (const id of view.focus) {
-        if (id === hovered || !partsById.has(id)) continue;
+        if (id === tip || !partsById.has(id)) continue;
         out.push({ key: `tag-${id}`, part: id, cls: "tag", content: partsById.get(id)!.label });
       }
     }
@@ -729,11 +890,12 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
         ),
       });
     }
-    const h = hovered ? partsById.get(hovered) : undefined;
+    const h = tip ? partsById.get(tip) : undefined;
     if (h) {
       out.push({
         key: `tip-${h.id}`,
         part: h.id,
+        beside: true,
         cls: "tip",
         content: (
           <>
@@ -748,13 +910,20 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
       });
     }
     return out;
-  }, [specs, showGhost, ghost, placed, view.labels, view.focus, hovered, partsById, pins, editableDims]);
+  }, [specs, showGhost, ghost, placed, view.labels, view.focus, tip, partsById, pins, editableDims]);
   const labelNodes = useRef(new Map<string, HTMLDivElement>());
   const wallZ = !showRoom && wallMode(product) !== "none" ? -(result.dimensions.width_mm * M) / 2 : null;
   const span = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
 
   return (
-    <div className={stale ? "viewer stale" : "viewer"}>
+    <div
+      className={stale ? "viewer stale" : "viewer"}
+      onPointerMoveCapture={notePointer}
+      onPointerDownCapture={(e) => {
+        notePointer(e);
+        setPressed(true);
+      }}
+    >
       <GlBoundary
         key={attempt}
         onError={(error) => {
@@ -847,6 +1016,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
         )}
         {frame && room && <Room look={room} frame={frame} />}
         <LabelProjector labels={labels} nodes={labelNodes} live={live} />
+        {tip && partsById.has(tip) && <TipPlacer part={tip} labelKey={`tip-${tip}`} nodes={labelNodes} anchor={tipAnchor} />}
         {!frame && <Floor radius={Math.max(2.2, span * 1.6)} />}
         {!safe && (
         <ContactShadows

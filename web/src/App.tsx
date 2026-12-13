@@ -28,9 +28,10 @@ import { figureSpecs, FiguresMenu, loadFigureChoice, type FigureChoice } from ".
 import { GuidePanel } from "./ui/GuidePanel";
 import {
   IconChair, IconChart, IconCheck, IconClose, IconCube, IconDrawer, IconExplode, IconFolder, IconPause, IconPlay, IconReset,
-  IconMore, IconRedo, IconRuler, IconSave, IconShare, IconUndo, IconWarn,
+  IconEye, IconMore, IconPlan, IconRedo, IconRuler, IconSave, IconShare, IconUndo, IconWarn,
 } from "./ui/icons";
 import { quality } from "./quality";
+import { loadViewMode, storeViewMode, VIEW_MODES, type ViewMode } from "./viewmode";
 import { MaterialsPanel } from "./ui/MaterialsPanel";
 import { PartPanel, type PartChange } from "./ui/PartPanel";
 import { PrintManual } from "./ui/PrintManual";
@@ -92,9 +93,16 @@ export default function App() {
   const [exploded, setExploded] = useState(false);
   const [opened, setOpened] = useState(false); // drawers, doors and flaps shown open
   const [playing, setPlaying] = useState(false); // drawers, doors and flaps opening and closing in a loop
-  // a room shown since the last visit opens as a picture: no dimension lines or see-through seat
-  const [dims, setDims] = useState(() => !loadRoom().on);
-  const [pair, setPair] = useState(() => !loadRoom().on);
+  // What is drawn over the piece: View (the piece alone), Sizes (dimension lines), Plan (everything).
+  // A room shown since the last visit opens as a picture, in View.
+  const [mode, setModeState] = useState<ViewMode>(() => (loadRoom().on ? "view" : loadViewMode()));
+  const setMode = useCallback((m: ViewMode) => {
+    setModeState(m);
+    storeViewMode(m);
+  }, []);
+  const dims = mode !== "view";
+  // the see-through seat or table beside the piece, in Plan
+  const [pair, setPair] = useState(true);
   const [figures, setFigures] = useState<FigureChoice>(() => loadFigureChoice());
   const [room, setRoomState] = useState<RoomSettings>(() => loadRoom());
   const [roomFit, setRoomFit] = useState<RoomFit | null>(null);
@@ -397,11 +405,10 @@ export default function App() {
   const getSpec = useCallback(() => specRef.current, []);
   const roomRef = useRef(room);
   roomRef.current = room;
-  const dimsRef = useRef(dims);
-  dimsRef.current = dims;
-  const pairRef = useRef(pair);
-  pairRef.current = pair;
-  const overlays = useRef<{ dims: boolean; pair: boolean } | null>(room.on ? { dims: true, pair: true } : null);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  // the mode to go back to when the room is hidden again
+  const modeBeforeRoom = useRef<ViewMode | null>(room.on ? loadViewMode() : null);
   const getRoom = useCallback(() => roomRef.current, []);
   /** Change the room. Showing it stands the camera in it; hiding it steps back out. */
   const changeRoom = useCallback(
@@ -411,22 +418,20 @@ export default function App() {
       setRoomState(clean);
       storeRoom(clean);
       if (clean.on && !was) {
-        // a picture of the room: no dimension lines or see-through seat; both come back when it is hidden
-        overlays.current = { dims: dimsRef.current, pair: pairRef.current };
-        setDims(false);
-        setPair(false);
+        // a picture of the room: nothing drawn over it; the mode comes back when the room is hidden
+        modeBeforeRoom.current = modeRef.current;
+        setModeState("view");
         setExploded(false);
         setCam((c) => ({ preset: "room", n: c.n + 1 }));
       } else if (!clean.on && was) {
-        if (overlays.current) {
-          setDims(overlays.current.dims);
-          setPair(overlays.current.pair);
-          overlays.current = null;
+        if (modeBeforeRoom.current) {
+          setMode(modeBeforeRoom.current);
+          modeBeforeRoom.current = null;
         }
         setCam((c) => (c.preset === "room" ? { preset: "persp", n: c.n + 1 } : c));
       }
     },
-    [catalog],
+    [catalog, setMode],
   );
 
   const showPresence = useCallback((agent: string, label: string, ms: number) => {
@@ -1054,7 +1059,7 @@ export default function App() {
   const openWhat = movers.some(isLid)
     ? movers.every(isLid) ? "lid" : "lid and drawers"
     : movers.some((m) => m.kind === "hinge") ? "doors, flaps and drawers" : "drawers";
-  const figureSpecsFor = capture ? [] : figureSpecs(figures, catalog.size_marks, values.size_mark);
+  const figureSpecsFor = capture || mode !== "plan" ? [] : figureSpecs(figures, catalog.size_marks, values.size_mark);
   const pairTitle = option.family === "seat" ? "Matching table height" : "Matching seat height";
   const tabs: [Tab, string][] = [
     ["design", "Adjust"],
@@ -1063,18 +1068,37 @@ export default function App() {
     ["guide", "Build"],
   ];
 
-  // The tools a phone keeps behind its "more" button: the overlays that show sizes, and the camera.
+  // What is drawn over the piece. Plan's own choices (the matching seat, figures for scale) show only in Plan.
+  // A phone keeps these behind its "more" button, with the camera.
+  const modeIcon = { view: IconEye, sizes: IconRuler, plan: IconPlan };
   const sizeTools = (
     <>
-      <button className={"toggle" + (dims ? " on" : "")} onClick={() => setDims(!dims)} title="Dimensions" aria-pressed={dims}>
-        <IconRuler width={16} height={16} />
-      </button>
-      {pairable && (
+      <div className="seg view-modes" role="radiogroup" aria-label="What to show">
+        {VIEW_MODES.map((m) => {
+          const Icon = modeIcon[m.id];
+          return (
+            <button
+              key={m.id}
+              role="radio"
+              aria-checked={mode === m.id}
+              className={mode === m.id ? "active" : ""}
+              data-mode={m.id}
+              title={m.title}
+              onClick={() => setMode(m.id)}
+            >
+              <Icon width={16} height={16} /> <span className="seg-label">{m.label}</span>
+            </button>
+          );
+        })}
+      </div>
+      {mode === "plan" && pairable && (
         <button className={"toggle" + (pair ? " on" : "")} onClick={() => setPair(!pair)} title={pairTitle} aria-pressed={pair}>
           <IconChair width={16} height={16} />
         </button>
       )}
-      <FiguresMenu value={figures} onChange={setFigures} sizeMarks={catalog.size_marks} designMark={values.size_mark} />
+      {mode === "plan" && (
+        <FiguresMenu value={figures} onChange={setFigures} sizeMarks={catalog.size_marks} designMark={values.size_mark} />
+      )}
     </>
   );
   const cameraTools = (
@@ -1225,7 +1249,8 @@ export default function App() {
               connections={catalog.connections}
               view={view}
               dims={dims && !capture}
-              pair={pair && !capture}
+              pair={pair && mode === "plan" && !capture}
+              tips={mode === "plan" && !capture}
               hovered={hovered}
               selected={selected}
               onHover={setHovered}
