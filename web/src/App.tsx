@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { fetchCatalog, fetchDesign, fetchPart, fetchPartPreview, fetchRoomFit } from "./api";
+import { fetchCatalog, fetchDesign, fetchFixes, fetchPart, fetchPartPreview, fetchRoomFit, type Fix } from "./api";
 import { useAssistant, type AgentInfo, type ChatEvent } from "./assistant";
 import { applyPatch, patchIsIn, type Choice, type ChoiceSet } from "./choices";
 import { cutListText, money, shoppingCsv } from "./exporters";
+import { useSpecHistory } from "./history";
 import {
-  compactSpec, decodeHash, deleteDesign, designFile, download, encodeHash, listDesigns, loadDraft, newId,
+  clearDraft, compactSpec, decodeHash, deleteDesign, designFile, download, encodeHash, listDesigns, loadDraft, newId,
   putDesign, readDesignFile, shareUrl, slug, storeDraft, type SavedDesign,
 } from "./storage";
 import { PRESETS, type CameraPreset } from "./three/camera";
@@ -18,11 +19,14 @@ import { AgentAvatar, ChatPanel, FALLBACK_AGENT } from "./ui/ChatPanel";
 import { checkVerdict, ChecksPanel, StatusIcon } from "./ui/ChecksPanel";
 import { DesignPanel, MARK_COLOURS, type Values } from "./ui/DesignPanel";
 import { DesignsDrawer } from "./ui/DesignsDrawer";
+import { DimEditor, type DimField } from "./ui/DimEditor";
+import { Gallery } from "./ui/Gallery";
+import { TeamNotes } from "./ui/TeamNotes";
 import { figureSpecs, FiguresMenu, loadFigureChoice, type FigureChoice } from "./ui/FiguresMenu";
 import { GuidePanel } from "./ui/GuidePanel";
 import {
   IconChair, IconChart, IconCheck, IconClose, IconCube, IconDrawer, IconExplode, IconFolder, IconPause, IconPlay, IconReset,
-  IconRuler, IconSave, IconShare, IconWarn,
+  IconMore, IconRedo, IconRuler, IconSave, IconShare, IconUndo, IconWarn,
 } from "./ui/icons";
 import { quality } from "./quality";
 import { MaterialsPanel } from "./ui/MaterialsPanel";
@@ -41,18 +45,20 @@ interface Presence {
 
 const PRESET_OF: Record<string, CameraPreset> = { "3d": "persp", front: "front", side: "side", top: "top" };
 const DETAILS_KEY = "fc.details.v1";
+const PHONE = "(max-width: 760px)";
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 const frames = async (n: number) => {
   for (let i = 0; i < n; i++) await nextFrame();
 };
 
-function initialState(): { spec: DesignSpec; name: string; savedId: string | null } {
+function initialState(): { spec: DesignSpec; name: string; savedId: string | null; started: boolean } {
   const fromLink = decodeHash(location.hash);
-  if (fromLink) return { spec: fromLink.spec, name: fromLink.name, savedId: null };
+  if (fromLink) return { spec: fromLink.spec, name: fromLink.name, savedId: null, started: true };
   const draft = loadDraft();
-  if (draft?.spec?.option) return draft;
-  return { spec: { option: "PT-A" }, name: "", savedId: null };
+  if (draft?.spec?.option) return { ...draft, started: true };
+  // a first visit: nothing is designed yet, so the stage offers the kinds of furniture to start from
+  return { spec: { option: "PT-A" }, name: "", savedId: null, started: false };
 }
 
 const within = (o: OptionInfo, k: string, v: number | null | undefined) =>
@@ -63,6 +69,12 @@ export default function App() {
   const [catalog, setCatalog] = useState<CatalogInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [spec, setSpec] = useState<DesignSpec>(init.spec);
+  // false until there is a design: one picked from the gallery, built by the chat, opened or imported
+  const [started, setStarted] = useState(init.started);
+  const blank = useRef<DesignSpec | null>(init.started ? null : init.spec); // the stand-in while nothing is designed
+  useEffect(() => {
+    if (spec !== blank.current) setStarted(true);
+  }, [spec]);
   const [name, setName] = useState(init.name);
   const [savedId, setSavedId] = useState<string | null>(init.savedId);
   const [savedSnapshot, setSavedSnapshot] = useState<string>(() => {
@@ -98,17 +110,27 @@ export default function App() {
   const alertRef = useRef<HTMLDivElement>(null);
   const [inset, setInset] = useState(0);
   // Frame the model below a message that covers the top of the stage.
+  // (On a phone the message sits at the foot of the stage: there the model is framed above it.)
+  const [alertFoot, setAlertFoot] = useState(0);
   useLayoutEffect(() => {
     const el = alertRef.current;
-    setInset(el ? Math.max(0, el.offsetTop + el.offsetHeight - 80) : 0);
+    const low = !!el && window.matchMedia(PHONE).matches;
+    setInset(el && !low ? Math.max(0, el.offsetTop + el.offsetHeight - 80) : 0);
+    setAlertFoot(el && low ? el.offsetHeight : 0);
   });
   // On phones the part pane is a sheet over the lower stage: frame the model above it.
   const stageRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
   const [insetBottom, setInsetBottom] = useState(0);
   const [, setViewport] = useState(0);
+  // A phone has room for one row of tools over the 3D view: the rest waits behind a "more" button.
+  const [phone, setPhone] = useState(() => window.matchMedia(PHONE).matches);
+  const [moreTools, setMoreTools] = useState(false);
   useEffect(() => {
-    const on = () => setViewport((n) => n + 1);
+    const on = () => {
+      setViewport((n) => n + 1);
+      setPhone(window.matchMedia(PHONE).matches);
+    };
     window.addEventListener("resize", on);
     return () => window.removeEventListener("resize", on);
   }, []);
@@ -150,11 +172,28 @@ export default function App() {
     };
   }, [spec, catalog]);
 
+  // A design that fails a check or cannot be built: ask for the single changes that fix it, to offer as buttons.
+  const [fixes, setFixes] = useState<Fix[]>([]);
+  const stuck = !!result && !result.ok;
+  useEffect(() => {
+    setFixes([]);
+    if (!stuck) return;
+    const ctrl = new AbortController();
+    const t = setTimeout(() => {
+      fetchFixes(spec, ctrl.signal).then((r) => setFixes(r.fixes), () => undefined);
+    }, 300);
+    return () => {
+      clearTimeout(t);
+      ctrl.abort();
+    };
+  }, [spec, stuck]);
+
   // Autosave the draft and keep the address bar a shareable link.
   useEffect(() => {
+    if (!started) return;
     storeDraft({ spec, name, savedId });
-    history.replaceState(null, "", encodeHash(spec, name));
-  }, [spec, name, savedId]);
+    window.history.replaceState(null, "", encodeHash(spec, name));
+  }, [spec, name, savedId, started]);
 
   const toastTimer = useRef<number | undefined>(undefined);
   const flash = useCallback((msg: string) => {
@@ -222,6 +261,63 @@ export default function App() {
 
   const update = useCallback((patch: Partial<DesignSpec>) => setSpec((s) => ({ ...s, ...patch })), []);
 
+  // ---- sizes changed where they are drawn: a tap on a size label in the 3D view ------------------
+  const [dimEdit, setDimEdit] = useState<{ key: string; x: number; y: number } | null>(null);
+  const dimFields = useMemo(() => {
+    const out: Record<string, DimField> = {};
+    if (!option || !values || !catalog) return out;
+    const lim = option.limits;
+    const has = (c: string) => (option.controls as string[]).includes(c);
+    const title = (k: string) => option.labels[k] ?? k;
+    const number = (k: "length_mm" | "width_mm" | "height_mm", value: number): DimField => ({
+      kind: "number", title: title(k), value, min: lim[k][0], max: lim[k][1], step: 10,
+      apply: (v) => update({ [k]: v }),
+    });
+    if (values.top_shape === "round") {
+      const range = option.round_limits?.length === 2 ? option.round_limits
+        : lim.length_mm && lim.width_mm ? [lim.width_mm[0], Math.min(lim.length_mm[1], lim.width_mm[1])] : null;
+      if (range) {
+        out.len = {
+          kind: "number", title: "Diameter", value: values.length_mm, min: range[0], max: range[1], step: 10,
+          apply: (v) => update({ length_mm: v, width_mm: v }),
+        };
+      }
+    } else {
+      if (has("length_mm") && lim.length_mm) out.len = number("length_mm", values.length_mm);
+      if (has("width_mm") && lim.width_mm) out.wid = number("width_mm", values.width_mm);
+    }
+    if (has("height_mm") && lim.height_mm && values.height_mm !== null) out.hgt = number("height_mm", values.height_mm);
+    else if (has("size_mark")) {
+      const marks = catalog.size_marks.filter((m) => option.size_marks.includes(m.size_mark));
+      if (marks.length > 1) {
+        out.hgt = {
+          kind: "pick", title: "Who it is for", value: values.size_mark,
+          note: "The height follows who uses it.",
+          options: marks.map((m) => {
+            const h = option.heights[String(m.size_mark)];
+            return {
+              value: m.size_mark,
+              label: h?.label || m.age_indication,
+              sub: `${h?.height_mm ?? m.table_height_mm ?? ""} mm`,
+            };
+          }),
+          apply: (v) => update({ size_mark: v }),
+        };
+      }
+    }
+    return out;
+  }, [option, values, catalog, update]);
+  const openDimEdit = useCallback((key: string, at: DOMRect) => {
+    const stage = stageRef.current?.getBoundingClientRect();
+    if (!stage) return;
+    const x = Math.min(stage.width - 130, Math.max(130, at.left + at.width / 2 - stage.left));
+    setDimEdit({ key, x, y: Math.min(stage.height - 150, at.bottom - stage.top + 8) });
+    setSelected(null);
+  }, []);
+  const closeDimEdit = useCallback(() => setDimEdit(null), []);
+  // another piece has other sizes to change
+  useEffect(() => setDimEdit(null), [spec.option]);
+
   // ---- the part pane: a part clicked in the 3D view ------------------------------------------------
   const [partInfo, setPartInfo] = useState<PartInfo | null>(null);
   const [partError, setPartError] = useState<string | null>(null);
@@ -287,13 +383,9 @@ export default function App() {
     setSelected(null); // the details take the side panel back from a selected part
   }, []);
   const [pins, setPins] = useState<{ key: string; agent: string; part: string; text: string }[]>([]);
-  const [showPins, setShowPins] = useState(true);
+  // The team's notes wait behind one button: the 3D view stays clear until the person opens them.
+  const [notesOpen, setNotesOpen] = useState(false);
   const [pinOpen, setPinOpen] = useState<string | null>(null);
-  useEffect(() => {
-    if (!pinOpen) return;
-    const t = window.setTimeout(() => setPinOpen(null), 6500);
-    return () => window.clearTimeout(t);
-  }, [pinOpen]);
   const [presence, setPresence] = useState<Presence[]>([]);
   const [agentFocus, setAgentFocus] = useState<string[]>([]);
   const specRef = useRef(spec);
@@ -386,15 +478,15 @@ export default function App() {
           break;
         case "team":
           setPins([]);
+          setNotesOpen(false);
+          setPinOpen(null);
           break;
         case "notes": {
           const stamp = Date.now();
           setPins((all) => [
             ...all.filter((p) => p.agent !== e.agent),
-            ...e.notes.map((n, i) => ({ key: `${e.agent}-${stamp}-${i}`, agent: e.agent, part: n.part, text: n.text })),
+            ...e.notes.slice(0, 1).map((n, i) => ({ key: `${e.agent}-${stamp}-${i}`, agent: e.agent, part: n.part, text: n.text })),
           ]);
-          setShowPins(true);
-          setPinOpen(e.agent);
           break;
         }
         case "activity":
@@ -408,7 +500,12 @@ export default function App() {
     [productOf, resetView, reframe, showPresence, openDetails, changeRoom],
   );
 
-  const chat = useAssistant(getSpec, onAssistantEvent, getRoom);
+  const startedRef = useRef(started);
+  startedRef.current = started;
+  const hasDesign = useCallback(() => startedRef.current, []);
+  const chat = useAssistant(getSpec, onAssistantEvent, getRoom, hasDesign);
+  // Every change is a step that can be taken back; a whole reply of the design team is one step.
+  const trail = useSpecHistory(spec, setSpec, chat.busy, !started);
 
   const previewChange = useCallback(
     (change: PartChange) => {
@@ -587,6 +684,39 @@ export default function App() {
     [catalog, option, values, resetView, reframe],
   );
 
+  /** A piece picked from the gallery: that product's first style at its own sizes. */
+  const startWith = useCallback(
+    (pid: string) => {
+      const first = catalog?.options.find((o) => o.product === pid);
+      if (!first) return;
+      setSpec({ option: first.id }); // a new object: the effect above takes it as the start, and undo has no step for it
+      resetView();
+      setExploded(false);
+      reframe("persp");
+    },
+    [catalog, resetView, reframe],
+  );
+  /** Back to the gallery: nothing designed, an empty chat, the saved designs untouched. */
+  const newDesign = useCallback(() => {
+    const fresh: DesignSpec = { option: catalog?.options[0]?.id ?? "PT-A" };
+    blank.current = fresh;
+    trail.clear();
+    chat.restore(undefined);
+    setPins([]);
+    setNotesOpen(false);
+    setAgentFocus([]);
+    setSpec(fresh);
+    setStarted(false);
+    setName("");
+    setSavedId(null);
+    setSavedSnapshot("");
+    setDetailsOpen(false);
+    setDrawer(false);
+    resetView();
+    clearDraft();
+    window.history.replaceState(null, "", location.pathname + location.search);
+  }, [catalog, trail, chat, resetView]);
+
   const good = isGood(result) ? result : null;
   const current = hasModel(result) ? result : null;
 
@@ -604,7 +734,7 @@ export default function App() {
         }`;
 
   const save = useCallback(() => {
-    if (!current) return;
+    if (!current || !started) return;
     const id = savedId ?? newId();
     const thumb = viewer.current?.snapshot(360, 240, 0.8);
     const entry: SavedDesign = {
@@ -616,6 +746,7 @@ export default function App() {
       total: good?.purchase.totals.total,
       currency: good?.purchase.currency,
       summary: summaryOf(current) + (good ? "" : " · fails a check"),
+      chat: chat.snapshot(),
     };
     setDesigns(putDesign(entry));
     setSavedId(id);
@@ -623,20 +754,37 @@ export default function App() {
     setSavedSnapshot(JSON.stringify(compactSpec(spec)) + entry.name);
     flash(savedId ? "Changes saved" : "Saved to My designs");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current, good, savedId, name, spec, flash]);
+  }, [current, good, savedId, name, spec, flash, chat.snapshot, started]);
+
+  const undoStep = useCallback(() => {
+    if (trail.undo()) flash("Undone");
+  }, [trail, flash]);
+  const redoStep = useCallback(() => {
+    if (trail.redo()) flash("Redone");
+  }, [trail, flash]);
 
   const dirty = savedId !== null && savedSnapshot !== "" && savedSnapshot !== JSON.stringify(compactSpec(spec)) + name;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+      if (!(e.metaKey || e.ctrlKey)) return;
+      const key = e.key.toLowerCase();
+      if (key === "s") {
         e.preventDefault();
         save();
+        return;
       }
+      if (key !== "z" && key !== "y") return;
+      // a text field keeps its own undo
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
+      e.preventDefault();
+      if (key === "y" || e.shiftKey) redoStep();
+      else undoStep();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [save]);
+  }, [save, undoStep, redoStep]);
 
   const share = async () => {
     const url = shareUrl(spec, name);
@@ -649,6 +797,9 @@ export default function App() {
   };
 
   const openDesign = (d: SavedDesign) => {
+    trail.clear();
+    chat.restore(d.chat);
+    setPins([]);
     setSpec(d.spec);
     setName(d.name);
     setSavedId(d.id);
@@ -735,13 +886,13 @@ export default function App() {
       partPreview]);
   const viewerPins: Pin[] = useMemo(
     () =>
-      showPins && !capture && guideStep === null
+      notesOpen && !capture && guideStep === null
         ? pins.map((p) => ({
-            key: p.key, part: p.part, text: p.text, open: p.agent === pinOpen,
+            key: p.key, part: p.part, text: p.text, open: p.key === pinOpen,
             agent: agentById.get(p.agent) ?? FALLBACK_AGENT,
           }))
         : [],
-    [pins, showPins, capture, guideStep, agentById, pinOpen],
+    [pins, notesOpen, capture, guideStep, agentById, pinOpen],
   );
   // A part clicked in the 3D view opens its own pane (not while a build step or a print is shown).
   const partOpen = !!selected && guideStep === null && !capture;
@@ -803,6 +954,8 @@ export default function App() {
   if (!catalog || !option || !values) return <div className="boot">Loading the catalog…</div>;
 
   const blocked = !!result && !result.ok;
+  // nothing designed yet: the stage offers the kinds of furniture (the controls, once opened, show the piece)
+  const showGallery = !started && !detailsOpen;
   const mark = catalog.size_marks.find((m) => m.size_mark === values.size_mark);
   const total = good?.purchase.totals.total;
   const okTiers = result?.tiers.filter((t) => t.ok) ?? [];
@@ -824,6 +977,35 @@ export default function App() {
     ["guide", "Build"],
   ];
 
+  // The tools a phone keeps behind its "more" button: the overlays that show sizes, and the camera.
+  const sizeTools = (
+    <>
+      <button className={"toggle" + (dims ? " on" : "")} onClick={() => setDims(!dims)} title="Dimensions" aria-pressed={dims}>
+        <IconRuler width={16} height={16} />
+      </button>
+      {pairable && (
+        <button className={"toggle" + (pair ? " on" : "")} onClick={() => setPair(!pair)} title={pairTitle} aria-pressed={pair}>
+          <IconChair width={16} height={16} />
+        </button>
+      )}
+      <FiguresMenu value={figures} onChange={setFigures} sizeMarks={catalog.size_marks} designMark={values.size_mark} />
+    </>
+  );
+  const cameraTools = (
+    <>
+      <div className="seg small">
+        {[...PRESETS, ...(look ? [{ id: "room" as const, label: "Room" }] : [])].map((p) => (
+          <button key={p.id} className={cam.preset === p.id ? "active" : ""} onClick={() => reframe(p.id)}>
+            {p.label}
+          </button>
+        ))}
+      </div>
+      <button className="toggle" onClick={() => reframe()} title="Fit to view">
+        <IconReset width={16} height={16} />
+      </button>
+    </>
+  );
+
   return (
     <div className="app">
       <header className="topbar">
@@ -838,10 +1020,18 @@ export default function App() {
         <input
           className="name"
           value={name}
-          placeholder={current ? defaultName(current) : "Name this design"}
+          placeholder={current && started ? defaultName(current) : "Name this design"}
           onChange={(e) => setName(e.target.value)}
           aria-label="Design name"
         />
+        <div className="undo-redo" role="group" aria-label="Undo and redo">
+          <button className="icon-btn" onClick={undoStep} disabled={!trail.canUndo} aria-label="Undo" title="Undo (Ctrl/⌘ + Z)">
+            <IconUndo />
+          </button>
+          <button className="icon-btn" onClick={redoStep} disabled={!trail.canRedo} aria-label="Redo" title="Redo (Ctrl/⌘ + Shift + Z)">
+            <IconRedo />
+          </button>
+        </div>
         <div className="top-actions">
           {owner && (
             <a className="btn ghost" href="#/quality" aria-label="Quality">
@@ -855,7 +1045,7 @@ export default function App() {
           <button className="btn ghost" onClick={share} aria-label="Share">
             <IconShare /> <span className="btn-label">Share</span>
           </button>
-          <button className="btn primary" onClick={save} disabled={!current} title="Ctrl/⌘ + S">
+          <button className="btn primary" onClick={save} disabled={!current || !started} title="Ctrl/⌘ + S">
             {savedId && !dirty ? <IconCheck /> : <IconSave />}{" "}
             <span className="btn-label">{savedId ? (dirty ? "Save changes" : "Saved") : "Save"}</span>
           </button>
@@ -876,15 +1066,22 @@ export default function App() {
           onReset={() => {
             chat.reset();
             setPins([]);
+            setNotesOpen(false);
             setAgentFocus([]);
           }}
           onManual={() => openDetails("design")}
           onRate={chat.rate}
           spec={spec}
           onPick={pickChoice}
+          onRevert={(before) => {
+            setSpec(before);
+            flash("Back to the design before that reply. Undo brings it back.");
+          }}
         />
-        <div className="stage" ref={stageRef}>
-          {model ? (
+        <div className={"stage" + (showGallery ? " gallery-open" : "")} ref={stageRef}>
+          {showGallery ? (
+            <Gallery products={catalog.products} chat={!!chat.status?.available} busy={chat.busy} onPick={startWith} />
+          ) : model ? (
             <Viewer
               ref={viewer}
               result={model}
@@ -901,10 +1098,12 @@ export default function App() {
               camera={cam}
               frameKey={frameKey}
               insetTop={inset}
-              insetBottom={insetBottom}
+              insetBottom={Math.max(insetBottom, alertFoot)}
               pins={viewerPins}
               figures={figureSpecsFor}
               room={look}
+              editableDims={Object.keys(dimFields).join(",")}
+              onDimEdit={openDimEdit}
             />
           ) : (
             <div className="stage-empty">{blocked ? "" : `Building your ${product?.noun ?? "design"}…`}</div>
@@ -964,15 +1163,7 @@ export default function App() {
                 {playing ? <IconPause width={16} height={16} /> : <IconPlay width={16} height={16} />}
               </button>
             )}
-            <button className={"toggle" + (dims ? " on" : "")} onClick={() => setDims(!dims)} title="Dimensions" aria-pressed={dims}>
-              <IconRuler width={16} height={16} />
-            </button>
-            {pairable && (
-              <button className={"toggle" + (pair ? " on" : "")} onClick={() => setPair(!pair)} title={pairTitle} aria-pressed={pair}>
-                <IconChair width={16} height={16} />
-              </button>
-            )}
-            <FiguresMenu value={figures} onChange={setFigures} sizeMarks={catalog.size_marks} designMark={values.size_mark} />
+            {!phone && sizeTools}
             {catalog.room && (
               <RoomMenu
                 value={room}
@@ -988,39 +1179,53 @@ export default function App() {
                 onPicture={savePicture}
               />
             )}
-            {pins.length > 0 && (
-              <button
-                className={"toggle notes-toggle" + (showPins ? " on" : "")}
-                onClick={() => setShowPins(!showPins)}
-                title="The team's notes"
-                aria-pressed={showPins}
-              >
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10z" />
-                  <circle cx="12" cy="11" r="2" />
-                </svg>
-                <span className="notes-count">{pins.length}</span>
-              </button>
+            {guideStep === null && (
+              <TeamNotes
+                notes={pins}
+                agents={agentById}
+                open={notesOpen}
+                active={pinOpen}
+                onOpen={(o) => {
+                  setNotesOpen(o);
+                  setPinOpen(null);
+                  if (o) setSelected(null);
+                }}
+                onActive={setPinOpen}
+              />
+            )}
+            {phone && (
+              <div className="more-tools">
+                <button
+                  className={"toggle" + (moreTools ? " on" : "")}
+                  onClick={() => setMoreTools(!moreTools)}
+                  aria-expanded={moreTools}
+                  aria-label="More view tools"
+                  title="More view tools"
+                >
+                  <IconMore width={18} height={18} />
+                </button>
+                {moreTools && (
+                  <div className="more-items">
+                    {sizeTools}
+                    {cameraTools}
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
           <div className="stage-cams" role="group" aria-label="Camera">
-            <div className="seg small">
-              {[...PRESETS, ...(look ? [{ id: "room" as const, label: "Room" }] : [])].map((p) => (
-                <button key={p.id} className={cam.preset === p.id ? "active" : ""} onClick={() => reframe(p.id)}>
-                  {p.label}
-                </button>
-              ))}
-            </div>
-            <button className="toggle" onClick={() => reframe()} title="Fit to view">
-              <IconReset width={16} height={16} />
-            </button>
+            {!phone && cameraTools}
             {!detailsOpen && (
               <button className="btn details-btn" onClick={() => openDetails()}>
                 Details
               </button>
             )}
           </div>
+
+          {dimEdit && dimFields[dimEdit.key] && dims && !showGallery && guideStep === null && (
+            <DimEditor key={dimEdit.key} field={dimFields[dimEdit.key]} x={dimEdit.x} y={dimEdit.y} onClose={closeDimEdit} />
+          )}
 
           {blocked && failing.length > 0 && (
             <div className="stage-alert fail" ref={alertRef}>
@@ -1035,6 +1240,17 @@ export default function App() {
                     {c.fix && <span className="alert-fix"> {c.fix}</span>}
                   </p>
                 ))}
+                {fixes.length > 0 && (
+                  <p className="alert-fixes">
+                    <span>Fix it with one tap:</span>
+                    {fixes.map((f) => (
+                      <button key={f.label} className="fix-btn" onClick={() => update(f.patch)}>
+                        {f.label}
+                        {f.total !== null && <small>{money(f.total, f.currency)}</small>}
+                      </button>
+                    ))}
+                  </p>
+                )}
                 <p className="alert-actions">
                   {okTiers.length > 0 && (
                     <>
@@ -1063,6 +1279,17 @@ export default function App() {
                 {result!.errors.map((e, i) => (
                   <p key={i}>{e}</p>
                 ))}
+                {fixes.length > 0 && (
+                  <p className="alert-fixes">
+                    <span>Fix it with one tap:</span>
+                    {fixes.map((f) => (
+                      <button key={f.label} className="fix-btn" onClick={() => update(f.patch)}>
+                        {f.label}
+                        {f.total !== null && <small>{money(f.total, f.currency)}</small>}
+                      </button>
+                    ))}
+                  </p>
+                )}
                 {okTiers.length > 0 && (
                   <p>
                     Works in:{" "}
@@ -1095,24 +1322,26 @@ export default function App() {
             </div>
           )}
 
-          {presence.length > 0 && (
-            <div className="presence" aria-live="polite">
-              {presence.map((p) => {
-                const a = agentById.get(p.agent) ?? FALLBACK_AGENT;
-                return (
-                  <div
-                    key={p.agent}
-                    className={"presence-chip" + (p.until === Infinity ? " working" : "")}
-                    style={{ ["--agent" as string]: a.color }}
-                  >
-                    <AgentAvatar agent={a} size={18} busy={p.until === Infinity} />
-                    <b>{a.name}</b>
-                    <span>{p.label}</span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          {presence.length > 0 && (() => {
+            // one line, however many are at work: who is busy, and what the latest of them is doing
+            const working = presence.filter((p) => p.until === Infinity);
+            const shown = working.length ? working : presence.slice(-1);
+            const lead = shown[shown.length - 1];
+            const a = agentById.get(lead.agent) ?? FALLBACK_AGENT;
+            return (
+              <div className="presence" aria-live="polite">
+                <div className={"presence-chip" + (working.length ? " working" : "")} style={{ ["--agent" as string]: a.color }}>
+                  <span className="presence-avatars">
+                    {shown.map((p) => (
+                      <AgentAvatar key={p.agent} agent={agentById.get(p.agent) ?? FALLBACK_AGENT} size={18} busy={p.until === Infinity} />
+                    ))}
+                  </span>
+                  <b>{shown.length > 1 ? "Design team" : a.name}</b>
+                  <span>{shown.length > 1 ? `${shown.length} looking at the design` : lead.label}</span>
+                </div>
+              </div>
+            );
+          })()}
 
           {current && guideStep === null && (
             <div className="stage-summary">
@@ -1235,7 +1464,12 @@ export default function App() {
             )}
             {tab === "guide" &&
               (good ? (
-                <GuidePanel catalog={catalog} good={good} step={step} setStep={setStep} onPrint={printManual} printing={printing} />
+                <GuidePanel
+                  catalog={catalog} good={good} step={step} setStep={setStep} onPrint={printManual} printing={printing}
+                  onReview={chat.status?.available
+                    ? () => chat.send("Please look this design over with the team before I build it.") : undefined}
+                  reviewBusy={chat.busy}
+                />
               ) : (
                 <div className="panel-body">
                   <p className="fine">
@@ -1267,6 +1501,7 @@ export default function App() {
           onImport={async (f) => {
             try {
               const d = await readDesignFile(f);
+              trail.clear();
               setSpec(d.spec);
               setName(d.name);
               setSavedId(null);
@@ -1278,6 +1513,7 @@ export default function App() {
               flash(String((e as Error).message));
             }
           }}
+          onNew={newDesign}
           onClose={() => setDrawer(false)}
         />
       )}

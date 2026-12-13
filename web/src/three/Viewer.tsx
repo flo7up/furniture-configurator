@@ -63,6 +63,10 @@ interface Props {
   figures?: FigureSpec[];
   /** The room the assembled piece is shown in; null shows it on the plain stage. */
   room?: RoomLook | null;
+  /** The overall sizes that can be typed in: their labels are buttons ("len", "wid", "hgt"). */
+  editableDims?: string;
+  /** A size label was tapped; `at` is the label's place on the page. */
+  onDimEdit?: (key: string, at: DOMRect) => void;
 }
 
 const NO_PINS: Pin[] = [];
@@ -574,7 +578,7 @@ function GlNotice({ problem, onRetry }: { problem: GlProblem; onRetry: () => voi
 export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
   {
     result, product, connections, view, dims, pair, hovered, selected, onHover, onSelect, stale, camera, frameKey,
-    insetTop = 0, insetBottom = 0, pins = NO_PINS, figures = NO_FIGURES, room = null,
+    insetTop = 0, insetBottom = 0, pins = NO_PINS, figures = NO_FIGURES, room = null, editableDims = "", onDimEdit,
   },
   ref,
 ) {
@@ -676,10 +680,22 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
   }, [frame, room, footprint, aspect]);
 
   const partsById = useMemo(() => new Map(result.parts.map((p) => [p.id, p])), [result.parts]);
+  const onEdit = useRef(onDimEdit);
+  onEdit.current = onDimEdit;
   const labels = useMemo<SceneLabel[]>(() => {
     const out: SceneLabel[] = [];
+    const editable = onEdit.current ? editableDims.split(",") : [];
     for (const d of specs) {
-      out.push({ key: d.key, pos: dimMid(d), cls: d.accent ? "dim accent" : "dim", content: d.label });
+      if (editable.includes(d.key)) {
+        out.push({
+          key: d.key, pos: dimMid(d), cls: "dim edit",
+          content: (
+            <button title="Change this size" onClick={(e) => onEdit.current?.(d.key, e.currentTarget.getBoundingClientRect())}>
+              {d.label}
+            </button>
+          ),
+        });
+      } else out.push({ key: d.key, pos: dimMid(d), cls: d.accent ? "dim accent" : "dim", content: d.label });
     }
     if (showGhost && ghost) {
       const [x, , z] = ghost.origin;
@@ -732,7 +748,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
       });
     }
     return out;
-  }, [specs, showGhost, ghost, placed, view.labels, view.focus, hovered, partsById, pins]);
+  }, [specs, showGhost, ghost, placed, view.labels, view.focus, hovered, partsById, pins, editableDims]);
   const labelNodes = useRef(new Map<string, HTMLDivElement>());
   const wallZ = !showRoom && wallMode(product) !== "none" ? -(result.dimensions.width_mm * M) / 2 : null;
   const span = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);

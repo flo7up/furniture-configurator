@@ -86,9 +86,13 @@ def _build_core(spec: DesignSpec, cat: Catalog) -> tuple[Context, Assembly, list
     results = checks_engine.run(asm, ctx)
     # Drawers with no travel chosen open as far as the runners allow while FR-07 passes: when a full
     # opening could tip the piece, fit a travel stop at the longest safe travel and build again.
+    # The stop changes the piece a little (the drawer's weight sits further in), so the travel that was safe
+    # before it can be 10 mm too long after it: settle in a few rounds instead of leaving a failed check.
     if spec.drawers and spec.drawer_travel_mm is None:
-        safe = checks_engine.safe_drawer_travel(asm, ctx)
-        if safe is not None and safe >= cat.checks["drawer_tip"]["min_travel_mm"]:
+        for _ in range(3):
+            safe = checks_engine.safe_drawer_travel(asm, ctx)
+            if safe is None or safe < cat.checks["drawer_tip"]["min_travel_mm"]:
+                break
             ctx.auto["drawer_travel_mm"] = safe
             asm = generate(ctx)
             results = checks_engine.run(asm, ctx)

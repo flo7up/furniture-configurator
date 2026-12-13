@@ -169,6 +169,7 @@ src/furniture_configurator/   models, catalog loader, CLI
   preferences.py        build preferences and picked fittings: switch joints to the option's alternatives,
                         report what stays
   part_edits.py         click a part in 3D: its edits, the group a change reaches, suggestions, checked previews (/api/part)
+  fixes.py              one-tap ways out of a failed check: single changes that are built and pass (/api/design/fixes)
   design.py, api.py     one design end to end; FastAPI app
   assistant/            chat design assistant: tools for Claude, reviewer and specialists, the lead designer's loop
   evals/                feedback store, criteria, Claude grader, regression suite, `fc eval`
@@ -177,6 +178,7 @@ evals/                        criteria.yaml (what a good generation is), cases.y
 data/                         quality.sqlite3, generations and ratings (not in git)
 web/                          React + three.js designer (Vite)
 scripts/import_sheet.py       regenerate catalog YAML from the research Sheet export (.xlsx)
+scripts/render_gallery.js     draw the start gallery's pictures (web/public/gallery) with the app's own 3D view
 docs/PLAN.md                  architecture, milestones, open decisions
 docs/RESEARCH.md              sources and the research Sheet
 docs/images/                  screenshots for this README

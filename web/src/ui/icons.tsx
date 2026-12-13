@@ -355,3 +355,18 @@ export function HandleGlyph({ shape, finish }: { shape: string; finish: string }
     </svg>
   );
 }
+export const IconUndo = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M8 5L4 9l4 4" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></svg>
+);
+export const IconRedo = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M16 5l4 4-4 4" /><path d="M20 9H10a6 6 0 0 0 0 12h3" /></svg>
+);
+export const IconNote = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M5 5h14v10H10l-5 4z" /><path d="M9 9h6M9 12h4" /></svg>
+);
+export const IconPlus = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M12 5v14M5 12h14" /></svg>
+);
+export const IconMore = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><circle cx="5.5" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="18.5" cy="12" r="1.3" /></svg>
+);

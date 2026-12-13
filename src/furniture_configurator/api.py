@@ -37,6 +37,7 @@ from .assistant import references
 from .catalog import Catalog
 from .design import build, to_json
 from .evals.store import Store, data_dir
+from .fixes import suggest
 from .guard import (
     LOCKED_REASON,
     ChatGuard,
@@ -68,7 +69,36 @@ def catalog() -> Catalog:
     return Catalog.load()
 
 
+_STARTS: dict[int, dict[str, dict]] = {}
+
+
+def product_starts(cat: Catalog) -> dict[str, dict]:
+    """What each product starts as, for the gallery a new visit opens with: its first style at that style's own
+    sizes, and the lowest total among the cost levels that pass every check. Worked out once per catalog."""
+    known = _STARTS.get(id(cat))
+    if known is not None:
+        return known
+    starts: dict[str, dict] = {}
+    for o in cat.options.values():
+        if o.design is None or o.product in starts:
+            continue
+        r = build(DesignSpec(option=o.id), cat)
+        if r.assembly is None:
+            continue
+        totals = [t.total for t in r.tiers if t.ok and t.checks_ok and t.total is not None]
+        starts[o.product] = {
+            "option": o.id,
+            "from_total": min(totals) if totals else None,
+            "currency": r.purchase.currency if r.purchase else "CHF",
+            "length_mm": r.assembly.length_mm, "width_mm": r.assembly.width_mm, "height_mm": r.assembly.height_mm,
+        }
+    _STARTS.clear()
+    _STARTS[id(cat)] = starts
+    return starts
+
+
 def catalog_json(cat: Catalog) -> dict:
+    starts = product_starts(cat)
     options = []
     for o in cat.options.values():
         if o.design is None:
@@ -128,6 +158,7 @@ def catalog_json(cat: Catalog) -> dict:
     products = [
         {"id": p.id, "name": p.name, "noun": p.noun, "blurb": p.blurb, "family": p.family,
          "pieces": p.pieces,
+         "start": starts.get(p.id),
          "options": [o["id"] for o in options if o["product"] == p.id]}
         for p in cat.products.values()
     ]
@@ -286,6 +317,11 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
         cat = catalog()
         r = to_json(build(spec, cat, tiers=False), cat)
         return {k: r[k] for k in MODEL_KEYS if k in r}
+
+    @app.post("/api/design/fixes")
+    def post_design_fixes(spec: DesignSpec) -> dict:
+        """Single changes that make a failing design pass every check (fixes.suggest), for one-tap fixes."""
+        return {"fixes": suggest(spec, catalog())}
 
     @app.post("/api/room/fit")
     def post_room_fit(req: RoomFitRequest) -> dict:

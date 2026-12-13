@@ -1,19 +1,23 @@
 import { money } from "../exporters";
 import { SPECIES_SWATCH } from "../three/wood";
-import type { CatalogInfo, DesignResult, DesignSpec, GoodResult, OptionInfo, Piece } from "../types";
+import { hasModel, type CatalogInfo, type DesignResult, type DesignSpec, type GoodResult, type OptionInfo, type Piece } from "../types";
 import { IconCopy, IconDownload, IconTree, IconWarn } from "./icons";
 
 const ROLE_LABEL: Record<string, string> = {
   top: "Top", legs: "Legs", aprons: "Aprons", ends: "End panels", rail: "Rail", sides: "Sides", shelves: "Shelves",
   rails: "Back rails", fronts: "Fronts", drawer_box: "Drawer boxes", drawer_bottoms: "Drawer bottoms",
   runners: "Runner strips", walls: "Front and back walls", bottom: "Bottom", cleats: "Lid strips",
+  bearers: "Bearers", rim: "Rim", lid: "Lid", lid_blocks: "Lid blocks", dividers: "Dividers", back: "Back",
+  slats: "Slats", ledgers: "Ledger strips", beam: "Centre beam", headboard: "Headboard", plinth: "Plinth",
 };
 const KIND_LABEL: Record<string, string> = { wood: "Solid wood", hardware: "Hardware", finish: "Finish" };
 
 export function roleLabel(role: string, option: OptionInfo) {
   if (role === "top") return option.surface.label;
   if (role === "rail" && option.family === "seat") return "Stretcher";
-  return ROLE_LABEL[role] ?? role;
+  // a role without a name of its own still reads as words: "side_rails" is "Side rails"
+  const words = role.replace(/_/g, " ");
+  return ROLE_LABEL[role] ?? words[0].toUpperCase() + words.slice(1);
 }
 
 /** Scaled drawing of one bought board and the parts cut from it. */
@@ -65,6 +69,8 @@ export function MaterialsPanel({
   const tiers = result?.tiers ?? [];
   const currentTier = result?.spec.tier;
   const overrides = spec.species ?? {};
+  // only the parts this design has: a table without a play tray has no rim or lid to choose wood for
+  const built = result && hasModel(result) ? new Set(result.parts.map((p) => p.role)) : null;
   const hasOverrides = Object.keys(overrides).length > 0;
   const cheapest = Math.min(...tiers.filter((t) => t.ok && t.total !== null).map((t) => t.total!));
   const p = good?.purchase;
@@ -168,7 +174,7 @@ export function MaterialsPanel({
       <section>
         <h3>Fine-tune the wood</h3>
         <div className="role-grid">
-          {Object.keys(option.roles).map((role) => {
+          {Object.keys(option.roles).filter((role) => !built || built.has(role) || role in overrides).map((role) => {
             const tierDefault = good?.materials[role]?.species_name;
             return (
               <div className="field" key={role}>
@@ -182,7 +188,7 @@ export function MaterialsPanel({
                     update({ species: next });
                   }}
                 >
-                  <option value="">{tierDefault && !overrides[role] ? `${tierDefault} (tier)` : "From tier"}</option>
+                  <option value="">{tierDefault && !overrides[role] ? `${tierDefault} · cost level` : "As the cost level"}</option>
                   {catalog.species.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}

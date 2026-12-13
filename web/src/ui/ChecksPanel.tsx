@@ -89,9 +89,7 @@ export function ChecksPanel({
                     {c.rule && (
                       <div className="kv">
                         <span>Rule</span>
-                        <span title={catalog.rules[c.rule] ?? ""}>
-                          {c.rule} · {catalog.rules[c.rule] ?? ""}
-                        </span>
+                        <span>{catalog.rules[c.rule] ?? c.rule}</span>
                       </div>
                     )}
                     {(c.basis || c.source) && (

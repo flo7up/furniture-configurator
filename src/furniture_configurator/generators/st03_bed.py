@@ -249,7 +249,7 @@ def generate(ctx: Context) -> Assembly:
             Measurement("inner_length", "Inside the frame, length", Lr, f"mattress {ML} mm"),
             Measurement("inner_width", "Inside the frame, width", Wi, f"mattress {MW} mm"),
             Measurement("under_rails", "Clear under the side rails", H - rh),
-            Measurement("slat_gap", f"Gap between the {n} slats", gap, "FR-11"),
+            Measurement("slat_gap", f"Gap between the {n} slats", gap),
         ],
         notes=[x for x in (cn_bolt.kid_notes, cn_led.kid_notes) if x],
         analysis={

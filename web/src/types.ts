@@ -190,6 +190,11 @@ export interface ProductInfo {
   family: Family;
   /** The styles are different pieces (sideboard, wardrobe): choosing one starts from its own sizes. */
   pieces?: boolean;
+  /** What the product starts as: its first style at its own sizes, and the lowest total that passes every check. */
+  start?: {
+    option: string; from_total: number | null; currency: string;
+    length_mm: number; width_mm: number; height_mm: number;
+  } | null;
   options: string[];
 }
 

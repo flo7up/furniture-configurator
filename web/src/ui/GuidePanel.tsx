@@ -8,7 +8,7 @@ export function RuleChips({ rules, catalog }: { rules: string[]; catalog: Catalo
     <div className="rules">
       {rules.map((r) => (
         <span key={r} className="rule" title={catalog.rules[r] ?? r}>
-          {r}
+          {(catalog.rules[r] ?? r).split(":")[0]}
         </span>
       ))}
     </div>
@@ -16,7 +16,7 @@ export function RuleChips({ rules, catalog }: { rules: string[]; catalog: Catalo
 }
 
 export function GuidePanel({
-  catalog, good, step, setStep, onPrint, printing,
+  catalog, good, step, setStep, onPrint, printing, onReview, reviewBusy,
 }: {
   catalog: CatalogInfo;
   good: GoodResult;
@@ -24,6 +24,9 @@ export function GuidePanel({
   setStep: (n: number) => void;
   onPrint: () => void;
   printing: boolean;
+  /** Ask the design team for a review before building (given where the chat is set up). */
+  onReview?: () => void;
+  reviewBusy?: boolean;
 }) {
   const steps = good.steps;
   return (
@@ -38,6 +41,14 @@ export function GuidePanel({
         <p className="fine">
           {steps.length} steps, written for this exact design. The 3D view follows the step you open.
         </p>
+        {onReview && (
+          <div className="review-ask">
+            <span>Before you buy the wood, the design team can look the piece over. It takes about half a minute.</span>
+            <button className="btn small" onClick={onReview} disabled={reviewBusy}>
+              Ask the team
+            </button>
+          </div>
+        )}
         {good.effort && (
           <>
             <p className="effort">

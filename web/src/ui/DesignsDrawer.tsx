@@ -1,10 +1,10 @@
 import { useEffect, useRef } from "react";
 import { money } from "../exporters";
 import type { SavedDesign } from "../storage";
-import { IconClose, IconDownload, IconDuplicate, IconTrash, IconUpload } from "./icons";
+import { IconClose, IconDownload, IconDuplicate, IconPlus, IconTrash, IconUpload } from "./icons";
 
 export function DesignsDrawer({
-  designs, currentId, onOpen, onDuplicate, onDelete, onExport, onImport, onClose,
+  designs, currentId, onOpen, onDuplicate, onDelete, onExport, onImport, onNew, onClose,
 }: {
   designs: SavedDesign[];
   currentId: string | null;
@@ -13,6 +13,8 @@ export function DesignsDrawer({
   onDelete: (d: SavedDesign) => void;
   onExport: (d: SavedDesign) => void;
   onImport: (f: File) => void;
+  /** Start over from the gallery of furniture; the saved designs stay. */
+  onNew: () => void;
   onClose: () => void;
 }) {
   const file = useRef<HTMLInputElement>(null);
@@ -36,6 +38,9 @@ export function DesignsDrawer({
           Saved in this browser. Use a share link or a design file to move a design to another device.
         </p>
         <div className="drawer-actions">
+          <button className="btn" onClick={onNew}>
+            <IconPlus width={16} height={16} /> New design
+          </button>
           <button className="btn" onClick={() => file.current?.click()}>
             <IconUpload width={16} height={16} /> Import design file
           </button>

@@ -7,7 +7,7 @@ options:
   stock_parts: [CP-02, CP-25, CP-06, CP-07, CP-24, CP-10]
   size_mark: 2
   tool_tier: T1
-  pros: One seat that matches the table's size mark; rigid; a round seat has no corners to bump into
+  pros: One seat that matches the table's age group; rigid; a round seat has no corners to bump into
   cons: As much drilling as a bench for a single seat
   design:
     name: Frame

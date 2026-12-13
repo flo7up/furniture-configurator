@@ -4679,3 +4679,559 @@ input[type="range"]::-moz-range-thumb {
     box-shadow: 0 -4px 28px rgba(20, 24, 22, 0.16);
   }
 }
+
+/* ==== calm and clear: undo for everything, short replies, notes on request, sizes where they are drawn ==== */
+
+/* ---- undo and redo in the top bar ---- */
+.undo-redo {
+  display: flex;
+  gap: 2px;
+}
+.undo-redo .icon-btn {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+}
+.undo-redo .icon-btn:disabled {
+  opacity: 0.3;
+}
+
+/* ---- a reply: text, cards, then what next ---- */
+.next-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 12px;
+}
+.next-step {
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.3;
+  text-align: left;
+  transition: border-color 0.15s, background 0.15s;
+}
+.next-step:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: #fff;
+  color: var(--accent);
+}
+.msg-revert {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 3px 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.msg-revert:hover:not(:disabled) {
+  color: var(--accent);
+}
+.msg-revert:disabled {
+  display: none;
+}
+.msg.assistant .choice-cards + .next-steps,
+.msg.assistant .msg-text + .choice-cards {
+  margin-top: 12px;
+}
+
+/* ---- the team at work: one line ---- */
+.presence-avatars {
+  display: inline-flex;
+  flex: none;
+}
+.presence-avatars .avatar + .avatar {
+  margin-left: -5px;
+  box-shadow: 0 0 0 1.5px #fff;
+}
+
+/* ---- the team's notes behind one button ---- */
+.team-notes {
+  position: relative;
+}
+.notes-toggle .notes-label {
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.team-notes-list {
+  position: absolute;
+  top: 46px;
+  left: 0;
+  z-index: 5;
+  width: min(330px, calc(100cqw - 32px));
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  animation: fade 0.15s ease-out;
+}
+.team-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 9px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.team-note b {
+  color: var(--agent);
+}
+.team-note:hover,
+.team-note.active {
+  background: var(--bg);
+}
+
+/* ---- sizes that can be typed in where they are drawn ---- */
+.labels > .dim.edit {
+  pointer-events: auto;
+  padding: 0;
+  border-color: var(--line-2);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.dim.edit button {
+  display: block;
+  padding: 3px 8px;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  border-bottom: 1px dashed var(--muted);
+  border-radius: 6px;
+}
+.labels > .dim.edit:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(47, 93, 78, 0.12);
+}
+.dim.edit:hover button {
+  color: var(--accent);
+  border-bottom-color: transparent;
+}
+.dim-editor {
+  position: absolute;
+  z-index: 6;
+  width: 236px;
+  transform: translateX(-50%);
+  padding: 11px 12px 10px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 6px rgba(20, 24, 22, 0.08), 0 10px 30px rgba(20, 24, 22, 0.12);
+  animation: fade 0.12s ease-out;
+}
+.dim-editor-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 7px;
+}
+.dim-editor-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.dim-editor-row input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: #fff;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.dim-editor-row input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.dim-editor-row > span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.dim-editor-row .btn {
+  height: 36px;
+}
+.dim-editor-note {
+  margin-top: 7px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.dim-editor-picks {
+  display: grid;
+  gap: 4px;
+}
+.dim-pick {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 13px;
+  text-align: left;
+}
+.dim-pick span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.dim-pick:hover {
+  border-color: var(--line-2);
+  background: var(--bg);
+}
+.dim-pick.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* ---- the gallery a first visit opens with ---- */
+.stage.gallery-open {
+  overflow-y: auto;
+}
+.stage.gallery-open .stage-tools,
+.stage.gallery-open .stage-cams,
+.stage.gallery-open .stage-summary,
+.stage.gallery-open .stage-hint,
+.stage.gallery-open .stage-alert {
+  display: none;
+}
+.gallery {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 7vh 28px 40px;
+}
+.gallery-head h2 {
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: 24px;
+  letter-spacing: -0.01em;
+  margin: 0 0 4px;
+}
+.gallery-head p {
+  margin: 0;
+  color: var(--muted);
+}
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 22px;
+}
+.gallery-card {
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  overflow: hidden;
+  text-align: left;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+.gallery-card:hover:not(:disabled) {
+  border-color: var(--line-2);
+  box-shadow: var(--shadow);
+  transform: translateY(-2px);
+}
+.gallery-card img,
+.gallery-glyph {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: #efede8;
+  display: grid;
+  place-items: center;
+}
+.gallery-glyph svg {
+  width: 44%;
+  height: auto;
+  color: var(--muted);
+}
+.gallery-name {
+  padding: 10px 13px 0;
+  font-weight: 600;
+}
+.gallery-sub {
+  padding: 1px 13px 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+@container stage (max-width: 960px) {
+  .gallery-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container stage (max-width: 760px) {
+  .gallery-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container stage (max-width: 540px) {
+  .gallery-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---- a way out of a failed check: one tap ---- */
+.alert-fixes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px !important;
+}
+.alert-fixes > span {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-right: 2px;
+}
+.fix-btn {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 13px;
+}
+.fix-btn small {
+  font-weight: 500;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.fix-btn:hover {
+  background: var(--accent);
+  color: #fff;
+}
+.fix-btn:hover small {
+  color: #fff;
+}
+
+/* ---- the team's review, asked for before building ---- */
+.review-ask {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.review-ask .btn {
+  flex: none;
+}
+
+/* ---- phones: one row of tools, a gallery to swipe, tap areas of 44 px ---- */
+.more-items {
+  position: absolute; /* against the row of tools, so it opens under the whole row */
+  top: 46px;
+  left: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 20px);
+  padding: 8px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  animation: fade 0.15s ease-out;
+}
+.more-items .toggle,
+.more-items .seg {
+  box-shadow: none;
+}
+@media (max-width: 760px) {
+  .stage-tools {
+    top: 10px;
+    left: 10px;
+    gap: 6px;
+  }
+  .stage-cams {
+    top: 10px;
+    right: 10px;
+    left: auto;
+  }
+  /* a failed check sits at the foot of the picture, in the summary's place: the piece stays in view */
+  .stage-alert {
+    top: auto;
+    bottom: 10px;
+    left: 10px;
+    right: 10px;
+    width: auto;
+    transform: none;
+    max-height: 50%;
+    overflow-y: auto;
+    padding: 12px 13px;
+    gap: 9px;
+  }
+  /* the reasons are one tap away under "See all checks": here the title and the ways out are enough */
+  .stage-alert.fail p:not(.alert-fixes):not(.alert-actions) {
+    display: none;
+  }
+  .stage-alert p:not(.alert-fixes):not(.alert-actions) {
+    font-size: 13px;
+  }
+  .stage:has(.stage-alert) .stage-summary {
+    display: none;
+  }
+  .alert-fixes {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-right: -13px;
+    padding-right: 13px;
+  }
+  .alert-fixes > span {
+    display: none;
+  }
+  .fix-btn {
+    flex: none;
+    min-height: 40px;
+    align-items: center;
+  }
+  .notes-toggle .notes-label {
+    display: none;
+  }
+  .team-notes-list {
+    position: fixed;
+    top: auto;
+    left: 10px;
+    right: 10px;
+    width: auto;
+    margin-top: 6px;
+  }
+  /* a finger needs 44 px: the controls keep their size, their tap area grows around them */
+  .toggle,
+  .seg button,
+  .icon-btn,
+  .stage-summary button,
+  .dim.edit button,
+  .msg-revert,
+  .worklog-toggle,
+  .tabs button {
+    position: relative;
+  }
+  .toggle::after,
+  .icon-btn::after,
+  .details-btn::after {
+    content: "";
+    position: absolute;
+    inset: -3px;
+  }
+  .seg button::after {
+    content: "";
+    position: absolute;
+    inset: -7px -2px;
+  }
+  .stage-summary button::after,
+  .dim.edit button::after,
+  .msg-revert::after,
+  .worklog-toggle::after {
+    content: "";
+    position: absolute;
+    inset: -11px -4px;
+  }
+  .details-btn {
+    position: relative;
+  }
+  .next-step {
+    min-height: 44px;
+    padding: 9px 14px;
+  }
+  .composer .attach,
+  .composer .send {
+    position: relative;
+  }
+  .composer .attach::after,
+  .composer .send::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+  }
+  .topbar .name {
+    min-height: 44px;
+  }
+  .undo-redo .icon-btn {
+    width: 38px;
+    height: 38px;
+  }
+  .top-actions .btn {
+    min-width: 44px;
+    height: 44px;
+    justify-content: center;
+  }
+  .suggestion {
+    min-height: 44px;
+  }
+  /* the gallery: one row to swipe through, so the chat below keeps its place */
+  .gallery {
+    padding: 16px 0 14px;
+  }
+  .gallery-head {
+    padding: 0 16px;
+  }
+  .gallery-head h2 {
+    font-size: 20px;
+  }
+  .gallery-head p {
+    font-size: 13px;
+  }
+  .gallery-grid {
+    display: flex;
+    gap: 10px;
+    margin-top: 12px;
+    padding: 2px 16px 6px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  .gallery-grid::-webkit-scrollbar {
+    display: none;
+  }
+  .gallery-card {
+    flex: none;
+    width: 38%;
+    scroll-snap-align: start;
+  }
+  .gallery-name {
+    padding: 8px 10px 0;
+  }
+  .gallery-sub {
+    padding: 0 10px;
+    font-size: 11.5px;
+  }
+  .dim-editor {
+    width: 220px;
+  }
+  .dim-editor-row input,
+  .dim-editor-row .btn,
+  .dim-pick {
+    min-height: 44px;
+  }
+}
