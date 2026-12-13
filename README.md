@@ -31,6 +31,11 @@ make (handles, finishes, leg layouts, drawer inserts and so on), it shows the op
 picture of your own piece rendered in 3D; a tap puts one into the design and a second tap takes it back. The
 room view shows the piece in a room of your size, at eye level and in daylight, and says whether it fits.
 
+If you would rather be led than write, a row of steps takes you through the piece: kind and style, size,
+layout, wood and colour, details, build. Each step asks one or two questions and answers come as picture
+cards of your own piece with what each costs more or less; the cards come from the catalog, so this needs no
+chat and no access code. The chat stays one line below every step, and the steps can be switched off.
+
 Under the hood it is a parametric configurator: designs are composed from a catalog of furniture design
 patterns (`catalog/*.yaml`), and the chat drives the same tools that the controls use, so everything it
 builds can also be adjusted by hand. Designs can be saved in the browser, shared as a link or downloaded
@@ -189,6 +194,8 @@ catalog/            Pattern library (source of truth), one YAML per layer
   preferences.yaml      build preferences (wooden joints, one store, no power tools, first build)
   part_edits.yaml       click-a-part pane: which inputs can drive a part, role names and why a group changes together
   custom_parts.yaml     own parts and openings the chat designs: stock, fixings, contact rules, opening sizes
+  steps.yaml            the guided path of the designer: its steps and what each asks (styles, sizes, layout,
+                        wood, details)
   materials.yaml        species and the three cost levels (Essential, Select, Premium)
   shops/*.yaml          dated SKU and price tables (Hornbach CH, OBI CH)
   repos.yaml            RP existing projects assessed for reuse
@@ -206,6 +213,8 @@ src/furniture_configurator/   models, catalog loader, CLI
                         report what stays
   part_edits.py         click a part in 3D: its edits, the group a change reaches, suggestions, checked previews (/api/part)
   fixes.py              one-tap ways out of a failed check: single changes that are built and pass (/api/design/fixes)
+  steps.py              the guided path: per step, cards built from the catalog for the design as it stands,
+                        no chat turn needed (/api/design/steps)
   design.py, api.py     one design end to end; FastAPI app
   assistant/            chat design assistant: tools for Claude, reviewer and specialists, the lead designer's loop
   evals/                feedback store, criteria, Claude grader, regression suite, `fc eval`

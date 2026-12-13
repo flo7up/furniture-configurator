@@ -1078,7 +1078,16 @@ function cpuMaps(species: string, form: WoodForm): WoodMaps {
   };
 }
 
+// The renderer the cached maps were drawn by. They are render-target textures: they live in that
+// renderer's WebGL context and are blank in any other.
+let owner: THREE.WebGLRenderer | null = null;
+
 export function woodMaps(species: string, form: WoodForm, gl: THREE.WebGLRenderer): WoodMaps {
+  if (owner !== gl) {
+    // the 3D view was taken down and set up again (the gallery was open in between): draw the wood anew
+    cache.clear();
+    owner = gl;
+  }
   const key = `${species}|${form}`;
   let m = cache.get(key);
   if (!m && pickQuality(gl).plain) {

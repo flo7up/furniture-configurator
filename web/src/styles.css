@@ -5235,3 +5235,323 @@ input[type="range"]::-moz-range-thumb {
     min-height: 44px;
   }
 }
+
+/* ---- the guided path: a rail of steps, and a step's cards in the left column ---------------------- */
+.rail {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 10px 12px 8px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.rail ol {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rail li {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+/* the line from one step to the next */
+.rail li + li::before {
+  content: "";
+  position: absolute;
+  top: 15px;
+  left: calc(-50% + 15px);
+  right: calc(50% + 15px);
+  height: 1px;
+  background: var(--line-2);
+}
+.rail li.passed + li::before,
+.rail li.passed::before {
+  background: var(--accent);
+  opacity: 0.45;
+}
+.rail button {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 0 2px;
+  border: none;
+  background: none;
+  border-radius: 10px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.rail button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.rail button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.rail-dot {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1;
+  background: var(--bg);
+  border: 1px solid var(--line-2);
+  color: var(--muted);
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.rail-name {
+  max-width: 100%;
+  font-size: 11.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rail li.passed .rail-dot {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent);
+}
+.rail li.active .rail-dot {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.rail li.active button {
+  color: var(--ink);
+  font-weight: 600;
+}
+.rail button:hover:not(:disabled) .rail-dot {
+  border-color: var(--accent);
+}
+.rail .rail-chat {
+  flex: none;
+  width: 46px;
+  margin-left: 4px;
+  padding-left: 6px;
+  border-left: 1px solid var(--line);
+  border-radius: 0 10px 10px 0;
+  gap: 6px;
+  padding-top: 7px;
+}
+.rail .rail-chat.active {
+  color: var(--accent);
+  font-weight: 600;
+}
+.chat-head-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
+.chat-head .chat-head-actions .btn {
+  margin-left: 0;
+}
+.chat-head.under-rail {
+  height: 42px;
+}
+
+.pstep {
+  padding: 16px 0 4px;
+  animation: fade 0.2s ease-out;
+}
+.pstep-head {
+  margin-bottom: 14px;
+}
+.pstep-count {
+  font-size: 12px;
+  color: var(--muted);
+}
+.pstep-head h2 {
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  margin: 2px 0 0;
+}
+.pstep-intro {
+  margin: 6px 0 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.pstep .choices {
+  margin: 0 0 16px;
+}
+.pstep .choices-q {
+  font-size: 14px;
+}
+.choice-detail {
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.choices.pick .choice.on {
+  cursor: default;
+}
+.choices.pick .choices-why {
+  min-height: 0;
+}
+.pstep-hint,
+.pstep-none {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.pstep-other {
+  margin-bottom: 14px;
+}
+.pstep-loading {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.pstep-loading span {
+  aspect-ratio: 4 / 4.2;
+  border-radius: 14px;
+  background: linear-gradient(90deg, #f1efea 20%, #e7e3da 50%, #f1efea 80%) 0 0 / 200% 100%;
+  animation: img-loading 1.1s linear infinite;
+}
+.pstep-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.pstep-more {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.pstep-more .link {
+  margin: 0;
+  color: var(--muted);
+  font-weight: 500;
+}
+.pstep-more .link:hover {
+  color: var(--accent);
+}
+.pstep-status {
+  display: flex;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  line-height: 1.5;
+}
+.pstep-status.fail {
+  background: var(--warn-soft);
+  border-color: transparent;
+}
+.pstep-badge {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--accent);
+}
+.pstep-status.fail .pstep-badge {
+  background: var(--warn);
+}
+.pstep-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.pstep-actions .btn {
+  justify-content: center;
+}
+.pstep-actions .btn.primary {
+  grid-column: 1 / -1;
+}
+.pstep-review {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.pstep-review .btn {
+  flex: none;
+}
+.gallery-head .btn {
+  margin-top: 12px;
+}
+@media (max-width: 760px) {
+  .rail {
+    padding: 6px 8px 4px 10px;
+  }
+  .rail button {
+    min-height: 44px;
+  }
+  .pstep {
+    padding-top: 10px;
+  }
+  .pstep-head {
+    margin-bottom: 10px;
+  }
+  .pstep-count {
+    display: none;
+  }
+  .pstep-head h2 {
+    font-size: 20px;
+  }
+  .pstep-intro {
+    font-size: 13px;
+  }
+  .pstep-foot .btn,
+  .pstep-actions .btn {
+    min-height: 44px;
+  }
+  .pstep-more .link,
+  .pstep-review .btn {
+    min-height: 44px;
+  }
+  /* a step needs room for its cards: the 3D view gives some up, and the title stands in the rail already */
+  .main.stepping .stage {
+    height: 38vh;
+  }
+  .pstep .choices-row > .choice {
+    flex-basis: 31%;
+  }
+  .pstep .choices {
+    margin-bottom: 12px;
+  }
+  .pstep-head h2,
+  .chat.stepping .composer-note {
+    display: none;
+  }
+  .pstep-intro {
+    margin-top: 0;
+  }
+}

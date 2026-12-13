@@ -54,6 +54,7 @@ class Catalog:
     drawer_options: dict = field(default_factory=dict)  # drawer positions and inserts (drawers.yaml)
     walls: dict = field(default_factory=dict)  # walls, wall-plug screws and shelf loads for wall pieces (walls.yaml)
     room: dict = field(default_factory=dict)  # the room the 3D view shows a piece in (room.yaml)
+    steps: dict = field(default_factory=dict)  # the guided path of the web designer (steps.yaml)
     errors: list[str] = field(default_factory=list)
 
     @property
@@ -98,6 +99,8 @@ class Catalog:
             cat.walls = _read(d / "walls.yaml")
         if (d / "room.yaml").is_file():
             cat.room = _read(d / "room.yaml")["room"]
+        if (d / "steps.yaml").is_file():
+            cat.steps = _read(d / "steps.yaml")
         cat.errors = cat.check_references()
         return cat
 
@@ -169,6 +172,7 @@ class Catalog:
         errors.extend(self._check_custom())
         errors.extend(self._check_walls())
         errors.extend(self._check_room())
+        errors.extend(self._check_steps())
         return errors
 
     def wall(self, wall_id: str) -> dict:
@@ -229,6 +233,45 @@ class Catalog:
         for k in [*fit.get("clearance_by_family", {}), *fit.get("tip_up_families", []), *r.get("place_by_family", {})]:
             if k not in families:
                 errors.append(f"room.yaml: unknown family {k}")
+        return errors
+
+    def _check_steps(self) -> list[str]:
+        """steps.yaml: known kinds, and fields and joints that some style really has."""
+        steps = self.steps.get("steps", [])
+        if not self.steps:
+            return []
+        errors: list[str] = []
+        kinds = {"styles", "marks", "presets", "count", "around", "choice", "switch", "tiers", "finishes",
+                 "shapes", "fittings"}
+        needs_field = {"count", "around", "choice", "switch"}
+        designs = [o.design for o in self.options.values() if o.design is not None]
+        controls = {c for d in designs for c in d.controls}
+        joints = {j for d in designs for j in d.joints}
+        ids = [st.get("id") for st in steps]
+        if len(steps) < 2 or len(set(ids)) != len(ids) or not all(ids):
+            errors.append("steps.yaml: at least two steps, each with its own id")
+        for st in steps:
+            where = f"steps.yaml {st.get('id')}"
+            if not st.get("title"):
+                errors.append(f"{where}: no title")
+            for s in st.get("sets", []):
+                kind = s.get("kind")
+                if kind not in kinds:
+                    errors.append(f"{where}: unknown kind {kind}")
+                    continue
+                if not s.get("question"):
+                    errors.append(f"{where} {kind}: no question")
+                if kind in needs_field and s.get("field") not in controls:
+                    errors.append(f"{where} {kind}: no style has the control {s.get('field')}")
+                if kind in ("count", "around") and not any(s.get("field") in d.limits for d in designs):
+                    errors.append(f"{where} {kind}: no style has limits for {s.get('field')}")
+                if kind == "around" and "{n}" not in s.get("label", ""):
+                    errors.append(f"{where} {kind}: label needs {{n}}")
+                if kind == "fittings" and s.get("joint") not in joints:
+                    errors.append(f"{where} fittings: no style has the joint {s.get('joint')}")
+                for key in ("needs", "without"):
+                    if s.get(key) and s[key] not in controls:
+                        errors.append(f"{where} {kind}: {key} names an unknown control {s[key]}")
         return errors
 
     def _check_custom(self) -> list[str]:

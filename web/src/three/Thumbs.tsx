@@ -172,7 +172,7 @@ function publish(key: string, url: string | null) {
   listeners.forEach((l) => l());
 }
 
-async function drawSet(set: ChoiceSet) {
+async function drawSet(set: Pick<ChoiceSet, "id" | "choices">) {
   const models = await Promise.all(
     set.choices.map((c) =>
       fetchModel(c.spec).then(
@@ -197,7 +197,7 @@ async function drawSet(set: ChoiceSet) {
  * The pictures of a set's cards: a data URL each, null where it has to be drawn instead, undefined while it is
  * being made. Pass null until the cards scroll into view.
  */
-export function useChoicePictures(set: ChoiceSet | null): Record<string, string | null | undefined> {
+export function useChoicePictures(set: Pick<ChoiceSet, "id" | "choices"> | null): Record<string, string | null | undefined> {
   useSyncExternalStore(
     (l) => {
       listeners.add(l);

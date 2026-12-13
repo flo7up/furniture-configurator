@@ -4,6 +4,7 @@ import { useAssistant, type AgentInfo, type ChatEvent } from "./assistant";
 import { applyPatch, patchIsIn, type Choice, type ChoiceSet } from "./choices";
 import { cutListText, money, shoppingCsv } from "./exporters";
 import { useSpecHistory } from "./history";
+import { fetchStep, loadGuide, saveGuide, stepFor, type Guide, type StepData } from "./steps";
 import {
   clearDraft, compactSpec, decodeHash, deleteDesign, designFile, download, encodeHash, listDesigns, loadDraft, newId,
   putDesign, readDesignFile, shareUrl, slug, storeDraft, type SavedDesign,
@@ -21,6 +22,7 @@ import { DesignPanel, MARK_COLOURS, type Values } from "./ui/DesignPanel";
 import { DesignsDrawer } from "./ui/DesignsDrawer";
 import { DimEditor, type DimField } from "./ui/DimEditor";
 import { Gallery } from "./ui/Gallery";
+import { StepPanel, StepRail, type BuildFacts } from "./ui/Steps";
 import { TeamNotes } from "./ui/TeamNotes";
 import { figureSpecs, FiguresMenu, loadFigureChoice, type FigureChoice } from "./ui/FiguresMenu";
 import { GuidePanel } from "./ui/GuidePanel";
@@ -507,6 +509,42 @@ export default function App() {
   // Every change is a step that can be taken back; a whole reply of the design team is one step.
   const trail = useSpecHistory(spec, setSpec, chat.busy, !started);
 
+  // ---- the guided path: step by step, with cards from the catalog --------------------------------
+  const [guide, setGuide] = useState<Guide>(loadGuide);
+  useEffect(() => saveGuide(guide), [guide]);
+  const [picking, setPicking] = useState(false); // the gallery, opened again over a design
+  const stepOrder = useMemo(() => (catalog?.steps ?? []).map((s) => s.id), [catalog]);
+  // the steps this piece has something for; before there is a piece, all of them
+  const pathSteps = useMemo(
+    () => (catalog?.steps ?? []).filter((s) => !started || !option?.steps || option.steps.includes(s.id)),
+    [catalog, option, started],
+  );
+  const stepNow = started ? stepFor(option, stepOrder, guide.step) : (stepOrder[0] ?? "piece");
+  const showStep = guide.on && started && guide.view === "steps" && pathSteps.length > 0;
+  const [stepData, setStepData] = useState<StepData | null>(null);
+  const teamBusy = chat.busy;
+  useEffect(() => {
+    if (!showStep || teamBusy) return;
+    const ctrl = new AbortController();
+    const t = setTimeout(() => {
+      fetchStep(spec, stepNow, ctrl.signal).then(setStepData, () => undefined);
+    }, 120);
+    return () => {
+      clearTimeout(t);
+      ctrl.abort();
+    };
+  }, [spec, stepNow, showStep, teamBusy]);
+  const goStep = useCallback((id: string) => {
+    setPicking(false);
+    setGuide((g) => ({ ...g, on: true, view: "steps", step: id }));
+  }, []);
+  const toChat = useCallback(() => setGuide((g) => (g.view === "chat" ? g : { ...g, view: "chat" })), []);
+  /** Where the path starts for a kind of furniture: its styles, or its size where it has one style only. */
+  const firstStepOf = useCallback(
+    (pid: string) => ((catalog?.options.filter((o) => o.product === pid).length ?? 0) > 1 ? "piece" : "size"),
+    [catalog],
+  );
+
   const previewChange = useCallback(
     (change: PartChange) => {
       if (!selected) return;
@@ -556,16 +594,34 @@ export default function App() {
     },
     [pickTurn],
   );
+  /** A tap on a card of a step: the design becomes the one the card shows (the server built exactly that one,
+   * so its picture and price hold); the step's cards then follow the design. */
+  const pickStep = useCallback(
+    (c: Choice) => {
+      setSpec(c.spec);
+      setExploded(false);
+      if ("option" in c.patch) {
+        resetView();
+        reframe("persp");
+        return;
+      }
+      if (c.opened) setOpened(true);
+      setAgentFocus(c.focus);
+      window.setTimeout(() => setAgentFocus((f) => (f === c.focus ? [] : f)), 2600);
+    },
+    [resetView, reframe],
+  );
   const askAboutPart = useCallback(() => {
     if (!selected || !partInfo || partInfo.part.id !== selected) return;
     const { name, group } = partInfo.part;
     const what = group.count > 1 ? `the ${group.many} (I picked the ${name.toLowerCase()})` : `the ${name.toLowerCase()}`;
+    toChat();
     chat.send(
       `What would you change about ${what}? Suggest two or three options with what each does to the price and the ` +
         `checks, and don't change the design yet.`,
       { id: selected, name },
     );
-  }, [selected, partInfo, chat]);
+  }, [selected, partInfo, chat, toChat]);
   // The owner of this server sees a link to the Quality page (ratings, criteria, eval runs).
   const [owner, setOwner] = useState(false);
   useEffect(() => {
@@ -693,8 +749,9 @@ export default function App() {
       resetView();
       setExploded(false);
       reframe("persp");
+      setGuide((g) => ({ ...g, view: "steps", step: firstStepOf(pid) }));
     },
-    [catalog, resetView, reframe],
+    [catalog, resetView, reframe, firstStepOf],
   );
   /** Back to the gallery: nothing designed, an empty chat, the saved designs untouched. */
   const newDesign = useCallback(() => {
@@ -706,6 +763,9 @@ export default function App() {
     setNotesOpen(false);
     setAgentFocus([]);
     setSpec(fresh);
+    setPicking(false);
+    setStepData(null);
+    setGuide((g) => ({ ...g, view: "steps", step: stepOrder[0] ?? "piece" }));
     setStarted(false);
     setName("");
     setSavedId(null);
@@ -715,7 +775,7 @@ export default function App() {
     resetView();
     clearDraft();
     window.history.replaceState(null, "", location.pathname + location.search);
-  }, [catalog, trail, chat, resetView]);
+  }, [catalog, trail, chat, resetView, stepOrder]);
 
   const good = isGood(result) ? result : null;
   const current = hasModel(result) ? result : null;
@@ -955,7 +1015,28 @@ export default function App() {
 
   const blocked = !!result && !result.ok;
   // nothing designed yet: the stage offers the kinds of furniture (the controls, once opened, show the piece)
-  const showGallery = !started && !detailsOpen;
+  const showGallery = (!started || picking) && !detailsOpen;
+  const review = () => {
+    toChat();
+    chat.send("Please look this design over with the team before I build it.");
+  };
+  const stepAt = pathSteps.findIndex((s) => s.id === stepNow);
+  const buildFacts: BuildFacts | null =
+    stepNow === stepOrder[stepOrder.length - 1]
+      ? {
+          ok: result ? result.ok : null,
+          checks: checks.length,
+          failing: failing.map((c) => c.title.toLowerCase()),
+          total: good ? money(good.purchase.totals.total, good.purchase.currency) : null,
+          work: good?.effort ? `${good.effort.work_h} h` : null,
+          saved: !!savedId && !dirty,
+          onGuide: () => openDetails("guide"),
+          onList: () => openDetails("materials"),
+          onChecks: () => openDetails("checks"),
+          onSave: save,
+          onReview: chat.status?.available ? review : undefined,
+        }
+      : null;
   const mark = catalog.size_marks.find((m) => m.size_mark === values.size_mark);
   const total = good?.purchase.totals.total;
   const okTiers = result?.tiers.filter((t) => t.ok) ?? [];
@@ -1052,14 +1133,51 @@ export default function App() {
         </div>
       </header>
 
-      <main className={"main" + (detailsOpen || partOpen ? " with-details" : "") + (partOpen ? " part-open" : "")}>
+      <main
+        className={"main" + (detailsOpen || partOpen ? " with-details" : "") + (partOpen ? " part-open" : "") + (showStep ? " stepping" : "")}
+      >
         <ChatPanel
           status={chat.status}
           turns={chat.turns}
           busy={chat.busy}
-          onSend={(text, images) =>
-            chat.send(text, partOpen && selected && partName ? { id: selected, name: partName } : undefined, images)
+          onSend={(text, images) => {
+            toChat();
+            chat.send(text, partOpen && selected && partName ? { id: selected, name: partName } : undefined, images);
+          }}
+          rail={
+            guide.on && pathSteps.length > 0 ? (
+              <StepRail
+                steps={pathSteps}
+                active={showStep || !started ? stepNow : null}
+                chat={started ? stepNow : null}
+                disabled={!started}
+                onStep={goStep}
+                onChat={toChat}
+              />
+            ) : undefined
           }
+          panelKey={showStep ? stepNow : undefined}
+          panel={
+            showStep ? (
+              <StepPanel
+                data={stepData && stepData.step === stepNow ? stepData : null}
+                title={pathSteps[stepAt]?.title ?? ""}
+                number={stepAt + 1}
+                count={pathSteps.length}
+                spec={spec}
+                busy={chat.busy}
+                prev={pathSteps[stepAt - 1] ?? null}
+                next={pathSteps[stepAt + 1] ?? null}
+                build={buildFacts}
+                onPick={pickStep}
+                onGo={goStep}
+                onGallery={stepAt === 0 ? () => setPicking(true) : undefined}
+                onAll={() => openDetails("design")}
+                onHide={() => setGuide((g) => ({ ...g, on: false, view: "chat" }))}
+              />
+            ) : undefined
+          }
+          onGuide={guide.on || pathSteps.length === 0 ? undefined : () => setGuide((g) => ({ ...g, on: true, view: "steps" }))}
           about={partOpen ? partName : null}
           onClearAbout={() => setSelected(null)}
           onStop={chat.stop}
@@ -1080,7 +1198,20 @@ export default function App() {
         />
         <div className={"stage" + (showGallery ? " gallery-open" : "")} ref={stageRef}>
           {showGallery ? (
-            <Gallery products={catalog.products} chat={!!chat.status?.available} busy={chat.busy} onPick={startWith} />
+            <Gallery
+              products={catalog.products}
+              chat={!!chat.status?.available}
+              busy={chat.busy}
+              onPick={(pid) => {
+                if (!started) return startWith(pid);
+                setPicking(false);
+                if (pid === option.product) return;
+                setProduct(pid);
+                setGuide((g) => ({ ...g, view: "steps", step: firstStepOf(pid) }));
+              }}
+              keep={started ? (product?.noun ?? "piece") : undefined}
+              onKeep={() => setPicking(false)}
+            />
           ) : model ? (
             <Viewer
               ref={viewer}
@@ -1467,7 +1598,7 @@ export default function App() {
                 <GuidePanel
                   catalog={catalog} good={good} step={step} setStep={setStep} onPrint={printManual} printing={printing}
                   onReview={chat.status?.available
-                    ? () => chat.send("Please look this design over with the team before I build it.") : undefined}
+                    ? review : undefined}
                   reviewBusy={chat.busy}
                 />
               ) : (
