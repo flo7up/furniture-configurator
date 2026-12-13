@@ -226,10 +226,10 @@ def with_defaults(spec: DesignSpec, cat: Catalog) -> DesignSpec:
             inside = None
 
     comps = spec.compartments_mm
-    if comps is None and "compartments_mm" in t.controls and d.get("compartments_mm"):
-        # a style that starts with unequal compartments (a wardrobe's hat shelf) keeps them while they still fit
-        if len(d["compartments_mm"]) == (pick("shelves") or 2) - 1:
-            comps = list(d["compartments_mm"])
+    # a style that starts with unequal compartments (a wardrobe's hat shelf) keeps them while they still fit
+    if (comps is None and "compartments_mm" in t.controls and d.get("compartments_mm")
+            and len(d["compartments_mm"]) == (pick("shelves") or 2) - 1):
+        comps = list(d["compartments_mm"])
     if comps is not None and "shelves" in t.limits:
         # like the fronts, one per compartment; a changed shelf count keeps the bottom end
         n = (pick("shelves") or 2) - 1

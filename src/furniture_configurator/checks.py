@@ -597,8 +597,8 @@ def check_bed(asm: Assembly, ctx: Context) -> CheckResult | None:
     use_slat = max(sag / (span / c["slat_ratio"]), stress / (_fm(cat, slat) / sf))
     beam = b.get("beam")
     rows.append((use_slat,
-                 f"a slat ({slat.width_mm} x {slat.thickness_mm} mm {slat.material.species_name.lower()}, {span:.0f} mm span) "
-                 f"sags {sag:.1f} mm under someone sitting",
+                 (f"a slat ({slat.width_mm} x {slat.thickness_mm} mm {slat.material.species_name.lower()}, "
+                  f"{span:.0f} mm span) sags {sag:.1f} mm under someone sitting"),
                  "Choose a cost level with beech slats, or a narrower mattress." if not beam
                  else "Choose a cost level with beech slats.", slat.id))
 

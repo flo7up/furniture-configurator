@@ -27,7 +27,7 @@ options:
     - {label: Single, length_mm: 2000, width_mm: 900, height_mm: 380, headboard: true}
     - {label: Wide single, length_mm: 2000, width_mm: 1200, height_mm: 380, headboard: true}
     - {label: Double, length_mm: 2000, width_mm: 1600, height_mm: 380, headboard: true}
-    - {label: Low, no headboard, length_mm: 2000, width_mm: 1400, height_mm: 280, headboard: false}
+    - {label: 'Low, no headboard', length_mm: 2000, width_mm: 1400, height_mm: 280, headboard: false}
     defaults:
       length_mm: 2000
       width_mm: 900

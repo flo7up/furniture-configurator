@@ -993,7 +993,7 @@ class _Manual:
         pp = cat.connections[bolts[0].connection].params
         lp = cat.connections[led[0].connection].params
         b0, l0, s0 = bolts[0].params, led[0].params, slat_j[0].params
-        te, tr = head.thickness_mm, rails[0].thickness_mm
+        te = head.thickness_mm
         from_floor = " and ".join(mm(v) for v in b0["from_floor_mm"])
         into_rail = pp.get("bolt_len_mm", 100) - te
         frame_ids = [head.id, foot.id] + [r.id for r in rails]
@@ -1044,8 +1044,8 @@ class _Manual:
                         f"about every {mm((ledgers[0].length_mm - 2 * lp.get('end_distance_mm', 50)) / (l0['count'] - 1))}, "
                         f"the first and last {mm(lp.get('end_distance_mm', 50))} from the ends, and countersink them."
                     ),
-                    "Spread glue on the ledger's back, clamp it on the line and screw it down with "
-                    f"{_screw(cat, led)} screws. Wipe off the glue that squeezes out.",
+                    ("Spread glue on the ledger's back, clamp it on the line and screw it down with "
+                     f"{_screw(cat, led)} screws. Wipe off the glue that squeezes out."),
                     "Both ledgers must sit at the same height: measure from the rails' top edges at both ends.",
                 ],
                 tools=["Drill/driver", f"Wood drill {lp.get('clearance_hole_mm', 4.5)} mm", "Countersink", "Clamps", "Tape measure"],
@@ -1062,8 +1062,8 @@ class _Manual:
                     "Drop a cross dowel into each cross hole with its slot lined up with the bolt hole.",
                     "Push the bolts through the panel into the cross dowels of both rails and tighten them by hand.",
                     "Bolt the foot panel to the other ends the same way, then tighten all eight bolts with the Allen key.",
-                    f"Check: the frame is {mm(b['inside_mm'][0])} long and {mm(b['inside_mm'][1])} wide inside, "
-                    "and both diagonals measure the same.",
+                    (f"Check: the frame is {mm(b['inside_mm'][0])} long and {mm(b['inside_mm'][1])} wide inside, "
+                     "and both diagonals measure the same."),
                 ],
                 tools=["Allen key (comes with the bolts)", "Tape measure"],
                 hardware=_hardware(bolts),
@@ -1087,8 +1087,8 @@ class _Manual:
                     f"beam, {at} from its head end, each with a steel angle on two sides, and tap a felt glide under each."
                 )
             items += [
-                "Hold the beam between the panels, check its height with a slat laid across both ledgers, and screw "
-                "the angles to the panels.",
+                ("Hold the beam between the panels, check its height with a slat laid across both ledgers, and screw "
+                 "the angles to the panels."),
             ]
             steps.append(
                 Step(
@@ -1108,7 +1108,7 @@ class _Manual:
                 title=f"Lay and screw the {len(slats)} slats",
                 summary="One screw at each end keeps a slat in place; the gaps let the mattress breathe.",
                 items=[
-                    f"Lay the first slat at the head end of the ledgers and the last at the foot end.",
+                    "Lay the first slat at the head end of the ledgers and the last at the foot end.",
                     (
                         f"Space the others evenly: {mm(s0['gap_mm'])} between two slats. A scrap of wood cut to that "
                         "width makes a quick spacer."
@@ -1172,7 +1172,6 @@ class _Manual:
         sides = [p for p in sides if p not in dividers]
         rails = [p for p in rails if p not in feet]
         div_j = asm.joints_by_kind("divider")
-        cols = len(dividers) + 1
         piece = self.noun
         foot = sides[0].center[2] - sides[0].length_mm / 2  # bottom end of the sides above the floor
         from_front = ", ".join(mm(v) for v in fixed_j[0].params["dowels_from_front_mm"])
@@ -1208,7 +1207,7 @@ class _Manual:
                  f"on the underside of {top_shelf.label} and the top face of {bottom_shelf.label}, {at} from the left "
                  f"end, and drill {hole.get('d_mm', 8)} mm holes on {'them' if len(dividers) > 1 else 'it'} at "
                  + ", ".join(mm(v) for v in top_j.params["dowels_from_front_mm"]) + " from the front edge. "
-                 f"Mark and drill the ends of the dividers to match with dowel centre points."),
+                 "Mark and drill the ends of the dividers to match with dowel centre points."),
                 (f"Under each divider a foot ({', '.join(p.label for p in feet)}) carries it to the floor: on the "
                  f"underside of {bottom_shelf.label}, on the same line, drill at "
                  + ", ".join(mm(v) for v in foot_j.params["dowels_from_front_mm"])
@@ -1279,8 +1278,8 @@ class _Manual:
                             f"front edge and {mm(ph.get('from_front_mm', 40))} in from the shelf's back edge, at these "
                             f"heights above the side's bottom end: {', '.join(mm(v - foot) for v in inner_z)}."
                         )] if inner_z else []),
-                        *([f"A divider starts {mm(dividers[0].center[2] - dividers[0].length_mm / 2 - foot)} above the "
-                           "side's bottom end: take that off when you measure on a divider."] if dividers else []),
+                        *([(f"A divider starts {mm(dividers[0].center[2] - dividers[0].length_mm / 2 - foot)} above the "
+                            "side's bottom end: take that off when you measure on a divider.")] if dividers else []),
                         "Use a strip of wood with drilled holes as a template so the four holes of each shelf line up.",
                         (f"Drill extra rows every 32 mm if you want to move shelves later; {ph.get('hole_d_mm', 5)} mm holes are too small to trap a finger (SF-01)."
                          if ph.get("spare_rows", True) else
@@ -1400,8 +1399,8 @@ class _Manual:
                 f"Cut the {cp.get('d_mm', 25)} mm tube to length with a hacksaw: {cuts}. File the cut ends smooth (SF-04).",
                 (f"Screw a socket to each upright, open side up, so the tube's centre sits "
                  f"{mm(rods[0].params['below_shelf_mm'])} below the shelf above: {places}."),
-                *(["Rails in neighbouring columns sit a little apart front to back, so the socket screws on the two "
-                   "faces of a divider do not meet."] if many else []),
+                *([("Rails in neighbouring columns sit a little apart front to back, so the socket screws on the two "
+                    "faces of a divider do not meet.")] if many else []),
                 "Pre-drill 2 mm; the screws must not come through the board (SF-12). Drop the tube into the sockets.",
             ],
             tools=["Hacksaw", "Metal file", "Drill/driver", "Tape measure", "Pencil"],

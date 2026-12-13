@@ -69,7 +69,6 @@ def generate(ctx: Context) -> Assembly:
     has_fronts = "fronts" in t.controls
     col_fronts = per_column(spec.fronts if has_fronts else [], rows, k, "open")
     col_inside = per_column(spec.inside if "inside" in t.controls else [], rows, k, "none")
-    fronts = col_fronts[0]  # single column: the list as before
 
     sides_m = resolve_board(cat, ctx.shop, "sides", t.roles["sides"], ctx.species("sides"), H - glide, D)
     ts = sides_m.thickness_mm

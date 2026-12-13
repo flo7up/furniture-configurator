@@ -26,7 +26,14 @@ from .catalog import Catalog
 from .design import DesignResult, build
 from .preferences import offered
 from .spec import (
-    DesignSpec, label, label_joint, option_and_template, pack_columns, per_column, round_limits, with_defaults,
+    DesignSpec,
+    label,
+    label_joint,
+    option_and_template,
+    pack_columns,
+    per_column,
+    round_limits,
+    with_defaults,
 )
 
 MEASURES = ("length", "width", "thickness")

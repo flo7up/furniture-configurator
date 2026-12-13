@@ -48,9 +48,12 @@ def spec_fields(cat: Catalog) -> dict[str, dict[str, Any]]:
     return {
         "option": nullable("string", "Design option (style) id. See list_options.", enum=options),
         "size_mark": nullable("integer", "Size mark: sets table or seat height for the user's age (see list_options)."),
-        "length_mm": nullable("integer", "Top length along the grain; for a shelf its width."),
-        "width_mm": nullable("integer", "Top depth; for a shelf its depth."),
-        "height_mm": nullable("integer", "Overall height, only for products with a free height (desk, shelf)."),
+        "length_mm": nullable("integer", "Top length along the grain; for a shelf or cabinet its width; for a bed the "
+                                        "mattress length."),
+        "width_mm": nullable("integer", "Top depth; for a shelf or cabinet its depth; for a bed the mattress width."),
+        "height_mm": nullable("integer", "Height, for styles that list height_mm in their controls: a shelf's or "
+                                        "cabinet's overall height, a table's top (side, coffee, dining), a bed's frame "
+                                        "(top of the side rails)."),
         "shelves": nullable("integer", "Shelf boards including the fixed top and bottom (shelves only)."),
         "leg_section_mm": nullable("integer", "Square leg section in mm (framed styles)."),
         "leg_inset_mm": nullable("integer", "How far the legs sit in from the top's edge."),
@@ -71,7 +74,8 @@ def spec_fields(cat: Catalog) -> dict[str, dict[str, Any]]:
             "compartment, top to bottom, the whole list, one per compartment (shelves - 1). open; doors (cup hinges, "
             "two doors when the opening is wide); drawer; flap_down (opens down to a small desk); flap_up (opens up; "
             "it fails the safety check below a child's reach). Switch to the style with fronts first when the person "
-            "wants doors, drawers or flaps in a shelf.",
+            "wants doors, drawers or flaps in a shelf. A piece in columns gets this list in every column; "
+            "set_storage sets columns apart.",
             items={"type": "string", "enum": list(FRONT_KINDS)},
         ),
         # The two shape fields are plain types (keep / 0 = no change): strict schemas allow only 16
@@ -183,6 +187,9 @@ class SpecChanges(BaseModel):
     tray: str | None = None  # set_play_top, which is not strict (the strict grammar is near the API's size limit)
     tray_compartments: int | None = None
     rim_height_mm: int | None = None
+    columns: int | None = None  # set_storage (not strict)
+    inside: list[str] | None = None
+    headboard: bool | None = None  # set_bed (not strict)
     hardware: list[HardwarePick] | None = None
     tier: str | None = None
     prefs: list[str] | None = None
@@ -266,15 +273,22 @@ class DesignSession:
             old = self.cat.options[data["option"]].design
             if "sit_on" in t.controls and old is not None and "sit_on" in old.controls:
                 keep["sit_on"] = data.get("sit_on", False)
-            for key in ("length_mm", "width_mm", "height_mm", "shelves", "leg_section_mm", "drawers") if carry else ():
+            # another kind of piece (a wardrobe after a sideboard, a bed after a table) starts from its own sizes
+            products = self.cat.products
+            new_p, old_p = products.get(self.cat.options[option_id].product), products.get(self.cat.options[data["option"]].product)
+            if new_p is not None and (new_p.pieces or old_p is None or new_p.family != old_p.family):
+                carry = False
+            for key in ("length_mm", "width_mm", "height_mm", "shelves", "leg_section_mm", "drawers", "columns") if carry else ():
                 lo, hi = t.limits.get(key, (None, None))
                 value = data.get(key)
                 if value is not None and lo is not None and lo <= value <= hi:
                     keep[key] = value
             if carry and data.get("size_mark") in t.size_marks:
                 keep["size_mark"] = data["size_mark"]
-            if carry and "fronts" in t.controls and data.get("fronts"):
+            if carry and "fronts" in t.controls and data.get("fronts") and keep.get("columns") == data.get("columns"):
                 keep["fronts"] = data["fronts"]
+                if "inside" in t.controls and data.get("inside") and keep.get("shelves") == data.get("shelves"):
+                    keep["inside"] = data["inside"]
             for key in ("drawer_width_mm", "drawer_height_mm", "drawer_align", "drawer_insert", "compartments_mm",
                         "tray", "tray_compartments", "rim_height_mm"):
                 if carry and key in t.controls and data.get(key) is not None:
@@ -311,6 +325,8 @@ class DesignSession:
             data["drawer_insert"] = None
         if data.get("compartments_mm") is not None and not any(data["compartments_mm"]):
             data["compartments_mm"] = None  # all equal
+        if data.get("inside") is not None and all(v == "none" for v in data["inside"]):
+            data["inside"] = None
         unknown = [p for p in data.get("prefs") or [] if p not in self.cat.preferences]
         if unknown:
             raise ToolError(f"Unknown build preference {unknown[0]}. Use any of {list(self.cat.preferences)}.")
@@ -636,6 +652,8 @@ def options_overview(cat: Catalog, option: str | None = None) -> dict[str, Any]:
                 **({"shapes": o["shapes"]} if o.get("shapes") else {}),
                 **({"round_diameter_mm": o["round_limits"]} if o.get("round_limits") else {}),
                 **({"lid": o["lid"]} if o.get("lid") else {}),
+                # columns side by side and what sits behind doors: set with set_storage
+                **({"behind_doors": [i["id"] for i in o["inside"]]} if o.get("inside") else {}),
                 # a play tray on the top: set with set_play_top
                 **({"play_top": {k["id"]: _pc(k) for k in o["tray"]["kinds"]},
                     "rim_heights_mm": o["tray"]["rim_heights_mm"]} if o.get("tray") else {}),
@@ -655,7 +673,9 @@ def options_overview(cat: Catalog, option: str | None = None) -> dict[str, Any]:
                 "presets": o["presets"],
             })
         if opts:
-            products.append({"id": p["id"], "name": p["name"], "blurb": p["blurb"], "options": opts})
+            products.append({"id": p["id"], "name": p["name"], "blurb": p["blurb"], "options": opts,
+                             **({"note": "Each style is a different piece: switching starts from its own sizes."}
+                                if p.get("pieces") else {})})
     return {
         "products": products,
         "cost_levels": [{"id": t["id"], "label": t["label"], "pitch": t["pitch"]} for t in c["tiers"]],
@@ -744,6 +764,82 @@ def play_top_changes(session: DesignSession, args: dict[str, Any]) -> SpecChange
     return changes
 
 
+def storage_schema(cat: Catalog) -> dict[str, Any]:
+    """set_storage's input: columns, and fronts and contents column by column, with keep values like
+    update_design's. Not strict (see play_top_schema)."""
+    from ..spec import INSIDE
+
+    hi = max((o.design.limits["columns"][1] for o in cat.options.values()
+              if o.design and "columns" in o.design.limits), default=3)
+    column = lambda kinds, what: {
+        "type": "array", "description": what,
+        "items": {"type": "array", "items": {"type": "string", "enum": list(kinds)}},
+    }
+    return strict_object({
+        "columns": {"type": "integer",
+                    "description": f"Columns side by side (1-{hi}), with an upright divider between two. 0 keeps."},
+        "fronts": column(FRONT_KINDS, "One list per column, left to right; each lists the fronts of its "
+                                      "compartments top to bottom (shelves - 1 entries). One list alone "
+                                      "applies to every column. [] keeps."),
+        "inside": column(INSIDE, "Laid out like fronts: what each compartment holds behind its doors. none; "
+                                 "1-4 loose shelves on pins (behind doors only); rail (a clothes rail). [] keeps."),
+        "note": {"type": "string", "description": "Under 8 words, shown on the 3D view."},
+    })
+
+
+def storage_changes(session: DesignSession, args: dict[str, Any]) -> SpecChanges:
+    """set_storage's input as a change to the design: lists per column become the spec's flat lists."""
+    from ..spec import pack_columns, per_column
+
+    spec = session.current()["spec"]
+    t = session.cat.options[spec["option"]].design
+    assert t is not None
+    if "fronts" not in t.controls and "columns" not in t.controls:
+        offered = [o.id for o in session.cat.options.values() if o.design and "columns" in o.design.controls]
+        raise ToolError(f"{spec['option']} has no columns or fronts. Switch to one of {', '.join(offered)} with "
+                        "update_design first.")
+    args = {**args, "columns": args.get("columns") or None, "fronts": args.get("fronts") or None,
+            "inside": args.get("inside") or None}
+    if args["columns"] is not None and "columns" not in t.controls:
+        raise ToolError(f"{spec['option']} has one column; it cannot be divided.")
+    if args.get("inside") and "inside" not in t.controls:
+        raise ToolError(f"{spec['option']} takes nothing behind its doors (no loose shelves, no clothes rail).")
+    cols = args.get("columns") or spec.get("columns") or 1
+    rows = max(0, (spec.get("shelves") or 2) - 1)
+
+    def flat(key: str, fill: str) -> list[str] | None:
+        given = args.get(key)
+        if given is None:
+            if args.get("columns") in (None, spec.get("columns") or 1):
+                return None
+            # another number of columns: what was set column by column no longer lines up; keep the first column's
+            return per_column(spec.get(key), rows, spec.get("columns") or 1, fill)[0] if spec.get(key) else None
+        if len(given) not in (1, cols):
+            raise ToolError(f"{key}: give one list for every column ({cols}), or one list for all of them.")
+        bad = [c for c in given if len(c) != rows]
+        if bad:
+            raise ToolError(f"{key}: each column has {rows} compartments (shelves - 1), top to bottom; got {len(bad[0])}.")
+        return pack_columns([list(c) for c in (given if len(given) == cols else given * cols)])
+
+    changes = SpecChanges(columns=args.get("columns"), fronts=flat("fronts", "open"), inside=flat("inside", "none"))
+    if changes.fronts is not None and changes.inside is None and spec.get("inside"):
+        # contents stay where their doors stay; the design drops them where a front is no longer doors
+        changes.inside = pack_columns(per_column(spec["inside"], rows, cols, "none")) if (
+            args.get("columns") in (None, spec.get("columns") or 1)) else None
+    return changes
+
+
+def bed_changes(session: DesignSession, args: dict[str, Any]) -> SpecChanges:
+    option = session.current()["spec"]["option"]
+    t = session.cat.options[option].design
+    if t is None or "headboard" not in t.controls:
+        offered = [o.id for o in session.cat.options.values() if o.design and "headboard" in o.design.controls]
+        raise ToolError(f"{option} is not a bed. Switch to {' or '.join(offered)} with update_design first.")
+    if not isinstance(args.get("headboard"), bool):
+        raise ToolError("headboard must be true or false")
+    return SpecChanges(headboard=args["headboard"])
+
+
 def tool_connections_text(cat: Catalog) -> str:
     return "; ".join(f"{cid} ({cat.connections[cid].connection.lower()}): {c.get('use', '')}"
                      for cid, c in cat.custom_parts.get("connections", {}).items())
@@ -755,7 +851,8 @@ def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
         {
             "name": "list_options",
             "description": (
-                "List what can be built: products (play table, desk, bench, shelf), their styles (option ids), "
+                "List what can be built: products (play table, desk, table, bench, stool, shelf, cabinet, bed), their "
+                "styles (option ids), "
                 "the sizes each allows, size marks with heights, presets and the cost levels. Call it before "
                 "the first design in a conversation."
             ),
@@ -848,6 +945,26 @@ def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
                 "summary like update_design."
             ),
             "input_schema": play_top_schema(cat),
+        },
+        {
+            "name": "set_storage",
+            "description": (
+                "Shelves and cabinets (styles that list columns or fronts in their controls): divide the piece into "
+                "columns side by side, give each column its own fronts, and say what sits behind doors. A divider "
+                "also shortens what a shelf spans, which is the fix when a wide piece fails the shelf sag check. "
+                "Example, a wardrobe with 2 columns and 2 compartments each: fronts [[doors, doors]], inside "
+                "[[none, rail], [none, 3]] hangs clothes on the left and puts three shelves on the right. 0 and [] "
+                "keep the current value. Set the number of shelves and compartment heights with update_design "
+                "first. Returns the design summary like update_design."
+            ),
+            "input_schema": storage_schema(cat),
+        },
+        {
+            "name": "set_bed",
+            "description": "Beds: headboard true makes the head panel stand up behind the pillow, false keeps both "
+                           "ends as low as the side rails. Mattress size and frame height go through update_design "
+                           "(length_mm, width_mm, height_mm).",
+            "input_schema": strict_object({"headboard": {"type": "boolean"}}),
         },
         {
             "name": "remove_own",
@@ -951,6 +1068,10 @@ def run_tool(session: DesignSession, name: str, args: Any) -> Any:
         if changes.top_shape and out.get("applied"):
             out["notes"].append("The top is a rectangle again: the rim is cut from straight strips.")
         return out
+    if name in ("set_storage", "set_bed"):
+        note = args.get("note") if isinstance(args.get("note"), str) else ""
+        changes = storage_changes(session, args) if name == "set_storage" else bed_changes(session, args)
+        return session.apply(changes, by="designer", note=note[:80])
     if name == "add_part":
         return session.add_part(args)
     if name == "add_opening":
