@@ -308,5 +308,5 @@ options:
   - CP-04
   size_mark: 1
   tool_tier: T0
-  pros: One object serves several size marks
+  pros: One object serves several age groups
   cons: Each orientation needs its own check

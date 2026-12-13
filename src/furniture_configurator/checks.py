@@ -292,6 +292,16 @@ def _body(ctx: Context):
     return ctx.cat.size_marks.get(mark) if mark is not None else None
 
 
+def _ages(ctx: Context, mark: int | None = None) -> str:
+    """The age group of a size, as the person knows it ("4-5 years"): the catalog numbers its sizes, people do not."""
+    mark = ctx.spec.size_mark if mark is None else mark
+    sm = ctx.cat.size_marks.get(mark) if mark is not None else None
+    over = ctx.template.height_overrides.get(mark) if mark is not None else None
+    if over and over.label:
+        return over.label.lower() + "s"
+    return sm.age_indication[:1].lower() + sm.age_indication[1:] if sm else "this size"
+
+
 def knee_need(ctx: Context) -> float | None:
     """Knee room a table or desk needs (FR-01): the size mark's seat height, knee rise and the clearance."""
     body = _body(ctx)
@@ -310,7 +320,7 @@ def check_lean(asm: Assembly, ctx: Context) -> CheckResult | None:
     if ctx.template.height_from != "table" or body is None or body.body_mass_kg is None:
         return None
     v = c["body_share"] * body.body_mass_kg * _g(cat)
-    who = f"A {body.body_mass_kg:g} kg user (size mark {ctx.spec.size_mark}, 95th percentile) leans {v:.0f} N"
+    who = f"A {body.body_mass_kg:g} kg user ({_ages(ctx)}, 95th percentile) leans {v:.0f} N"
     if "height_mm" in ctx.template.limits and not ctx.seat_height_mm and "low_table_n" in c:
         # a side or coffee table: nobody sits at it and leans their weight on the edge; a hand presses down
         v = float(c["low_table_n"])
@@ -1201,15 +1211,15 @@ def check_tray(asm: Assembly, ctx: Context) -> list[CheckResult]:
         return []
     cat, c = ctx.cat, ctx.cat.checks["play_tray"]
     out: list[CheckResult] = []
-    mark, table = ctx.spec.size_mark, ctx.table_height_mm
+    table = ctx.table_height_mm
     surface, top = tray["surface_mm"], lid["top_mm"]
     drop, wanted = tray["drop_mm"], tray["drop_wanted_mm"]
     tol = c.get("band_tolerance_mm", 0)
     lo, hi = tray_band(ctx)
     lo, hi = lo - tol, hi + tol
     inside = lo - 0.5 <= surface and top <= hi + 0.5
-    built = (f"Built {drop} mm below size mark {mark}'s {table} mm table" if drop
-             else f"Built at size mark {mark}'s {table} mm table height")
+    built = (f"Built {drop} mm below the {table} mm table height for {_ages(ctx)}" if drop
+             else f"Built at the {table} mm table height for {_ages(ctx)}")
     if wanted > drop:
         built += f" ({wanted} mm would centre the two surfaces, but the knees need the room)"
     where = (f"{built}, the play surface ({surface:.0f} mm) and the lid top ({top:.0f} mm) "
@@ -1224,9 +1234,9 @@ def check_tray(asm: Assembly, ctx: Context) -> list[CheckResult]:
             fix = ("Shallower aprons or drawers leave knee room to build the table lower; or play with the lid off "
                    "when sitting at it.")
         elif rims and tray["rim_height_mm"] > min(rims):
-            fix = f"Choose the {min(rims)} mm rim: with the lid on, both surfaces stay nearer size mark {mark}."
+            fix = f"Choose the {min(rims)} mm rim: with the lid on, both surfaces stay nearer the height for {_ages(ctx)}."
         else:
-            fix = "Choose the rim without a lid, or a size mark that fits the children better."
+            fix = "Choose the rim without a lid, or the size for an age group that fits the children better."
     out.append(CheckResult(
         rule=c["rule"], title="Play surface and lid heights", status="pass" if inside else "warn", summary=where,
         measured=f"{surface:.0f} / {top:.0f} mm", limit=f"{lo:.0f}-{hi:.0f} mm", fix=fix,
@@ -1375,16 +1385,15 @@ def check_age(asm: Assembly, ctx: Context) -> CheckResult | None:
     if mark is None:
         return None
     passed = mark >= c["min_size_mark"]
-    sm = ctx.cat.size_marks[mark]
     summary = (
-        f"Size mark {mark} ({sm.age_indication}) is within the age range these rules cover." if passed
-        else f"Size mark {mark} ({sm.age_indication}) is below the age range these rules cover; "
+        f"The size for {_ages(ctx)} is within the age range these rules cover." if passed
+        else f"The size for {_ages(ctx)} is below the age range these rules cover; "
              "furniture for the youngest children needs rules this project does not have yet."
     )
     return CheckResult(
         rule=c["rule"], title="Age range", status="pass" if passed else "fail", summary=summary,
-        limit=f"size mark {c['min_size_mark']} or above", basis="secondary",
-        fix="" if passed else f"Choose size mark {c['min_size_mark']} or above.",
+        limit=f"the size for {_ages(ctx, c['min_size_mark'])} or older", basis="secondary",
+        fix="" if passed else f"Choose the size for {_ages(ctx, c['min_size_mark'])} or older.",
     )
 
 
@@ -1395,9 +1404,9 @@ def check_pairing(asm: Assembly, ctx: Context) -> CheckResult | None:
         return CheckResult(rule="FR-04", title="Matching seat", status="info", basis="secondary",
                            summary=f"Use chairs or a bench with a seat about {ctx.seat_height_mm} mm high.")
     if ctx.template.height_from == "seat":
-        text = f"Pairs with a size-mark-{ctx.spec.size_mark} table {ctx.table_height_mm} mm high."
+        text = f"Pairs with a table {ctx.table_height_mm} mm high, the height for {_ages(ctx)}."
     else:
-        text = f"Use a chair or bench with a {ctx.seat_height_mm} mm seat (size mark {ctx.spec.size_mark})."
+        text = f"Use a chair or bench with a {ctx.seat_height_mm} mm seat, the height for {_ages(ctx)}."
     return CheckResult(rule="FR-04", title="Matching seat", status="info", summary=text, basis="secondary")
 
 

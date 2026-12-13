@@ -660,7 +660,7 @@ def drawer_measurements(drawers: list[Drawer]) -> list[Measurement]:
                     runner.get(d.info.get("runner", ""), "full extension, soft close")),
         Measurement(
             "drawer_travel", "Drawer opens", round(d.travel_mm),
-            "travel stop fitted (FR-07)" if d.info["stop"] else "as far as the runners go",
+            "travel stop fitted" if d.info["stop"] else "as far as the runners go",
         ),
     ]
     return out

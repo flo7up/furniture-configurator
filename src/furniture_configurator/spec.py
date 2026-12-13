@@ -433,7 +433,8 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
     except ValueError as e:
         return [str(e)]
     if t.size_marks and spec.size_mark not in t.size_marks:
-        errors.append(f"Size mark {spec.size_mark} is not offered for {option.id} (choose {t.size_marks})")
+        sizes = ", ".join(str(m) for m in t.size_marks)
+        errors.append(f"Size {spec.size_mark} is not offered for the {t.name} (choose one of {sizes})")
     shape = spec.top_shape or "rectangle"
     if spec.legs is not None and not spec.legs.is_corners:
         if t.generator not in LEG_LAYOUT_GENERATORS:

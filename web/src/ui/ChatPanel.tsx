@@ -1,10 +1,10 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { Activity, AgentInfo, AssistantStatus, ChatTurn, TurnRating } from "../assistant";
+import { splitNext, type Activity, type AgentInfo, type AssistantStatus, type ChatTurn, type TurnRating } from "../assistant";
 import type { Choice, ChoiceSet } from "../choices";
 import type { DesignSpec } from "../types";
 import { ImageReadError, MAX_IMAGES, imageFiles, jpegUrl, prepareImage, type ChatImage } from "../images";
 import { ChoiceCards } from "./ChoiceCards";
-import { IconImage } from "./icons";
+import { IconImage, IconUndo } from "./icons";
 import { RateBar } from "./Rating";
 
 const SUGGESTIONS = [
@@ -77,6 +77,9 @@ function WorkLog({ turn, agents }: { turn: ChatTurn; agents: Map<string, AgentIn
   const [open, setOpen] = useState(false);
   if (!turn.activity.length) return null;
   const who = (a: Activity) => agents.get(a.agent) ?? FALLBACK_AGENT;
+  // while the team works one line says what is happening now; the whole log opens afterwards on a tap
+  const now = [...turn.activity].reverse().find((a) => a.status === "working") ?? turn.activity[turn.activity.length - 1];
+  const lines = turn.streaming ? [now] : turn.activity;
   const expanded = open || turn.streaming;
   const team = turn.activity.filter((a) => a.agent !== "designer");
   const summary = [
@@ -101,7 +104,7 @@ function WorkLog({ turn, agents }: { turn: ChatTurn; agents: Map<string, AgentIn
       )}
       {expanded && (
         <ul className="worklog-lines">
-          {turn.activity.map((a) => (
+          {lines.map((a) => (
             <li key={a.agent} className={a.status}>
               <AgentAvatar agent={who(a)} size={18} busy={a.status === "working" && !!turn.streaming} />
               <span className="worklog-name">{who(a).name}</span>
@@ -114,47 +117,43 @@ function WorkLog({ turn, agents }: { turn: ChatTurn; agents: Map<string, AgentIn
   );
 }
 
-/** A reply's text with the choice cards standing where they came in it. */
+/**
+ * A reply in its fixed order: the text, the choice cards below it, then what the person might want next as
+ * buttons. The cards arrive before the text is written; they still stand below it, where the text points.
+ */
 function ReplyBody({
-  turn, busy, spec, onPick,
+  turn, busy, spec, onPick, onNext,
 }: {
   turn: ChatTurn;
   busy: boolean;
   spec?: DesignSpec;
   onPick?: (set: ChoiceSet, choice: Choice) => void;
+  /** Given for the newest reply only: a tap on a next step sends it as the person's message. */
+  onNext?: (text: string) => void;
 }) {
   const sets = turn.choices ?? [];
-  if (!sets.length) {
-    return turn.text ? (
-      <div className="msg-text">
-        <RichText text={turn.text} />
-      </div>
-    ) : null;
-  }
-  const out: ReactNode[] = [];
-  let from = 0;
-  for (const set of sets) {
-    const at = Math.max(from, Math.min(set.at, turn.text.length));
-    if (turn.text.slice(from, at).trim()) {
-      out.push(
-        <div key={`t${from}`} className="msg-text">
-          <RichText text={turn.text.slice(from, at)} />
-        </div>,
-      );
-    }
-    out.push(
-      <ChoiceCards key={set.id} set={set} spec={spec} disabled={busy || !onPick} onPick={(s, c) => onPick?.(s, c)} />,
-    );
-    from = at;
-  }
-  if (turn.text.slice(from).trim()) {
-    out.push(
-      <div key={`t${from}`} className="msg-text">
-        <RichText text={turn.text.slice(from)} />
-      </div>,
-    );
-  }
-  return <>{out}</>;
+  const { body, next } = splitNext(turn.text);
+  return (
+    <>
+      {body.trim() && (
+        <div className="msg-text">
+          <RichText text={body} />
+        </div>
+      )}
+      {sets.map((set) => (
+        <ChoiceCards key={set.id} set={set} spec={spec} disabled={busy || !onPick} onPick={(s, c) => onPick?.(s, c)} />
+      ))}
+      {onNext && !turn.streaming && next.length > 0 && (
+        <div className="next-steps" role="group" aria-label="What next">
+          {next.map((n) => (
+            <button key={n} className="next-step" onClick={() => onNext(n)} disabled={busy}>
+              {n}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
 }
 
 function Welcome({
@@ -221,7 +220,7 @@ function Welcome({
 }
 
 export function ChatPanel({
-  status, turns, busy, onSend, onStop, onReset, onManual, onRate, about, onClearAbout, spec, onPick,
+  status, turns, busy, onSend, onStop, onReset, onManual, onRate, about, onClearAbout, spec, onPick, onRevert,
 }: {
   status: AssistantStatus | null;
   turns: ChatTurn[];
@@ -238,6 +237,8 @@ export function ChatPanel({
   spec?: DesignSpec;
   /** A tap on a choice card: put its change into the design, or take it back. */
   onPick?: (set: ChoiceSet, choice: Choice) => void;
+  /** Put the design back to what it was before a reply changed it. */
+  onRevert?: (before: DesignSpec) => void;
 }) {
   const [draft, setDraft] = useState("");
   const [images, setImages] = useState<ChatImage[]>([]);
@@ -250,7 +251,8 @@ export function ChatPanel({
   const picker = useRef<HTMLInputElement>(null);
   const agents = new Map((status?.agents ?? []).map((a) => [a.id, a]));
   const off = status !== null && !status.available;
-  const pinned = useRef(true);
+  // Follow a new reply until the reader scrolls by hand.
+  const follow = useRef(true);
 
   /** Scale new photos down and add them to the message, up to MAX_IMAGES. */
   const addImages = useCallback(
@@ -285,10 +287,16 @@ export function ChatPanel({
     return () => window.removeEventListener("keydown", close);
   }, [zoom]);
 
-  // Follow the reply as it streams, unless the reader scrolled up.
+  // Keep the person's last message at the top and let the reply grow below it: a reply is read from its
+  // start, and its cards and next steps are in view when it is done. An empty chat shows its top.
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && pinned.current) el.scrollTop = el.scrollHeight;
+    if (!el || !follow.current) return;
+    const asked = el.querySelectorAll<HTMLElement>(".msg.user");
+    const last = asked[asked.length - 1];
+    const bottom = el.scrollHeight - el.clientHeight;
+    const top = last ? last.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 10 : 0;
+    el.scrollTop = Math.min(bottom, Math.max(0, top));
   }, [turns]);
 
   useEffect(() => {
@@ -305,8 +313,13 @@ export function ChatPanel({
     setDraft("");
     setImages([]);
     setImageError("");
-    pinned.current = true;
+    follow.current = true;
   };
+  const sendNext = (text: string) => {
+    follow.current = true;
+    onSend(text);
+  };
+  const lastId = turns.length ? turns[turns.length - 1].id : null;
 
   return (
     <section
@@ -343,13 +356,14 @@ export function ChatPanel({
       <div
         className="chat-scroll"
         ref={scroller}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+        onWheel={() => (follow.current = false)}
+        onTouchMove={() => (follow.current = false)}
+        onKeyDown={(e) => {
+          if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(e.key)) follow.current = false;
         }}
       >
         {turns.length === 0 ? (
-          <Welcome status={status} onSend={onSend} onManual={onManual} />
+          <Welcome status={status} onSend={sendNext} onManual={onManual} />
         ) : (
           <div className="messages">
             {turns.map((t) =>
@@ -371,11 +385,21 @@ export function ChatPanel({
                 <div key={t.id} className={"msg assistant" + (t.streaming ? " streaming" : "")}>
                   <WorkLog turn={t} agents={agents} />
                   {t.text || t.choices?.length ? (
-                    <ReplyBody turn={t} busy={busy} spec={spec} onPick={onPick} />
+                    <ReplyBody turn={t} busy={busy} spec={spec} onPick={onPick} onNext={t.id === lastId ? sendNext : undefined} />
                   ) : (
                     t.streaming && !t.activity.length && <div className="thinking">Thinking</div>
                   )}
                   {t.error && <div className="msg-error">{t.error}</div>}
+                  {!t.streaming && t.changed && t.before && onRevert && (
+                    <button
+                      className="msg-revert"
+                      onClick={() => onRevert(t.before!)}
+                      disabled={busy || JSON.stringify(spec) === JSON.stringify(t.before)}
+                      title="Put the design back to what it was before this reply"
+                    >
+                      <IconUndo width={14} height={14} /> Back to before this reply
+                    </button>
+                  )}
                   {!t.streaming && !t.error && t.generationId && (
                     <RateBar generationId={t.generationId} rating={t.rating} onRated={(r) => onRate(t.id, r)} />
                   )}

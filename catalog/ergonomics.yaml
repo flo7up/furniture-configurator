@@ -92,7 +92,7 @@ functional_rules:
     legs
 - id: FR-04
   rule: Seat-table pairing
-  description: Seat and table come from the same size mark (Table minus seat column)
+  description: Seat and table come from the same age group (Table minus seat column)
 - id: FR-05
   rule: Side sway
   description: Under a sideways push at the top, the piece sways no more than the project limit
@@ -108,8 +108,8 @@ functional_rules:
   description: A flap that opens down carries its own weight plus things put on it within its stays' rating
 - id: FR-09
   rule: Play tray
-  description: With a lid on the rim, the play surface and the lid top both stay nearer the size mark's table height
-    than a neighbouring size mark's, and a lid half is light enough for a child to lift off
+  description: With a lid on the rim, the play surface and the lid top both stay nearer the age group's table height
+    than a neighbouring age group's, and a lid half is light enough for a child to lift off
 - id: FR-10
   rule: Hanging space
   description: Under a clothes rail there is room for the clothes to hang free, the compartment is deep enough for a

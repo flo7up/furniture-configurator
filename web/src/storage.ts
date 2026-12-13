@@ -1,3 +1,4 @@
+import type { SavedChat } from "./assistant";
 import type { DesignSpec } from "./types";
 
 /** Designs saved in this browser, plus share links and JSON files that carry a spec. */
@@ -10,6 +11,8 @@ export interface SavedDesign {
   total?: number;
   currency?: string;
   summary?: string;
+  /** The chat this design was made in, so opening it later picks the conversation up again. */
+  chat?: SavedChat;
 }
 
 const LIST_KEY = "fc.designs.v1";
@@ -35,10 +38,16 @@ export function putDesign(d: SavedDesign): SavedDesign[] {
   try {
     localStorage.setItem(LIST_KEY, JSON.stringify(list));
   } catch {
-    // Storage full: retry without thumbnails of older designs.
+    // Storage full: retry without thumbnails of older designs, then without their chats.
     const slim = list.map((x, i) => (i === 0 ? x : { ...x, thumb: undefined }));
-    localStorage.setItem(LIST_KEY, JSON.stringify(slim));
-    return slim;
+    try {
+      localStorage.setItem(LIST_KEY, JSON.stringify(slim));
+      return slim;
+    } catch {
+      const bare = slim.map((x, i) => (i === 0 ? x : { ...x, chat: undefined }));
+      localStorage.setItem(LIST_KEY, JSON.stringify(bare));
+      return bare;
+    }
   }
   return list;
 }
@@ -62,6 +71,14 @@ export function loadDraft(): CurrentDraft | null {
 export function storeDraft(d: CurrentDraft) {
   try {
     localStorage.setItem(CURRENT_KEY, JSON.stringify(d));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function clearDraft() {
+  try {
+    localStorage.removeItem(CURRENT_KEY);
   } catch {
     /* ignore */
   }

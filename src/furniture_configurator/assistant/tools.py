@@ -1472,8 +1472,8 @@ def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
                 "input {\"finish\": \"paint-sage\"}, tool set_legs with input {\"pattern\": \"ring\", \"count\": 5}). "
                 "A choice equal to the current design is shown as the current one. Offer 2 to 4 choices, once the "
                 "design is built, and at most one set per turn. The result says which choices build, their price "
-                "difference and any failed check; a choice that cannot be built is left out with the reason. In "
-                "your reply point to the cards in a sentence instead of listing the choices again."
+                "difference and any failed check; a choice that cannot be built is left out with the reason. The "
+                "cards stand below your reply: point to them in a sentence instead of listing the choices again."
             ),
             "input_schema": strict_object({
                 "question": {"type": "string",
@@ -1513,12 +1513,15 @@ def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
             "description": (
                 "Hand the current design to the team. A reviewer runs every check and fixes failures in up to "
                 "three rounds; then the structure, materials and price, and build-guide specialists look at the "
-                "result in parallel and pin notes to parts in the 3D view. Returns their advice and any fixes. "
-                "Call it once the design reflects the request, before your final answer."
+                "result in parallel and each leave one note on a part, which the person opens with the notes "
+                "button on the 3D view. Returns their advice and any fixes. Takes about twenty seconds, so call it "
+                "only when the person asks for a review or a second opinion, or when a check still fails after "
+                "your own fix; never as a routine step after a first design."
             ),
             "input_schema": strict_object({
                 "brief": {"type": "string",
-                          "description": "The user's goal and hard requirements in one or two sentences."},
+                          "description": "The user's goal and hard requirements in one or two sentences, written "
+                                         "in the person's language: the team answers in the brief's language."},
             }),
         },
     ]

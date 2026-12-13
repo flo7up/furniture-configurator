@@ -298,10 +298,14 @@ class _Manual:
 
     def seat_line(self) -> tuple[str, list[str]]:
         mark = self.ctx.spec.size_mark
+        sm = self.ctx.cat.size_marks.get(mark) if mark is not None else None
+        over = self.t.height_overrides.get(mark) if mark is not None else None
+        who = (over.label.lower() + "s" if over and over.label
+               else f"children of {sm.age_indication.lower()}" if sm else "the size chosen")
         if self.t.height_from == "seat":
-            return f"Checked as a seat for children up to size mark {mark} (SF-10).", ["SF-10"]
+            return f"Checked as a seat for {who} (SF-10).", ["SF-10"]
         if self.ctx.spec.sit_on:
-            return f"Checked for a child of size mark {mark} sitting on the edge (SF-10).", ["SF-10"]
+            return f"Checked for {who} sitting on the edge (SF-10).", ["SF-10"]
         return (
             f"Sitting or standing on the {self.surface} was not checked: it is a {self.noun}, not a seat (SF-10).",
             ["SF-10"],

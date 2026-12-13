@@ -25,6 +25,7 @@ from .tools import (
 
 REVIEW_ROUNDS = 3
 TEAM_EFFORT = "low"
+NOTES_EACH = 1  # notes a specialist leaves on the piece: three specialists, three notes, not a dozen
 
 
 @dataclass(frozen=True)
@@ -48,7 +49,7 @@ COMMON = (
     "hardware, prices from Swiss DIY stores in CHF) and checked it against the project's safety and stability "
     "rules; trust those numbers and never invent others. Write for a home builder, not an engineer: plain "
     "words, short sentences, sizes in cm or mm. Say 'checked against the project's rules', never that "
-    "something complies with a standard."
+    "something complies with a standard. Answer in the language the brief is written in."
 )
 
 SPECIALISTS: dict[str, tuple[Agent, str, list[str]]] = {
@@ -77,7 +78,8 @@ ADVICE_SCHEMA = strict_object({
     "summary": {"type": "string", "description": "One sentence, the most useful thing to know."},
     "notes": {
         "type": "array",
-        "description": "Two to four notes, each pinned to one part id from the parts list.",
+        "description": ("Exactly one note: the one thing in your field this person should know before building, "
+                        "pinned to the part id from the parts list it is about."),
         "items": strict_object({
             "part": {"type": "string", "description": "A part id from the parts list."},
             "text": {"type": "string", "description": "Under 25 words."},
@@ -219,7 +221,7 @@ class Team:
         notes = [
             {"part": str(n.get("part")), "text": str(n.get("text", ""))[:240]}
             for n in answer.get("notes") or [] if isinstance(n, dict) and n.get("part") in parts
-        ][:4]
+        ][:NOTES_EACH]
         advice = {
             "agent": agent.name,
             "summary": str(answer.get("summary", ""))[:300],

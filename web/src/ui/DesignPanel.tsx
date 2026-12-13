@@ -1042,7 +1042,6 @@ export function DesignPanel({
                 <div className="card-sub">{o.tagline}</div>
                 <div className="badges">
                   <span className="badge">{TOOL_TIER[o.tool_tier] ?? o.tool_tier}</span>
-                  <span className="badge ghost">{o.id}</span>
                 </div>
               </button>
             ))}
@@ -1072,7 +1071,7 @@ export function DesignPanel({
                   key={m.size_mark}
                   className={"mark" + (m.size_mark === values.size_mark ? " active" : "")}
                   onClick={() => update({ size_mark: m.size_mark })}
-                  title={`Size mark ${m.size_mark} (${m.colour})`}
+                  title={`For ${h?.label ? h.label.toLowerCase() + "s" : m.age_indication.toLowerCase()}: ${h?.height_mm ?? m.table_height_mm} mm high`}
                 >
                   <span className="dot" style={{ background: MARK_COLOURS[m.colour] ?? "#ccc" }} />
                   <span className="mark-age">{age}</span>
@@ -1083,8 +1082,8 @@ export function DesignPanel({
             })}
           </div>
           <p className="fine">
-            {option.height_from === "seat" ? "Seat" : "Table"} heights follow the EN 1729-1 size marks (from secondary
-            sources until the standard is bought)
+            {option.height_from === "seat" ? "Seat" : "Table"} heights follow the school-furniture sizes for each age
+            group (EN 1729-1, from secondary sources until the standard is bought)
             {!grown ? "." : option.product === "desk" ? "; the adult desk uses 740 mm (NEN 527)."
               : `; the adult size is a project value (${Object.values(option.heights).find((h) => h.label)?.height_mm} mm).`}
           </p>

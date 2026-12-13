@@ -76,13 +76,24 @@ export interface ChatTurn {
   /** Choice cards the design team offered in this reply, where they stand in its text. */
   choices?: ChoiceSet[];
   rating?: TurnRating;
+  /** The design as it was when the person sent the message this reply answers. */
+  before?: DesignSpec;
+  /** The design team changed the design in this reply. */
+  changed?: boolean;
+}
+
+/** A chat as it is kept: with the draft in this browser, and with every saved design. */
+export interface SavedChat {
+  conversationId: string | null;
+  turns: ChatTurn[];
 }
 
 const KEY = "fc.chat.v1";
 
-function loadChat(): { conversationId: string | null; turns: ChatTurn[] } {
+function loadChat(): SavedChat {
   try {
-    const raw = sessionStorage.getItem(KEY);
+    // the chat stays with the draft when the tab closes; before, it lived in the tab only
+    const raw = localStorage.getItem(KEY) ?? sessionStorage.getItem(KEY);
     if (raw) {
       const data = JSON.parse(raw);
       const turns = (data.turns as ChatTurn[]).map((t) => ({ ...t, streaming: false }));
@@ -92,6 +103,26 @@ function loadChat(): { conversationId: string | null; turns: ChatTurn[] } {
     /* a broken entry starts a fresh chat */
   }
   return { conversationId: null, turns: [] };
+}
+
+/**
+ * A reply's text without its closing next steps. The design team ends a reply with lines that start with
+ * ">> ": what the person might want next. The chat shows them as buttons, not as text.
+ */
+export function splitNext(text: string): { body: string; next: string[] } {
+  const lines = text.replace(/\s+$/, "").split("\n");
+  const next: string[] = [];
+  while (lines.length) {
+    const line = lines[lines.length - 1];
+    const m = line.match(/^\s*>>\s*(.*?)\s*$/);
+    if (m) {
+      if (m[1]) next.unshift(m[1]);
+    } else if (line.trim() && !/^\s*>\s*$/.test(line)) {
+      break;
+    }
+    lines.pop();
+  }
+  return { body: lines.join("\n"), next: next.slice(0, 3) };
 }
 
 export async function fetchAssistantStatus(): Promise<AssistantStatus> {
@@ -104,19 +135,26 @@ export async function fetchAssistantStatus(): Promise<AssistantStatus> {
   return { available: false, model: null, reason: "The design assistant is not reachable.", agents: [] };
 }
 
-/** Keep the transcript for this tab. Image previews go first when the browser's storage is full. */
+/** Keep the transcript with the draft. Image previews go first when the browser's storage is full. */
 function saveChat(conversationId: string | null, turns: ChatTurn[]) {
   const recent = turns.slice(-60);
   const attempts = [recent, recent.map((t, i) => (i < recent.length - 6 ? { ...t, images: undefined } : t)),
-    recent.map((t) => ({ ...t, images: undefined }))];
+    recent.map((t) => ({ ...t, images: undefined })),
+    recent.slice(-12).map((t) => ({ ...t, images: undefined, before: undefined }))];
   for (const kept of attempts) {
     try {
-      sessionStorage.setItem(KEY, JSON.stringify({ conversationId, turns: kept }));
+      localStorage.setItem(KEY, JSON.stringify({ conversationId, turns: kept }));
       return;
     } catch {
-      /* quota: try again with fewer images */
+      /* quota: try again with less */
     }
   }
+}
+
+/** The chat as a saved design keeps it: the last turns, without image previews. */
+export function chatForDesign(conversationId: string | null, turns: ChatTurn[]): SavedChat | undefined {
+  const kept = turns.filter((t) => !t.streaming).slice(-40).map((t) => ({ ...t, images: undefined }));
+  return kept.length ? { conversationId, turns: kept } : undefined;
 }
 
 interface ChatBody {
@@ -173,6 +211,8 @@ export function useAssistant(
   getSpec: () => DesignSpec,
   onEvent: (e: ChatEvent) => void,
   getRoom: () => RoomSettings | null = () => null,
+  /** False while nothing is designed yet: the first reply has no earlier design to go back to. */
+  hasDesign: () => boolean = () => true,
 ) {
   const [status, setStatus] = useState<AssistantStatus | null>(null);
   const initial = useRef(loadChat());
@@ -210,7 +250,7 @@ export function useAssistant(
           id: uid(), role: "user", text, activity: [], notes: 0, fixes: 0, about: part?.name,
           ...(images.length ? { images: images.map((i) => i.thumb) } : {}),
         },
-        { id: uid(), role: "assistant", text: "", activity: [], notes: 0, fixes: 0, streaming: true },
+        { id: uid(), role: "assistant", text: "", activity: [], notes: 0, fixes: 0, streaming: true, before: hasDesign() ? getSpec() : undefined },
       ]);
       const apply = (e: ChatEvent) => {
         switch (e.type) {
@@ -254,6 +294,9 @@ export function useAssistant(
           case "generation":
             patchLast((t) => ({ ...t, generationId: e.id }));
             break;
+          case "design":
+            patchLast((t) => (t.changed ? t : { ...t, changed: true }));
+            break;
         }
         handler.current(e);
       };
@@ -285,7 +328,7 @@ export function useAssistant(
         }));
       }
     },
-    [getSpec, getRoom, patchLast],
+    [getSpec, getRoom, hasDesign, patchLast],
   );
 
   const stop = useCallback(() => abort.current?.abort(), []);
@@ -307,5 +350,15 @@ export function useAssistant(
     setTurns((all) => all.map((t) => (t.id === turnId ? { ...t, rating } : t)));
   }, []);
 
-  return { status, turns, busy, send, stop, reset, rate, pick };
+  /** The chat as a saved design keeps it. */
+  const snapshot = useCallback(() => chatForDesign(conversation.current, turns), [turns]);
+  /** Open the chat a saved design was made in; a design saved without one starts a fresh chat. */
+  const restore = useCallback((chat: SavedChat | undefined) => {
+    abort.current?.abort();
+    picks.current.clear();
+    conversation.current = chat?.conversationId ?? null;
+    setTurns((chat?.turns ?? []).map((t) => ({ ...t, streaming: false })));
+  }, []);
+
+  return { status, turns, busy, send, stop, reset, rate, pick, snapshot, restore };
 }

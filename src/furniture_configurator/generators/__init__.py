@@ -169,7 +169,10 @@ CORNERS = (  # (label, sign x, sign y, description); front is -y
 def size_note(ctx: Context) -> str:
     mark = ctx.spec.size_mark
     over = ctx.template.height_overrides.get(mark) if mark is not None else None
-    return f"Size mark {mark}" + (f" ({over.label})" if over and over.label else "")
+    if over and over.label:
+        return over.label
+    sm = ctx.cat.size_marks.get(mark) if mark is not None else None
+    return f"for {sm.age_indication[:1].lower()}{sm.age_indication[1:]}" if sm else ""
 
 
 def height_measurements(ctx: Context, knee_room: float | None, knee_label: str) -> list:
@@ -181,19 +184,19 @@ def height_measurements(ctx: Context, knee_room: float | None, knee_label: str) 
     if t.height_from == "seat":
         return [
             Measurement("seat_height", "Seat height", ctx.seat_height_mm, size_note(ctx)),
-            Measurement("table_height", "Matching table height", ctx.table_height_mm, "FR-04: same size mark"),
+            Measurement("table_height", "Matching table height", ctx.table_height_mm, "for the same age group"),
         ]
     if t.height_from == "free":
         return [Measurement("height", "Height", ctx.height_mm)]
     if "height_mm" in t.limits:  # a table at a height the person chose
         out = [Measurement("table_height", f"{noun.capitalize()} height", ctx.table_height_mm)]
         if ctx.seat_height_mm:
-            out.append(Measurement("seat_height", "Matching seat height", ctx.seat_height_mm, "FR-04"))
+            out.append(Measurement("seat_height", "Matching seat height", ctx.seat_height_mm))
     else:
         out = [
             Measurement("table_height", f"{noun.capitalize()} height", ctx.table_height_mm, size_note(ctx)),
-            Measurement("seat_height", "Matching seat height", ctx.seat_height_mm, "FR-04: same size mark"),
+            Measurement("seat_height", "Matching seat height", ctx.seat_height_mm, "for the same age group"),
         ]
     if knee_room is not None:
-        out.append(Measurement("knee_room", knee_label, knee_room, "FR-01"))
+        out.append(Measurement("knee_room", knee_label, knee_room))
     return out
