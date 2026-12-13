@@ -323,6 +323,9 @@ def to_json(r: DesignResult, cat: Catalog) -> dict[str, Any]:
             "movers": [asdict(m) for m in a.movers],
             "layout": a.analysis.get("layout", {}),  # what the drawer and compartment controls may offer
             "legs": a.analysis.get("legs", []),  # each leg's centre and turn, when they are laid out (spec.legs)
+            # a piece hung on the wall: how high it hangs, what carries it and the holes in the wall (ST-17)
+            "hung": {"mount_height_mm": a.analysis["mount_height_mm"], "mount": a.analysis["mount"],
+                     "wall_holes": a.analysis["wall_holes"]} if a.analysis.get("hung") else None,
             "measurements": [asdict(m) for m in a.measurements],
             "notes": a.notes,
         }

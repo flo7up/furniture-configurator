@@ -12,5 +12,6 @@ export type WallMode = "none" | "stands" | "hangs";
 export function wallMode(family: string, product?: string): WallMode {
   void product;
   if (family === "carcass") return "stands";
+  if (family === "wall") return "hangs";
   return "none";
 }

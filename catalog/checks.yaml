@@ -160,6 +160,22 @@ storage:
   basis: project
   source: Project rule until EN 14749 / EN 16122 are bought
 
+# FR-12 Wall fixings: every fixing of a hung piece against the wall's plugs (walls.yaml) and its own rating.
+# A board on rods or brackets: the load acts in the middle of its depth. A box: its weight and contents act in the
+# middle of its depth, the bottom edge bears on the wall and the fixings at the top are pulled out by the lever.
+wall_fixing:
+  rule: FR-12
+  basis: secondary
+  source: >-
+    Plug loads from the fischer load tables (walls.yaml); rod, bracket and hanger ratings from the shop listings;
+    the lever model is simple statics
+# SF-18 A child hanging on the front edge of a wall shelf within reach, on top of the load.
+wall_pull:
+  rule: SF-18
+  hang_n: 200                 # project value: a child of about 20 kg hanging on the front edge
+  basis: project
+  source: Project values until a standard for wall shelves is bought
+
 # SF-04 Rounded edges.
 edges:
   rule: SF-04
@@ -235,7 +251,8 @@ build_time:
   step_min: 6                 # reading the step, fetching tools, checking, per step
   joint_min: 4                # marking and drilling a joint, unless listed below
   piece_min: 0.6              # per screw, dowel or fitting of a joint
-  joint_min_by_connection: {CN-02: 8, CN-05: 10, CN-19: 1, CN-20: 2, CN-44: 8, CN-45: 6}
+  joint_min_by_connection: {CN-02: 8, CN-05: 10, CN-19: 1, CN-20: 2, CN-44: 8, CN-45: 6, CN-46: 12, CN-47: 6,
+                            CN-48: 10, CN-49: 10}
   shaped_part_min: 25         # sawing and sanding a rounded, round or oval top
   drying_h_per_coat: {oil: 8, paint: 6}
   basis: project

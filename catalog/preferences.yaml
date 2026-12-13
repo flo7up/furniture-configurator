@@ -92,3 +92,4 @@ joint_labels:
   slat: Slats
   beam_end: Centre beam
   tray_lid: Lid blocks
+  mount: Wall fixing

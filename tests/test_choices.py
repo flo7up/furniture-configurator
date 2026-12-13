@@ -143,7 +143,7 @@ def test_offer_choices_is_not_strict(cat: Any) -> None:
     assert "offer_choices" not in STRICT_TOOLS and "strict" not in tool
     item = tool["input_schema"]["properties"]["choices"]["items"]
     assert item["properties"]["tool"]["enum"] == [
-        "update_design", "set_finish", "set_legs", "set_play_top", "set_storage", "set_bed"]
+        "update_design", "set_finish", "set_legs", "set_play_top", "set_storage", "set_bed", "set_wall"]
 
 
 # -- through a chat turn and the API ---------------------------------------------------------------

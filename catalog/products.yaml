@@ -1,5 +1,6 @@
 # Furniture products. Each product's options (compositions with a generator) live in their own file.
-# family: what the piece is used as (table, seat, carcass, bed); it decides how the designer presents it.
+# family: what the piece is used as (table, seat, carcass, bed, wall); it decides how the designer presents it.
+# A wall piece hangs on the wall with no floor contact.
 products:
 - id: play-table
   name: Play table
@@ -50,3 +51,9 @@ products:
   family: bed
   blurb: A bed for the mattress you have, with its slats, that comes apart for a move
   options_file: bed_options.yaml
+- id: wall-shelf
+  name: Wall shelf
+  noun: wall shelf
+  family: wall
+  blurb: Boards or a box fixed straight to the wall, with no feet on the floor
+  options_file: wall_shelf_options.yaml

@@ -20,6 +20,7 @@ import { easeInOutCubic, fitDistance, PRESET_DIRS, type CameraPreset } from "./c
 import { dimMid, Dimensions, dimSpecs } from "./Dimensions";
 import { figureTop, Figures, placeFigures, type FigureSpec } from "./Figures";
 import { extents, M, Model, toThree, type LiveState, type ViewState } from "./Model";
+import { wallMode } from "./room";
 import { ThumbStudio } from "./Thumbs";
 import { noteContextLost, safeMode } from "./wood";
 
@@ -564,6 +565,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
     if (showDims) {
       box.max.x += 0.2;
       box.max.z += 0.2;
+      if (result.hung) box.min.y = 0; // a wall piece's height above the floor is one of its dimensions
     }
     if (showGhost && ghost) {
       const [x, , z] = ghost.origin;
@@ -652,7 +654,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
     return out;
   }, [specs, showGhost, ghost, placed, view.labels, view.focus, hovered, partsById, pins]);
   const labelNodes = useRef(new Map<string, HTMLDivElement>());
-  const wallZ = product === "carcass" ? -(result.dimensions.width_mm * M) / 2 : null;
+  const wallZ = wallMode(product) !== "none" ? -(result.dimensions.width_mm * M) / 2 : null;
   const span = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
 
   return (

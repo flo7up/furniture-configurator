@@ -12,9 +12,11 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
+from . import wallmount
 from .assembly import Assembly, Part
 from .catalog import Catalog
 from .generators import Context
+from .spec import fitting_name
 
 
 @dataclass
@@ -584,25 +586,38 @@ def check_sway(asm: Assembly, ctx: Context) -> CheckResult | None:
 
 
 def check_shelf_sag(asm: Assembly, ctx: Context) -> CheckResult | None:
-    """Uniform book load on a simply supported shelf: sag 5 q L^4 / 384 EI, limit mm per metre of span."""
+    """Uniform book load on a simply supported shelf: sag 5 q L^4 / 384 EI, limit mm per metre of span.
+
+    A wall board also reaches past its outer fixings: that overhang is a cantilever (q a^4 / 8 EI), held to the
+    limit over twice its length. A span may carry its own load per metre (what the person puts on a wall shelf).
+    """
     cat, c = ctx.cat, ctx.cat.checks["shelf_sag"]
     spans = asm.analysis.get("shelf_spans")
     if not spans:
         return None
-    q = c["load_kg_per_m"] * _g(cat) / 1000  # N/mm
     worst = None
     for s in spans:
         p = asm.part(s["part"])
-        i = s["depth_mm"] * p.thickness_mm**3 / 12
-        sag = 5 * q * s["span_mm"] ** 4 / (384 * _e(cat, p) * i)
-        limit = c["max_mm_per_m"] * s["span_mm"] / 1000
+        kg = s.get("load_kg_per_m", c["load_kg_per_m"])
+        q = kg * _g(cat) / 1000  # N/mm
+        sag, ref, where = wallmount.beam_sag(q, _e(cat, p), s["depth_mm"], p.thickness_mm, s["span_mm"],
+                                             s.get("overhang_mm", 0.0))
+        limit = c["max_mm_per_m"] * ref / 1000
         if worst is None or sag / limit > worst[0]:
-            worst = (sag / limit, sag, limit, s, p)
+            worst = (sag / limit, sag, limit, s, p, kg, where)
     assert worst is not None
-    ratio, sag, limit, s, p = worst
+    ratio, sag, limit, s, p, kg, where = worst
     passed = ratio <= 1
     fix = ""
-    if not passed:
+    if not passed and asm.analysis.get("hung"):
+        m = asm.analysis["mount"]
+        hi = ctx.template.limits["supports"][1]
+        thick = (ctx.template.roles[p.role].thickness_mm or (0, 0))[1]
+        fix = (f"Use more fixings ({m['count'] + 1} instead of {m['count']})" if m["count"] < hi
+               and "overhang_mm" in s else "Make it narrower")
+        fix += f", a thicker board (up to {thick} mm)" if p.thickness_mm < thick else ""
+        fix += ", or put lighter things on it."
+    elif not passed:
         span_max = s["span_mm"] * (1 / ratio) ** (1 / 3)
         sides = asm.length_mm - s["span_mm"]
         width = int((span_max + sides) // 10 * 10)
@@ -613,12 +628,15 @@ def check_shelf_sag(asm: Assembly, ctx: Context) -> CheckResult | None:
             # a divider shortens the span: the widest piece that works with one more column
             fix = (f"Add a column ({k + 1} instead of {k}): an upright divider shortens the span. "
                    f"Or make it at most {int((span_max * k + sides) // 10 * 10)} mm wide.")
+    what = "books" if "load_kg_per_m" not in s else ctx.cat.shelf_load(ctx.spec.shelf_load or "mixed")["label"].lower()
+    stretch = (f"{s['span_mm']:.0f} mm between fixings" if where == "span" and "overhang_mm" in s else
+               f"{s['overhang_mm']:.0f} mm past the outer fixing" if where == "overhang" else f"{s['span_mm']:.0f} mm")
+    wood = p.material.species_name.lower()
+    on = (f"a {wood} board, {p.thickness_mm} mm thick, {stretch}" if "overhang_mm" in s else
+          f"a {stretch} {wood} {'board' if p.role == 'boards' else 'shelf'}, {p.thickness_mm} mm thick")
     return CheckResult(
         rule=c["rule"], title="Shelf sag", status="pass" if passed else "fail",
-        summary=(
-            f"{c['load_kg_per_m']} kg of books per metre on a {s['span_mm']:.0f} mm "
-            f"{p.material.species_name.lower()} shelf, {p.thickness_mm} mm thick: it sags {sag:.2f} mm."
-        ),
+        summary=f"{kg:g} kg of {what} per metre on {on}: it sags {sag:.2f} mm.",
         measured=f"{sag:.2f} mm", limit=f"at most {limit:.2f} mm ({c['max_mm_per_m']} mm per metre)",
         fix=fix, focus=[x["part"] for x in spans] if not passed else [],
         **_meta(cat, "shelf_sag"),
@@ -752,8 +770,8 @@ def check_bed(asm: Assembly, ctx: Context) -> CheckResult | None:
 
 def check_storage(asm: Assembly, ctx: Context) -> CheckResult | None:
     cat, c = ctx.cat, ctx.cat.checks["storage"]
-    if "shelf_spans" not in asm.analysis:
-        return None
+    if "shelf_spans" not in asm.analysis or asm.analysis.get("hung"):
+        return None  # a piece hung on the wall cannot tip; its fixings are FR-12 and SF-18
     G = weight_n(asm, cat)
     cog = centre_of_mass(asm, cat)
     _, _, y0, _ = support(asm, cat)
@@ -827,6 +845,130 @@ def safe_drawer_travel(asm: Assembly, ctx: Context) -> float | None:
 
 def _anchored(asm: Assembly) -> bool:
     return bool(asm.analysis.get("anchored")) and any(j.kind == "wall" for j in asm.joints)
+
+
+_FIXING_NAMES = {"rod": "rod", "bracket": "bracket", "hanger": "hanger", "plug": "wall plug"}
+
+
+def _plug_words(w: dict) -> tuple[str, str, str]:
+    """("wall plug", " ", "fischer DuoPower 8 x 40 mm") from a plug label such as "Wall plug fischer DuoPower ..."."""
+    label = w["plug"]["label"]
+    for kind in ("Wall plug", "Cavity anchor"):
+        if label.startswith(kind + " "):
+            return kind.lower(), " ", label[len(kind) + 1:]
+    return "plug", " ", label
+
+
+def _cap(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def mount_words(cat: Catalog, m: dict) -> str:
+    """"3 hidden rods per board", "a French cleat on 4 plugs", "3 cabinet hangers"."""
+    conn = cat.connections[m["connection"]]
+    short = (conn.short or conn.connection).lower()
+    if m["kind"] in ("rods", "brackets"):
+        return f"{m['count']} {short} per board"
+    if m["kind"] == "cleat":
+        return f"a {conn.short or conn.connection} on {m['count']} plugs"
+    return f"{m['count']} {short}"
+
+
+def _fixing_text(r: dict, w: dict, conn) -> str:
+    if r["what"] == "rod":
+        return (f"each rod is bent by {r['value']:.1f} N m at the wall; {conn.params['rated_kg']} kg at "
+                f"{conn.params['rated_lever_mm']} mm is {r['limit']:.1f} N m")
+    if r["what"] == "plug":
+        kind, _, name = _plug_words(w)
+        return (f"the hardest-pulled {kind} ({name}) takes {r['value']:.0f} N ({r.get('pull_n', 0):.0f} N out of the "
+                f"wall, {r.get('shear_n', 0):.0f} N down it); in {w['label'].lower()} it holds {r['limit']:.0f} N")
+    return f"each {_FIXING_NAMES[r['what']]} carries {r['value']:.0f} N of {r['limit']:.0f} N"
+
+
+def _fixing_fix(asm: Assembly, ctx: Context, r: dict, more: bool = True) -> str:
+    """What helps: more fixings (not for a child hanging on one spot), a stronger fixing, a lighter load, a smaller
+    piece."""
+    m = asm.analysis["mount"]
+    hi = ctx.template.limits["supports"][1]
+    joint = ctx.template.joints.get("mount")
+    # only a fixing that holds more (connection params sturdier_than) and suits the wall
+    others = [a.connection for a in ([joint] if joint else []) + ctx.template.alternatives.get("mount", [])
+              if a.connection != m["connection"] and wallmount.allowed(ctx.cat.connections[a.connection], m["wall"])
+              and m["connection"] in ctx.cat.connections[a.connection].params.get("sturdier_than", [])]
+    out = []
+    if more and m["count"] < hi:
+        out.append(f"use {hi if m['auto'] else m['count'] + 1} fixings instead of {m['count']}")
+    if others:
+        out.append("choose " + " or ".join(fitting_name(ctx.cat.connections[c].short or c) for c in others))
+    loads = ctx.cat.walls.get("loads", [])
+    lighter = [x for x in loads if x["kg_per_m"] < ctx.cat.shelf_load(m["load"])["kg_per_m"]]
+    if lighter and more:
+        out.append(f"put lighter things on it ({lighter[0]['label'].lower()})")
+    out.append("make it shallower or narrower" if more else "make it shallower")
+    return _cap(", ".join(out[:-1]) + " or " + out[-1]) + "." if len(out) > 1 else _cap(out[0]) + "."
+
+
+def check_wall_fixing(asm: Assembly, ctx: Context) -> CheckResult | None:
+    """FR-12: every fixing of a hung piece against its rating and the wall plug's load in that wall."""
+    a = asm.analysis
+    if not a.get("hung"):
+        return None
+    cat, c = ctx.cat, ctx.cat.checks["wall_fixing"]
+    m = a["mount"]
+    rows = wallmount.rows(cat, m, a["hangs"])
+    w = cat.wall(m["wall"])
+    conn = cat.connections[m["connection"]]
+    worst = rows[0]
+    passed = worst["ratio"] <= 1
+    load = cat.shelf_load(m["load"])
+    carried = (f"{load['kg_per_m']} kg of {load['label'].lower()} per metre of shelf"
+               + (f", {m['contents_n'] / _g(cat):.0f} kg in all, on a box of {m['box_weight_n'] / _g(cat):.0f} kg"
+                  if "contents_n" in m else ""))
+    parts_text = "; ".join(_fixing_text(r, w, conn) for r in rows)
+    focus = sorted({h["part"] for h in a["hangs"] if h["name"] == worst["hang"]}) if not passed else []
+    return CheckResult(
+        rule=c["rule"], title="Wall fixings", status="pass" if passed else "fail",
+        summary=f"{_cap(mount_words(cat, m))} in {w['label'].lower()}, {carried}: {parts_text}.",
+        measured=f"{worst['value']:.1f} {worst['unit']}" if worst["unit"] == "N m" else f"{worst['value']:.0f} N",
+        limit=f"at most {worst['limit']:.1f} {worst['unit']}" if worst["unit"] == "N m" else f"at most {worst['limit']:.0f} N",
+        fix="" if passed else _fixing_fix(asm, ctx, worst), focus=focus, **_meta(cat, "wall_fixing"),
+    )
+
+
+def check_wall_pull(asm: Assembly, ctx: Context) -> CheckResult | None:
+    """SF-18: a child hanging on the lowest front edge within reach, on top of the load (warn only)."""
+    a = asm.analysis
+    if not a.get("hung"):
+        return None
+    cat, c = ctx.cat, ctx.cat.checks["wall_pull"]
+    reach = ctx.template.params.get("reach_mm", 1400)
+    hangs = a["hangs"]
+    low = min(hangs, key=lambda h: h["front_z_mm"])
+    if low["front_z_mm"] > reach:
+        return CheckResult(
+            rule=c["rule"], title="Pulling on it", status="pass",
+            summary=f"The lowest front edge is {low['front_z_mm']:.0f} mm above the floor, out of a child's reach "
+                    f"(project value {reach} mm).",
+            measured=f"{low['front_z_mm']:.0f} mm", limit=f"above {reach} mm, or fixings that hold a child",
+            **_meta(cat, "wall_pull"),
+        )
+    rows = wallmount.rows(cat, a["mount"], hangs, extra_n=c["hang_n"], child=low["part"])
+    worst = rows[0]
+    held = worst["ratio"] <= 1
+    w = cat.wall(a["mount"]["wall"])
+    conn = cat.connections[a["mount"]["connection"]]
+    return CheckResult(
+        rule=c["rule"], title="Pulling on it", status="pass" if held else "warn",
+        summary=(f"The front edge of {low['name'].lower()} is {low['front_z_mm']:.0f} mm above the floor, within a "
+                 f"child's reach. With a child hanging on it ({c['hang_n']} N) on top of the load, "
+                 + _fixing_text(worst, w, conn) + "."),
+        measured=f"{worst['value']:.1f} {worst['unit']}" if worst["unit"] == "N m" else f"{worst['value']:.0f} N",
+        limit=f"at most {worst['limit']:.1f} {worst['unit']}" if worst["unit"] == "N m" else f"at most {worst['limit']:.0f} N",
+        fix="" if held else (f"Hang it so its lowest front edge is above {reach} mm, or "
+                             + _fixing_fix(asm, ctx, worst, more=False)[0].lower()
+                             + _fixing_fix(asm, ctx, worst, more=False)[1:]),
+        focus=[] if held else [low["part"]], **_meta(cat, "wall_pull"),
+    )
 
 
 def check_drawer_tip(asm: Assembly, ctx: Context) -> CheckResult | None:
@@ -1419,6 +1561,8 @@ def run(asm: Assembly, ctx: Context) -> list[CheckResult]:
         check_bed(asm, ctx),
         check_sway(asm, ctx),
         check_storage(asm, ctx),
+        check_wall_fixing(asm, ctx),
+        check_wall_pull(asm, ctx),
         check_drawer_tip(asm, ctx),
         check_moving_gaps(asm, ctx),
         check_flap_hold(asm, ctx),

@@ -118,3 +118,7 @@ functional_rules:
   rule: Bed slats and rails
   description: The slats, the ledger screws, the side rails and the centre beam carry the sleepers sitting down
     together in one spot, and the gaps between the slats are small enough for a mattress
+- id: FR-12
+  rule: Wall fixings
+  description: A piece hung on the wall carries what goes on it through its fixings, and no wall plug is pulled out
+    of the wall or down it harder than the plug's recommended load in that wall

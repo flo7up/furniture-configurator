@@ -397,6 +397,52 @@ function body(j: JointData, parts: Map<string, PartData>, params: Record<string,
         </Local>
       );
     }
+    case "CN-46": {
+      // Hidden shelf support: a black steel rod from the wall into the hole in the board's back edge.
+      const r = (num(params.rod_d_mm, 12) / 2) * M;
+      const len = num(j.params.rod_mm, num(params.rod_len_mm, 200)) * M;
+      return <Rod a={new THREE.Vector3()} b={d3.clone().multiplyScalar(len)} r={r} mat={blackMetal} seg={16} />;
+    }
+    case "CN-47": {
+      // Pressed-steel bracket: the leg down the wall, the arm under the board, two wall screws in the leg.
+      const b = (j.params.bracket ?? {}) as Record<string, unknown>;
+      const depth = num(b.depth_mm, 150);
+      const h = num(b.height_mm, 200);
+      const w = num(b.width_mm, 37);
+      const t = num(params.plate_mm, 2);
+      const end = num(params.hole_from_end_mm, 25);
+      const front = new THREE.Vector3(0, 0, 1);
+      return (
+        <>
+          <mesh material={blackMetal} position={off(0, -t / 2, -h / 2)} castShadow>
+            <boxGeometry args={[w * M, h * M, t * M]} />
+          </mesh>
+          <mesh material={blackMetal} position={off(0, -depth / 2, -t / 2)} castShadow>
+            <boxGeometry args={[w * M, t * M, depth * M]} />
+          </mesh>
+          {[end, h - end].map((z) => (
+            <Head key={z} at={off(0, -t, -z)} axis={front} r={0.0045} />
+          ))}
+        </>
+      );
+    }
+    case "CN-48":
+    case "CN-49": {
+      // French cleat: the strips are parts of their own. Cabinet hangers: a steel disc pressed into the back of
+      // the top rail. Both: one screw through the bottom rail into the wall, its head on the rail's inside.
+      const front = new THREE.Vector3(0, 0, 1);
+      if (j.params.lock && pa) return <Head at={off(0, -pa.size[1], 0)} axis={front} r={0.0055} />;
+      if (j.connection === "CN-49") {
+        const r = (num(params.bore_d_mm, 30) / 2) * M;
+        return (
+          <>
+            <Rod a={off(0, 0.3, 0)} b={off(0, -2.5, 0)} r={r} mat={steel} seg={24} />
+            <Rod a={off(0, 0.5, 2)} b={off(0, -6, 2)} r={0.003} mat={darkSteel} seg={10} />
+          </>
+        );
+      }
+      return null;
+    }
     case "CN-25": // wooden runner strips are parts of their own
     case "CN-29": // the lid strips are parts of their own; their screws are hidden
     case "CN-43": // a tray's strips: screwed from below, through the top

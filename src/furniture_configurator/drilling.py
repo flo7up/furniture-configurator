@@ -191,3 +191,43 @@ def dowel_sketch(cn: Connection, apron_t: float, apron_h: float, heights: list[f
         shapes=shapes,
         note=f"Holes Ø {_n(d)} mm, measured from the top edge (the edge that meets the top). All sizes in mm.",
     )
+
+
+def wall_sketch(length: float, outlines: list[list[float]], holes: list[dict[str, Any]], hole_d: float,
+                title: str = "Where the holes go in the wall") -> Sketch:
+    """The wall seen from the front: the piece's outline (x from its left end, z above the floor), every hole in
+    the wall, a level line through each row of holes with its height above the floor, and the holes' distances
+    from the left end along the bottom.
+
+    outlines: [x0, z0, x1, z1] rectangles; holes: {x_mm, z_mm, what}."""
+    if not holes:
+        return Sketch(title=title, box=[0, 0, 1, 1])
+    z_hi = max([o[3] for o in outlines] + [h["z_mm"] for h in holes])
+    z_lo = min([o[1] for o in outlines] + [h["z_mm"] for h in holes])
+    span = max(length, z_hi - z_lo)
+    u = span / 100  # one hundredth of the drawing: offsets and the smallest hole scale with it
+    y = lambda z: z_hi - z
+    shapes: list[dict[str, Any]] = []
+    for x0, z0, x1, z1 in outlines:
+        shapes.append({"t": "rect", "x": x0, "y": y(z1), "w": x1 - x0, "h": z1 - z0, "c": "wood"})
+    rows = sorted({round(h["z_mm"]) for h in holes}, reverse=True)
+    for z in rows:
+        shapes.append({"t": "path", "c": "centre", "w": 0.4 * u, "pts": [[-6 * u, y(z)], [length + 6 * u, y(z)]]})
+        shapes.append({"t": "text", "x": length + 8 * u, "y": y(z) + 1.4 * u, "text": _n(z), "anchor": "start"})
+    r = max(hole_d / 2, 1.2 * u)
+    for h in holes:
+        shapes.append({"t": "circle", "x": h["x_mm"], "y": y(h["z_mm"]), "r": r, "c": "hole"})
+    xs = sorted({round(h["x_mm"]) for h in holes})
+    bottom = y(z_lo) + 7 * u
+    prev = 0.0
+    for x in xs + [length]:
+        if x - prev > 0.5:
+            shapes.append({"t": "dim", "a": [prev, bottom], "b": [x, bottom], "off": 5 * u, "text": _n(x - prev)})
+        prev = x
+    return Sketch(
+        title=title,
+        box=[-12 * u, -8 * u, length + 34 * u, (z_hi - z_lo) + 28 * u],
+        shapes=shapes,
+        note=(f"Seen from the front. Right: each level line's height above the floor. Bottom: distances from the "
+              f"left end of the piece. Holes Ø {_n(hole_d)} mm. All sizes in mm."),
+    )

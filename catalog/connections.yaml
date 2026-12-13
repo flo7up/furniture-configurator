@@ -1339,3 +1339,189 @@ connections:
     holes:
     - {for: screws, d_mm: 2.5, depth_mm: 20, open: false}
     params_source: Typical practice; the allowed load per screw is a conservative project value
+# Wall shelves (ST-17). The wall plugs and their screws are not listed here: the generator adds the ones that suit
+# the wall (walls.yaml) to every fixing in the wall. `walls` lists the walls a connection may go into (unset: all).
+- id: CN-46
+  connection: Hidden shelf supports (steel rods)
+  short: Hidden rods
+  blurb: 'Steel rods screwed into the wall and pushed into holes in the back edge of the board: it seems to float.'
+  pros: Nothing shows; the board seems to float on the wall
+  cons: Carry the least (10 kg a rod); need a solid wall, a thick board and a long straight hole in it
+  shop_term: Regalträger verdeckt (Dolle Atlas Ø 12 mm)
+  hardware_spec: >-
+    A black steel rod, 12 mm across and 200 mm long, screwed into its plug in the wall; the board slides on over the
+    rods, which sit in 12 mm holes drilled into its back edge
+  drilling: >-
+    One 10 mm hole in the wall per rod for its plug (hammer drill); a 12 mm hole along the board's depth from the
+    back edge, square and in the middle of the thickness, with a dowelling jig or a drill guide
+  strength: 10 kg per rod (Dolle listing)
+  knock_down: 'Yes'
+  tool_tier: T1
+  metal: true
+  power_tools: true
+  min_thickness: Board 26 mm+
+  kid_notes: >-
+    A floating board only rests on its rods: a child pulling up at the front edge lifts it off, and one hanging on
+    it bends them. Keep it above a child's reach, or choose brackets
+  source: Hornbach CH listing 6786814 (Dolle Regalträger Atlas Ø 12 x 200 mm schwarz, 2 Stück, 10 kg je Träger)
+  hardware:
+  - component: shelf-rod-12x200
+    label: Hidden shelf support Ø 12 x 200 mm, with its plug
+    stock: CP-55
+    qty: 1
+  params:
+    rod_d_mm: 12
+    rod_len_mm: 200               # out of the wall, into the board
+    board_hole_d_mm: 12
+    hole_extra_mm: 2              # the hole in the board is this much deeper than the rod
+    front_wood_mm: 20             # wood left in front of the rod's end; a shallower board gets the rod sawn shorter
+    rated_kg: 10                  # per rod (listing)
+    rated_lever_mm: 100           # project reading: the listing's 10 kg sit in the middle of a 200 mm board
+    min_board_mm: 26              # a 12 mm hole leaves 7 mm of wood above and below it
+    end_min_mm: 60                # outer rods at least this far in from the board's ends
+    own_plug: true                # the set brings its plug; only the hole is drilled
+    wall_hole_d_mm: 10
+    wall_hole_depth_mm: 70
+    walls: [concrete, solid_brick]
+    holes:
+    - {for: rod, d_mm: 12, depth_mm: 202, open: false}
+    params_source: >-
+      Rod size, finish and load from the listing; the plug's hole (10 x 70 mm), the board thickness and the lever
+      the 10 kg refer to are project estimates: the set's leaflet wins
+- id: CN-47
+  connection: Steel shelf brackets
+  short: Brackets
+  blurb: 'Black steel brackets under the board, screwed to the wall: they carry the most for the least money.'
+  pros: Carry the most (25-40 kg each), cost little and suit every wall
+  cons: The brackets show under the board
+  shop_term: Stahlblechkonsole schwarz (Regalwinkel)
+  hardware_spec: >-
+    An L-shaped bracket of pressed steel: its upright leg is screwed to the wall with two plugs, its arm to the
+    underside of the board with short screws
+  drilling: Two plug holes per bracket in the wall; 2 mm pilot holes for the short screws in the board
+  strength: 25-40 kg per bracket by size (Vormann listings)
+  knock_down: 'Yes'
+  tool_tier: T0
+  metal: true
+  power_tools: true
+  min_thickness: Board 18 mm+
+  kid_notes: The arm ends under the board, short of its front edge, so no steel corner sticks out at a child's head
+  source: >-
+    Hornbach CH listings 2441589, 2441636, 2441669, 2441716, 2441749 (Vormann Stahlblechkonsole schwarz, 125 x 150
+    to 300 x 350 mm)
+  hardware:
+  - component: shelf-bracket-{depth}
+    label: Shelf bracket {depth} x {height} mm
+    stock: CP-56
+    qty: 1
+  - component: wood-screw-4x16
+    label: Wood screw 4 x 16 mm
+    stock: CP-28
+    qty: 2
+    length_mm: 16
+    through_mm: 2
+    into: rail
+  params:
+    sturdier_than: [CN-46]       # suggested instead of these when a fixing is too weak
+    sizes:                        # arm along the board, leg on the wall, carried per bracket (listings)
+    - {depth_mm: 125, height_mm: 150, width_mm: 32, kg: 25}
+    - {depth_mm: 150, height_mm: 200, width_mm: 37, kg: 40}
+    - {depth_mm: 200, height_mm: 250, width_mm: 40, kg: 30}
+    - {depth_mm: 250, height_mm: 300, width_mm: 44, kg: 35}
+    - {depth_mm: 300, height_mm: 350, width_mm: 44, kg: 40}
+    min_reach: 0.66               # the arm reaches at least this share of the board's depth
+    plate_mm: 2
+    wall_screws: 2
+    hole_from_end_mm: 25          # the leg's two holes, from its top and bottom end
+    end_min_mm: 60
+    fixture_mm: 2                 # what the wall screw passes before the plug
+    holes:
+    - {for: screws, d_mm: 2, depth_mm: 10, open: false}
+    params_source: >-
+      Sizes, finish and loads from the listings; hole positions in the leg are a project estimate: mark them through
+      the bracket itself
+- id: CN-48
+  connection: French cleat (two bevelled strips)
+  short: French cleat
+  blurb: 'Two wooden strips with a 45° bevel, one on the wall and one in the box: the box hooks on and pulls itself to the wall.'
+  pros: All wood and hidden behind the box; the wall strip is easy to level, and the box lifts off for a move
+  cons: Needs a straight 45° bevel along two strips (a plane or a circular saw with a guide)
+  shop_term: Wandleiste mit 45°-Fase (French cleat), Holzleim D3
+  hardware_spec: >-
+    A strip glued and screwed behind the box's top rail with its bevel down, and a strip screwed to the wall with
+    its bevel up; the box hooks over the wall strip. One more plug through the bottom back rail keeps the box from
+    being lifted off
+  drilling: >-
+    Plug holes for the wall strip every 300 mm or less; 2.5 mm pilot holes where the screws from the rail go into
+    the box strip; one plug hole behind the bottom rail
+  strength: The wall plugs decide; the bevel carries the weight on its whole length
+  knock_down: 'Yes'
+  tool_tier: T1
+  metal: false
+  power_tools: true
+  min_thickness: Strips 20 mm
+  kid_notes: The screw through the bottom rail stops a child from lifting the box off the cleat
+  source: Typical practice
+  hardware:
+  - component: wood-screw-4x30
+    label: Wood screw 4 x 30 mm
+    stock: CP-28
+    qty: 1
+    length_mm: 30
+    through_mm: 18
+    into: rail
+  - component: wood-glue-d3
+    label: Wood glue D3
+    stock: CP-20
+    qty: 1
+    consumable: true
+  params:
+    sturdier_than: [CN-49]       # suggested instead of these when a fixing is too weak
+    bevel_deg: 45
+    box_screw_spacing_mm: 150     # screws from the rail into the box strip
+    wall_screw_spacing_mm: 300    # plugs along the wall strip
+    end_distance_mm: 50
+    side_clearance_mm: 3          # the wall strip is this much shorter at each end, so it slips between the sides
+    lift_mm: 20                   # how far the box is lifted to hook it on
+    lock_screws: 1                # through the bottom back rail into the wall
+    holes:
+    - {for: screws, d_mm: 2.5, depth_mm: 14, open: false}
+    params_source: Typical practice
+- id: CN-49
+  connection: Recessed cabinet hangers
+  short: Cabinet hangers
+  blurb: 'Round steel hangers pressed into the back of the top rail: the box hangs on hooks in the wall.'
+  pros: Nothing to saw; the box hangs flat against the wall and lifts off for a move
+  cons: Carry 15 kg each, so only for light boxes; a 30 mm hole needs a Forstner bit
+  shop_term: Schrankaufhänger Ø 30 mm zum Einpressen
+  hardware_spec: >-
+    A round hanger pressed into a 30 mm hole in the back of the top rail; it hooks over a screw hook in a wall plug.
+    One more plug through the bottom back rail keeps the box from being lifted off
+  drilling: A 30 mm hole 11.5 mm deep with a Forstner bit per hanger; one plug hole per hook and one behind the bottom rail
+  strength: 15 kg per hanger (Hettich listing)
+  knock_down: 'Yes'
+  tool_tier: T1
+  metal: true
+  power_tools: true
+  min_thickness: Rail 16 mm+
+  kid_notes: The screw through the bottom rail stops a child from lifting the box off its hooks
+  source: Hornbach CH listing 8673817 (Hettich Schrankaufhänger Ø 30 mm, 25 Stück)
+  hardware:
+  - component: cabinet-hanger-30
+    label: Cabinet hanger Ø 30 mm with hook
+    stock: CP-57
+    qty: 1
+  params:
+    rated_kg: 15                  # per hanger (listing)
+    bore_d_mm: 30
+    bore_depth_mm: 11.5
+    min_rail_mm: 16
+    from_side_mm: 60              # hanger centre in from the inside of each side
+    from_top_mm: 30               # below the top edge of the rail
+    fixture_mm: 0                 # the hook goes into the plug; the hanger sits in its hole
+    hook_d_mm: 6
+    lock_screws: 1
+    walls: [concrete, solid_brick, hollow_brick]   # the 6 mm hook needs a plug that takes a 6 mm screw
+    holes:
+    - {for: cup, d_mm: 30, depth_mm: 11.5, open: false}
+    params_source: Size and load from the listing; set-in from the side and from the top are typical practice

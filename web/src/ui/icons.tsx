@@ -101,6 +101,7 @@ export function StructurePictogram({ structure, product, fronts, lid, id, low: l
   const top = low ? 18 : 8;
   if (product === "cabinet") return <CabinetPictogram id={id ?? "CB-A"} />;
   if (product === "bed") return <ProductPictogram product="bed" />;
+  if (structure === "ST-17") return <WallPictogram box={id === "WS-B"} />;
   if (structure === "ST-04" && low) {
     // storage bench: a box under the seat lid; the hinged lid is drawn a little open
     return (
@@ -225,8 +226,35 @@ function CabinetPictogram({ id }: { id: string }) {
 export const TablePictogram = StructurePictogram;
 
 /** Pictogram of a product for the product picker. */
+/** A wall shelf: boards on brackets, or an open box on the wall; the wall drawn behind, no floor contact. */
+function WallPictogram({ box }: { box: boolean }) {
+  return (
+    <svg viewBox="0 0 64 40" width="64" height="40" aria-hidden>
+      <rect x="2" y="2" width="60" height="36" rx="2" fill="#efece6" />
+      <path d="M2 37.5h60" stroke="#d9d3c8" strokeWidth="1" />
+      {box ? (
+        <g>
+          <rect x="16" y="6" width="32" height="22" rx="1.2" fill={WOOD_3} />
+          <rect x="18.5" y="8" width="27" height="8" rx="0.6" fill={WOOD_2} />
+          <rect x="18.5" y="18" width="27" height="8" rx="0.6" fill={WOOD_2} />
+        </g>
+      ) : (
+        <g>
+          {[8, 18, 28].map((y) => (
+            <g key={y}>
+              <rect x="12" y={y} width="40" height="3.2" rx="1.2" fill={WOOD} />
+              <path d={`M18 ${y + 3.2}v4h3M46 ${y + 3.2}v4h-3`} stroke={STEEL} strokeWidth="1.2" fill="none" />
+            </g>
+          ))}
+        </g>
+      )}
+    </svg>
+  );
+}
+
 export function ProductPictogram({ product }: { product: string }) {
   if (product === "shelf") return <StructurePictogram structure="ST-04" />;
+  if (product === "wall-shelf") return <WallPictogram box={false} />;
   if (product === "cabinet") return <CabinetPictogram id="CB-A" />;
   if (product === "table") {
     // a dining table with a round top hint: wide top, four slim legs

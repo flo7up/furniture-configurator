@@ -52,6 +52,7 @@ class Catalog:
     part_edits: dict = field(default_factory=dict)  # the web designer's part pane (part_edits.yaml)
     custom_parts: dict = field(default_factory=dict)  # parts the assistant designs (custom_parts.yaml)
     drawer_options: dict = field(default_factory=dict)  # drawer positions and inserts (drawers.yaml)
+    walls: dict = field(default_factory=dict)  # walls, wall-plug screws and shelf loads for wall pieces (walls.yaml)
     errors: list[str] = field(default_factory=list)
 
     @property
@@ -92,6 +93,8 @@ class Catalog:
             cat.custom_parts = _read(d / "custom_parts.yaml")
         if (d / "drawers.yaml").is_file():
             cat.drawer_options = _read(d / "drawers.yaml")
+        if (d / "walls.yaml").is_file():
+            cat.walls = _read(d / "walls.yaml")
         cat.errors = cat.check_references()
         return cat
 
@@ -161,6 +164,35 @@ class Catalog:
                     errors.append(f"{shop.id} {item.sku}: unknown species {item.species}")
         errors.extend(self._check_checks())
         errors.extend(self._check_custom())
+        errors.extend(self._check_walls())
+        return errors
+
+    def wall(self, wall_id: str) -> dict:
+        """A wall type from walls.yaml."""
+        return next(w for w in self.walls.get("walls", []) if w["id"] == wall_id)
+
+    def shelf_load(self, load_id: str) -> dict:
+        """What goes on a wall piece's shelves, from walls.yaml."""
+        return next(x for x in self.walls.get("loads", []) if x["id"] == load_id)
+
+    def _check_walls(self) -> list[str]:
+        """walls.yaml: every plug and screw is sold somewhere, and connections name only known walls."""
+        errors: list[str] = []
+        w = self.walls
+        sold = {i.component for shop in self.shops.values() for i in shop.items if i.component}
+        ids = {x["id"] for x in w.get("walls", [])}
+        for wall in w.get("walls", []):
+            if wall["plug"]["component"] not in sold:
+                errors.append(f"walls.yaml {wall['id']}: no shop sells the plug {wall['plug']['component']}")
+            if not any(sc["d_mm"] == wall["screw_d_mm"] for sc in w.get("screws", [])):
+                errors.append(f"walls.yaml {wall['id']}: no screw {wall['screw_d_mm']} mm across in screws")
+        for sc in w.get("screws", []):
+            if sc["component"] not in sold:
+                errors.append(f"walls.yaml screws: no shop sells {sc['component']}")
+        for c in self.connections.values():
+            for ref in c.params.get("walls", []):
+                if ref not in ids:
+                    errors.append(f"{c.id}: params.walls names an unknown wall {ref}")
         return errors
 
     def _check_custom(self) -> list[str]:
@@ -252,7 +284,8 @@ class Catalog:
                                "leg_section_mm", "leg_inset_mm", "sit_on", "drawers", "fronts",
                                "top_shape", "corner_radius_mm", "drawer_width_mm", "drawer_height_mm",
                                "drawer_align", "drawer_insert", "compartments_mm", "tray", "tray_compartments",
-                               "rim_height_mm", "columns", "inside", "headboard", "finish"}:
+                               "rim_height_mm", "columns", "inside", "headboard", "finish", "wall",
+                               "mount_height_mm", "supports", "shelf_load"}:
                 errors.append(f"{o.id}: unknown control {control}")
         if "tray" in d.controls:
             # a play tray (generators/tray.py) needs its kinds, its part roles and its two joints

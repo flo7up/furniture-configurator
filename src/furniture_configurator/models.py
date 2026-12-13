@@ -186,8 +186,9 @@ class Preference(_Base):
     tips: list[str] = []
 
 
-# What a product is used as: decides which checks apply and how the designer and the 3D view present it.
-Family = Literal["table", "seat", "carcass", "bed"]
+# What a product is used as: decides which checks apply and how the designer and the 3D view present it. A wall
+# piece hangs on the wall with nothing on the floor.
+Family = Literal["table", "seat", "carcass", "bed", "wall"]
 
 
 class Product(_Base):
@@ -202,7 +203,7 @@ class Product(_Base):
 
 
 class DesignOption(_Base):
-    id: str = Field(pattern=r"^(PT|DK|TB|BN|SL|SH|CB|BD)-[A-Z]$")
+    id: str = Field(pattern=r"^(PT|DK|TB|BN|SL|SH|CB|BD|WS)-[A-Z]$")
     product: str = ""
     concept: str
     structures: list[str]

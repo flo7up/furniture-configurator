@@ -199,6 +199,11 @@ export default function App() {
       custom: spec.custom ?? [],
       cutouts: spec.cutouts ?? [],
       hardware: spec.hardware ?? {},
+      wall: option.controls.includes("wall") ? (spec.wall ?? resolved?.wall ?? d.wall ?? null) : null,
+      mount_height_mm: option.controls.includes("mount_height_mm")
+        ? (spec.mount_height_mm ?? resolved?.mount_height_mm ?? d.mount_height_mm ?? null) : null,
+      supports: spec.supports ?? null,
+      shelf_load: option.controls.includes("shelf_load") ? (spec.shelf_load ?? resolved?.shelf_load ?? d.shelf_load ?? null) : null,
     };
   }, [option, spec, result]);
 
@@ -480,6 +485,12 @@ export default function App() {
         tray: o.controls.includes("tray") ? values.tray : null,
         tray_compartments: o.controls.includes("tray") ? values.tray_compartments : null,
         rim_height_mm: o.controls.includes("tray") ? values.rim_height_mm : null,
+        // a wall shelf keeps its wall, height and load; the number of fixings means something else in each style
+        wall: o.controls.includes("wall") ? values.wall : null,
+        mount_height_mm: o.controls.includes("mount_height_mm") && within(o, "mount_height_mm", values.mount_height_mm)
+          ? values.mount_height_mm : null,
+        shelf_load: o.controls.includes("shelf_load") ? values.shelf_load : null,
+        supports: null,
         top_shape: values.top_shape && o.shapes?.includes(values.top_shape) ? values.top_shape : null,
         corner_radius_mm: values.top_shape && o.shapes?.includes(values.top_shape) ? values.corner_radius_mm : null,
         // own parts come along; any the new style cannot hold are left out and named, until switching back

@@ -196,6 +196,10 @@ class SpecChanges(BaseModel):
     headboard: bool | None = None  # set_bed (not strict)
     finish: str | None = None  # set_finish (not strict)
     legs: dict[str, Any] | None = None  # set_legs (not strict): a spec.LegLayout
+    wall: str | None = None  # set_wall (not strict)
+    mount_height_mm: int | None = None
+    supports: int | None = None  # -1: the fewest that pass
+    shelf_load: str | None = None
     hardware: list[HardwarePick] | None = None
     tier: str | None = None
     prefs: list[str] | None = None
@@ -298,7 +302,7 @@ class DesignSession:
             if data.get("finish"):
                 keep["finish"] = data["finish"]
             for key in ("drawer_width_mm", "drawer_height_mm", "drawer_align", "drawer_insert", "compartments_mm",
-                        "tray", "tray_compartments", "rim_height_mm"):
+                        "tray", "tray_compartments", "rim_height_mm", "wall", "mount_height_mm", "shelf_load"):
                 if carry and key in t.controls and data.get(key) is not None:
                     keep[key] = data[key]
             if data.get("legs") and t.generator in LEG_LAYOUT_GENERATORS:
@@ -324,6 +328,8 @@ class DesignSession:
                 else:
                     hardware[p["joint"]] = p["fitting"]
             data["hardware"] = hardware
+        if data.get("supports") == -1:
+            data["supports"] = None  # the fewest fixings that pass
         if data.get("drawer_travel_mm") == 0 or not data.get("drawers"):
             data["drawer_travel_mm"] = None  # automatic
         for key in ("drawer_width_mm", "drawer_height_mm"):
@@ -718,6 +724,10 @@ def options_overview(cat: Catalog, option: str | None = None) -> dict[str, Any]:
                 **({"lid": o["lid"]} if o.get("lid") else {}),
                 # columns side by side and what sits behind doors: set with set_storage
                 **({"behind_doors": [i["id"] for i in o["inside"]]} if o.get("inside") else {}),
+                # a wall shelf: the wall, the height and the load, set with set_wall
+                **({"walls": {w["id"]: f"{w['label']}: {w['plug']}, {w['load_n']} N per plug" for w in c["walls"]},
+                    "shelf_loads": {x["id"]: f"{x['label']}, {x['kg_per_m']} kg per metre" for x in c["shelf_loads"]}}
+                   if "wall" in o["controls"] else {}),
                 # a play tray on the top: set with set_play_top
                 **({"play_top": {k["id"]: _pc(k) for k in o["tray"]["kinds"]},
                     "rim_heights_mm": o["tray"]["rim_heights_mm"]} if o.get("tray") else {}),
@@ -944,6 +954,49 @@ def legs_changes(session: DesignSession, args: dict[str, Any]) -> SpecChanges:
     return SpecChanges(legs=lay.model_dump())
 
 
+def wall_schema(cat: Catalog) -> dict[str, Any]:
+    """set_wall's input. Not strict (see play_top_schema)."""
+    walls = [w["id"] for w in cat.walls.get("walls", [])]
+    loads = [x["id"] for x in cat.walls.get("loads", [])]
+    return strict_object({
+        "wall": {"type": "string", "enum": ["keep", *walls],
+                 "description": "What the wall is made of; it decides the plugs, the screws and what one plug holds."},
+        "mount_height_mm": {"type": "integer",
+                            "description": "Lowest edge above the floor (a board's underside, the box's bottom); 0 "
+                                           "keeps it."},
+        "supports": {"type": "integer",
+                     "description": "Fixings: rods or brackets per board, plugs in the wall strip or cabinet hangers; "
+                                    "-1 = the fewest that pass the checks (the default), 0 keeps it."},
+        "shelf_load": {"type": "string", "enum": ["keep", *loads],
+                       "description": "What goes on it: decides the load the sag and fixing checks use."},
+        "note": {"type": "string", "description": "Under 8 words, shown on the 3D view."},
+    })
+
+
+def wall_changes(session: DesignSession, args: dict[str, Any]) -> SpecChanges:
+    option = session.current()["spec"]["option"]
+    t = session.cat.options[option].design
+    if t is None or "wall" not in t.controls:
+        offered = [o.id for o in session.cat.options.values() if o.design and "wall" in o.design.controls]
+        raise ToolError(f"{option} stands on the floor. Wall shelves: {', '.join(offered)} (switch with update_design).")
+    walls = [w["id"] for w in session.cat.walls.get("walls", [])]
+    loads = [x["id"] for x in session.cat.walls.get("loads", [])]
+    out = SpecChanges()
+    if args.get("wall") not in (None, "keep"):
+        if args["wall"] not in walls:
+            raise ToolError(f"wall must be one of {walls}")
+        out.wall = args["wall"]
+    if args.get("shelf_load") not in (None, "keep"):
+        if args["shelf_load"] not in loads:
+            raise ToolError(f"shelf_load must be one of {loads}")
+        out.shelf_load = args["shelf_load"]
+    if isinstance(args.get("mount_height_mm"), int) and args["mount_height_mm"] > 0:
+        out.mount_height_mm = args["mount_height_mm"]
+    if isinstance(args.get("supports"), int) and args["supports"] != 0:
+        out.supports = args["supports"]
+    return out
+
+
 def bed_changes(session: DesignSession, args: dict[str, Any]) -> SpecChanges:
     option = session.current()["spec"]["option"]
     t = session.cat.options[option].design
@@ -958,7 +1011,7 @@ def bed_changes(session: DesignSession, args: dict[str, Any]) -> SpecChanges:
 # -- choices shown as cards ------------------------------------------------------------------------
 
 # The tools a card may stand for: each card is one change, written as that tool's input.
-CHOICE_TOOLS = ("update_design", "set_finish", "set_legs", "set_play_top", "set_storage", "set_bed")
+CHOICE_TOOLS = ("update_design", "set_finish", "set_legs", "set_play_top", "set_storage", "set_bed", "set_wall")
 MAX_CHOICES = 6
 DICT_FIELDS = ("hardware", "species")  # compared and applied key by key
 # How a card's picture is framed: handles close up on one front; hinges, runners and drawer dividers with
@@ -971,7 +1024,7 @@ WHOLE_FIELDS = {"finish", "tier", "species", "prefs"}  # material and finish sho
 
 
 def changes_for(session: DesignSession, name: str, args: dict[str, Any]) -> SpecChanges:
-    """One tool's input (update_design, set_finish, set_legs, set_play_top, set_storage, set_bed) as a change
+    """One tool's input (update_design, set_finish, set_legs, set_play_top, set_storage, set_bed, set_wall) as a change
     to the design. Fields left out keep their value."""
     if name == "update_design":
         try:
@@ -991,6 +1044,8 @@ def changes_for(session: DesignSession, name: str, args: dict[str, Any]) -> Spec
         return storage_changes(session, args)
     if name == "set_bed":
         return bed_changes(session, args)
+    if name == "set_wall":
+        return wall_changes(session, args)
     raise ToolError(f"Unknown tool {name}")
 
 
@@ -1300,6 +1355,23 @@ def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
                 "span the top has to carry. Returns the design summary like update_design, with each leg's place."
             ),
             "input_schema": legs_schema(),
+        },
+        {
+            "name": "set_wall",
+            "description": (
+                "Wall shelves (styles WS-*), fixed straight to the wall with nothing on the floor: the wall it goes "
+                "on, how high it hangs, how many fixings carry it and what goes on it. Ask what the wall is made of "
+                "when the person has not said (knock: hollow sounds like plasterboard; drill dust: grey = concrete, "
+                "red = brick, white = plasterboard or aerated concrete) and say which wall you assumed until then. "
+                "The wall decides the plug (fischer DuoPower in masonry, a DuoTec cavity anchor in plasterboard), "
+                "the screw and what one plug holds: hidden rods only go into concrete or solid brick, cabinet "
+                "hangers not into plasterboard or aerated concrete. Fixings default to the fewest that pass the "
+                "wall-fixing (FR-12) and sag (FR-06) checks. The fixing itself (hidden rods or brackets for boards, "
+                "French cleat or cabinet hangers for the box) is the hardware pick 'mount' in update_design. A front "
+                "edge lower than 1400 mm is within a child's reach: SF-18 warns when a child hanging on it would "
+                "overload the fixings. Returns the design summary like update_design."
+            ),
+            "input_schema": wall_schema(cat),
         },
         {
             "name": "set_bed",

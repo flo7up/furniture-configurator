@@ -84,6 +84,14 @@ roles:
   cleats:
     one: lid strip
     many: lid strips
+  boards:
+    one: board
+    many: boards
+    why: The wall boards are cut from the same stock and hang in a column, so they change together.
+  wall_strips:
+    one: bevelled strip
+    many: bevelled strips
+    why: The strip in the box hooks over the strip on the wall, so they change together.
   fronts:
     one: front
     many: fronts

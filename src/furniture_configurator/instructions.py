@@ -2140,7 +2140,10 @@ def manual(asm: Assembly, ctx: Context, buy: Purchase, results: list[CheckResult
     m = _Manual(asm, ctx, buy, results)
     box = m.chest if "chest" in asm.analysis else m.shelf
     slab = m.bed if "bed" in asm.analysis else m.slab
-    build = {"ST-01": m.frame, "ST-02": m.direct_legs, "ST-03": slab, "ST-04": box}.get(asm.structure)
+    from . import wall_manual
+
+    build = {"ST-01": m.frame, "ST-02": m.direct_legs, "ST-03": slab, "ST-04": box,
+             "ST-17": lambda: wall_manual.steps(m)}.get(asm.structure)
     if build is None:
         raise ValueError(f"No manual for {asm.structure} yet")
     return _with_prefs(_with_custom(_with_tray(build(), m), m), asm, ctx)
