@@ -374,6 +374,7 @@ function PartMesh({
       material={materials}
       rotation={baseRot}
       position={toThree(part.center)}
+      userData={{ part: part.id }}
       castShadow={!ghost}
       receiveShadow
       onPointerOver={(e: ThreeEvent<PointerEvent>) => {

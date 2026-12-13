@@ -25,10 +25,9 @@ const HIDE = `.chat,.topbar,.stage-tools,.stage-cams,.stage-summary,.stage-hint,
     await page.addStyleTag({ content: HIDE });
     await page.waitForTimeout(2500);
     await page.evaluate(() => {
-      for (const title of ["Dimensions", "Matching seat height", "Matching table height"]) {
-        const el = document.querySelector(`button[title="${title}"]`);
-        if (el && el.getAttribute("aria-pressed") === "true") el.click();
-      }
+      // the View mode: nothing drawn over the piece
+      const view = document.querySelector('button[data-mode="view"]');
+      if (view && view.getAttribute("aria-checked") !== "true") view.click();
       document.querySelector('button[title="Fit to view"]').click();
     });
     await page.waitForTimeout(3000);

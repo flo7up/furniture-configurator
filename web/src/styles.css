@@ -466,17 +466,24 @@ a.btn {
   padding: 2px 0;
   cursor: pointer;
 }
+/* a part's details (Plan mode): placed beside the part, never over it, after a short rest of the mouse */
 .tip {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 8px 10px;
+  padding: 7px 10px;
   border-radius: 9px;
-  background: rgba(29, 35, 32, 0.92);
+  background: rgba(29, 35, 32, 0.88);
   color: #fff;
   font-size: 12px;
   white-space: nowrap;
-  transform: translateY(-30px);
+  box-shadow: 0 4px 14px rgba(20, 24, 22, 0.16);
+  animation: tip-in 0.16s ease-out;
+}
+@keyframes tip-in {
+  from {
+    opacity: 0;
+  }
 }
 .tip b {
   color: #ffcf85;
@@ -2263,7 +2270,20 @@ input[type="range"]::-moz-range-thumb {
     display: inline;
   }
 }
-@container stage (max-width: 640px) {
+/* The row of tools on the left (how it is shown, what is drawn over it) meets the camera row on the
+   right: first the view's own buttons lose their words, then all buttons, then the camera row moves
+   under the tools. */
+@container stage (max-width: 1080px) {
+  .stage-tools > .seg:first-child .seg-label {
+    display: none;
+  }
+}
+@container stage (max-width: 920px) {
+  .stage-tools .seg-label {
+    display: none;
+  }
+}
+@container stage (max-width: 780px) {
   .stage-cams {
     top: 62px;
     right: auto;
@@ -2272,6 +2292,8 @@ input[type="range"]::-moz-range-thumb {
   .stage-alert {
     top: 108px;
   }
+}
+@container stage (max-width: 640px) {
   .stage-summary .summary-wood,
   .stage-summary .summary-wood + .sep {
     display: none;
