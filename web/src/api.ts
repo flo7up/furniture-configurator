@@ -30,6 +30,11 @@ export function fetchDesign(spec: DesignSpec, signal?: AbortSignal): Promise<Des
   return post("/api/design", spec, "Design", signal);
 }
 
+/** Only what the 3D view draws: for the pictures on the chat's choice cards. */
+export function fetchModel(spec: DesignSpec, signal?: AbortSignal): Promise<DesignResult> {
+  return post("/api/design/model", spec, "Model", signal);
+}
+
 /** A clicked part: what can change, and suggestions. */
 export function fetchPart(spec: DesignSpec, part: string, signal?: AbortSignal): Promise<PartInfo> {
   return post("/api/part", { spec, part }, "Part", signal);

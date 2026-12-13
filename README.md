@@ -12,6 +12,9 @@ Products: play tables (plain, round or oval, with a rim, compartments and a lift
 coffee tables, stools, benches (open or with storage under the seat), shelves (open or with doors, drawers
 and flaps), cabinets in columns (sideboard, dresser, nightstand, wardrobe) and beds. The chat can also add
 parts it designs itself, saw openings, place three, five or more legs, and work from a photo or a sketch.
+When there is a choice to make (handles, finishes, leg layouts, drawer inserts and so on), it shows the
+options as small cards with a picture of your own piece rendered in 3D; a tap puts one into the design and a
+second tap takes it back.
 
 Under the hood it is a parametric configurator: designs are composed from a catalog of furniture design
 patterns (`catalog/*.yaml`), and the chat drives the same tools that the controls use, so everything it

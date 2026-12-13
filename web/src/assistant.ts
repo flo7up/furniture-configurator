@@ -1,5 +1,6 @@
 // Chat with the design assistant: /api/assistant (status) and /api/chat (one turn, server-sent events).
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Choice, ChoiceSet } from "./choices";
 import type { ChatImage } from "./images";
 import type { DesignSpec } from "./types";
 
@@ -32,6 +33,7 @@ export type ChatEvent =
   | { type: "team"; agents: string[] }
   | { type: "review"; round: number; issues: string[]; fixed: boolean; explanation: string; changes?: Record<string, unknown> }
   | { type: "notes"; agent: string; summary: string; notes: PinnedNote[]; suggestions: string[] }
+  | { type: "choices"; id: string; question: string; choices: Choice[] }
   | { type: "error"; message: string }
   | { type: "generation"; id: string }
   | { type: "done" };
@@ -66,6 +68,8 @@ export interface ChatTurn {
   about?: string;
   /** Previews (base64 JPEG) of the reference images the person attached to this message. */
   images?: string[];
+  /** Choice cards the design team offered in this reply, where they stand in its text. */
+  choices?: ChoiceSet[];
   rating?: TurnRating;
 }
 
@@ -116,6 +120,8 @@ interface ChatBody {
   spec: DesignSpec;
   part?: string;
   images?: { media_type: "image/jpeg"; data: string; thumb: string }[];
+  /** Choice cards tapped since the last reply: "question: label". */
+  picked?: string[];
 }
 
 /** POST one message and call `onEvent` for every server-sent event until the stream ends. */
@@ -165,6 +171,8 @@ export function useAssistant(getSpec: () => DesignSpec, onEvent: (e: ChatEvent) 
   const abort = useRef<AbortController | null>(null);
   const handler = useRef(onEvent);
   handler.current = onEvent;
+  // cards tapped since the last message, by set: told to the design team with the next one
+  const picks = useRef(new Map<string, string>());
 
   useEffect(() => {
     fetchAssistantStatus().then(setStatus);
@@ -202,7 +210,17 @@ export function useAssistant(getSpec: () => DesignSpec, onEvent: (e: ChatEvent) 
             patchLast((t) => ({ ...t, text: t.text + e.text }));
             break;
           case "rewind":
-            patchLast((t) => ({ ...t, text: t.text.slice(0, e.to) }));
+            patchLast((t) => ({
+              ...t,
+              text: t.text.slice(0, e.to),
+              choices: t.choices?.map((c) => ({ ...c, at: Math.min(c.at, e.to) })),
+            }));
+            break;
+          case "choices":
+            patchLast((t) => ({
+              ...t,
+              choices: [...(t.choices ?? []), { id: e.id, question: e.question, choices: e.choices, at: t.text.length }],
+            }));
             break;
           case "activity":
             patchLast((t) => {
@@ -228,10 +246,13 @@ export function useAssistant(getSpec: () => DesignSpec, onEvent: (e: ChatEvent) 
         }
         handler.current(e);
       };
+      const picked = [...picks.current.values()];
+      picks.current.clear();
       try {
         await streamChat(
           {
             conversation_id: conversation.current, message: text, spec: getSpec(), part: part?.id,
+            ...(picked.length ? { picked } : {}),
             ...(images.length
               ? { images: images.map((i) => ({ media_type: "image/jpeg" as const, data: i.data, thumb: i.thumb })) }
               : {}),
@@ -260,12 +281,19 @@ export function useAssistant(getSpec: () => DesignSpec, onEvent: (e: ChatEvent) 
   const reset = useCallback(() => {
     abort.current?.abort();
     conversation.current = null;
+    picks.current.clear();
     setTurns([]);
+  }, []);
+
+  /** After a tap: the cards of a set whose change is in the design now. The next message tells the team. */
+  const pick = useCallback((set: ChoiceSet, on: Choice[]) => {
+    for (const k of [...picks.current.keys()]) if (k.startsWith(`${set.id}:`)) picks.current.delete(k);
+    for (const c of on) picks.current.set(`${set.id}:${c.id}`, set.question ? `${set.question}: ${c.label}` : c.label);
   }, []);
 
   const rate = useCallback((turnId: string, rating: TurnRating) => {
     setTurns((all) => all.map((t) => (t.id === turnId ? { ...t, rating } : t)));
   }, []);
 
-  return { status, turns, busy, send, stop, reset, rate };
+  return { status, turns, busy, send, stop, reset, rate, pick };
 }
