@@ -1740,6 +1740,11 @@ input[type="range"]::-moz-range-thumb {
 .notice-text p {
   margin: 0;
 }
+.notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 
 .messages {
   display: flex;

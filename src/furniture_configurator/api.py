@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -37,7 +37,15 @@ from .assistant import references
 from .catalog import Catalog
 from .design import build, to_json
 from .evals.store import Store, data_dir
-from .guard import ChatGuard, install_access_gate
+from .guard import (
+    LOCKED_REASON,
+    ChatGuard,
+    access_help_url,
+    chat_locked,
+    install_access_gate,
+    verification_meta,
+    with_verification_meta,
+)
 from .part_edits import PartError, inspect, preview
 from .preferences import offered
 from .quality_api import quality_router
@@ -302,7 +310,7 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(e)) from e
 
     @app.get("/api/assistant")
-    def get_assistant_status() -> dict:
+    def get_assistant_status(request: Request) -> dict:
         try:
             from .assistant import status
         except ImportError:
@@ -311,6 +319,10 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
         info = status()
         if state["assistant"] is not None:
             info = {**info, "available": True, "reason": "", "model": state["assistant"].model}
+        if info["available"] and chat_locked(request):
+            # FC_ACCESS_SCOPE=chat: the designer is open, the chat waits for the access code.
+            info = {**info, "available": False, "locked": True, "reason": LOCKED_REASON,
+                    "access_help": access_help_url()}
         return {**info, "budget": guard.budget.status()}
 
     @app.post("/api/chat")
@@ -354,8 +366,10 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
         @app.get("/{path:path}", include_in_schema=False)
         def spa(path: str) -> FileResponse:
             target = (WEB_DIST / path).resolve()
-            if path and target.is_file() and WEB_DIST in target.parents:
+            if path and target.is_file() and WEB_DIST in target.parents and target.name != "index.html":
                 return FileResponse(target)
+            if verification_meta():
+                return HTMLResponse(with_verification_meta((WEB_DIST / "index.html").read_text()))
             return FileResponse(WEB_DIST / "index.html")
 
     return app

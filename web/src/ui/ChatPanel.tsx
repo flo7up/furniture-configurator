@@ -177,7 +177,27 @@ function Welcome({
         Describe it in your own words, or add a photo or sketch of a piece you like. The design team turns it into a
         solid-wood piece, checks it against the safety rules, and works out what to buy and how to build it.
       </p>
-      {off ? (
+      {off && status!.locked ? (
+        <div className="notice">
+          <b>The design chat needs an access code.</b>
+          <div className="notice-text">
+            <RichText text={status!.reason} />
+          </div>
+          <div className="notice-actions">
+            <button className="btn" onClick={onManual}>
+              Design by hand
+            </button>
+            <a className="btn ghost" href="/access?next=/">
+              Enter a code
+            </a>
+            {status!.access_help && (
+              <a className="btn ghost" href={status!.access_help} target="_blank" rel="noopener noreferrer">
+                Ask for a code
+              </a>
+            )}
+          </div>
+        </div>
+      ) : off ? (
         <div className="notice">
           <b>Chat is not set up on this server.</b>
           <div className="notice-text">
@@ -434,7 +454,9 @@ export function ChatPanel({
               disabled={off}
               placeholder={
                 off
-                  ? "Chat is not available here"
+                  ? status?.locked
+                    ? "The chat needs an access code"
+                    : "Chat is not available here"
                   : about
                     ? `Ask about the ${about.toLowerCase()}…`
                     : images.length
