@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { fetchCatalog, fetchDesign, fetchPart, fetchPartPreview } from "./api";
+import { fetchCatalog, fetchDesign, fetchPart, fetchPartPreview, fetchRoomFit } from "./api";
 import { useAssistant, type AgentInfo, type ChatEvent } from "./assistant";
 import { applyPatch, patchIsIn, type Choice, type ChoiceSet } from "./choices";
 import { cutListText, money, shoppingCsv } from "./exporters";
@@ -12,7 +12,7 @@ import type { ViewState } from "./three/Model";
 import { Viewer, type CameraCommand, type Pin, type ViewerHandle } from "./three/Viewer";
 import {
   hasModel, isGood, type CatalogInfo, type DesignResult, type DesignSpec, type HardwareChoice, type ModelResult,
-  type OptionInfo, type PartInfo, type PartOption, type PartPreview,
+  type OptionInfo, type PartInfo, type PartOption, type PartPreview, type RoomFit, type RoomSettings,
 } from "./types";
 import { AgentAvatar, ChatPanel, FALLBACK_AGENT } from "./ui/ChatPanel";
 import { checkVerdict, ChecksPanel, StatusIcon } from "./ui/ChecksPanel";
@@ -28,6 +28,7 @@ import { quality } from "./quality";
 import { MaterialsPanel } from "./ui/MaterialsPanel";
 import { PartPanel, type PartChange } from "./ui/PartPanel";
 import { PrintManual } from "./ui/PrintManual";
+import { cleanRoom, loadRoom, RoomMenu, roomLook, storeRoom } from "./ui/RoomMenu";
 
 type Tab = "design" | "checks" | "materials" | "guide";
 
@@ -77,9 +78,12 @@ export default function App() {
   const [exploded, setExploded] = useState(false);
   const [opened, setOpened] = useState(false); // drawers, doors and flaps shown open
   const [playing, setPlaying] = useState(false); // drawers, doors and flaps opening and closing in a loop
-  const [dims, setDims] = useState(true);
-  const [pair, setPair] = useState(true);
+  // a room shown since the last visit opens as a picture: no dimension lines or see-through seat
+  const [dims, setDims] = useState(() => !loadRoom().on);
+  const [pair, setPair] = useState(() => !loadRoom().on);
   const [figures, setFigures] = useState<FigureChoice>(() => loadFigureChoice());
+  const [room, setRoomState] = useState<RoomSettings>(() => loadRoom());
+  const [roomFit, setRoomFit] = useState<RoomFit | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [checkFocus, setCheckFocus] = useState<string | null>(null);
@@ -295,6 +299,39 @@ export default function App() {
   const specRef = useRef(spec);
   specRef.current = spec;
   const getSpec = useCallback(() => specRef.current, []);
+  const roomRef = useRef(room);
+  roomRef.current = room;
+  const dimsRef = useRef(dims);
+  dimsRef.current = dims;
+  const pairRef = useRef(pair);
+  pairRef.current = pair;
+  const overlays = useRef<{ dims: boolean; pair: boolean } | null>(room.on ? { dims: true, pair: true } : null);
+  const getRoom = useCallback(() => roomRef.current, []);
+  /** Change the room. Showing it stands the camera in it; hiding it steps back out. */
+  const changeRoom = useCallback(
+    (next: RoomSettings) => {
+      const clean = catalog?.room ? cleanRoom(next, catalog.room) : next;
+      const was = roomRef.current.on;
+      setRoomState(clean);
+      storeRoom(clean);
+      if (clean.on && !was) {
+        // a picture of the room: no dimension lines or see-through seat; both come back when it is hidden
+        overlays.current = { dims: dimsRef.current, pair: pairRef.current };
+        setDims(false);
+        setPair(false);
+        setExploded(false);
+        setCam((c) => ({ preset: "room", n: c.n + 1 }));
+      } else if (!clean.on && was) {
+        if (overlays.current) {
+          setDims(overlays.current.dims);
+          setPair(overlays.current.pair);
+          overlays.current = null;
+        }
+        setCam((c) => (c.preset === "room" ? { preset: "persp", n: c.n + 1 } : c));
+      }
+    },
+    [catalog],
+  );
 
   const showPresence = useCallback((agent: string, label: string, ms: number) => {
     const until = ms === Infinity ? Infinity : Date.now() + ms;
@@ -344,6 +381,9 @@ export default function App() {
             setTab((t) => (t === "guide" ? "design" : t));
           }
           break;
+        case "room":
+          changeRoom({ ...roomRef.current, ...e.room });
+          break;
         case "team":
           setPins([]);
           break;
@@ -365,10 +405,10 @@ export default function App() {
           break;
       }
     },
-    [productOf, resetView, reframe, showPresence, openDetails],
+    [productOf, resetView, reframe, showPresence, openDetails, changeRoom],
   );
 
-  const chat = useAssistant(getSpec, onAssistantEvent);
+  const chat = useAssistant(getSpec, onAssistantEvent, getRoom);
 
   const previewChange = useCallback(
     (change: PartChange) => {
@@ -708,6 +748,47 @@ export default function App() {
   // re-frame (keeping the direction) when the side panel narrows or widens the stage
   const frameKey = `${guideStep ?? "-"}|${view.explode}|${detailsOpen || partOpen ? "side" : "full"}`;
 
+  // The room: what the 3D view draws, and whether the piece fits it (asked of the server, which keeps the rules).
+  const roomFamily = model?.family ?? option?.family ?? "table";
+  const roomProduct = option?.product ?? "";
+  const look = useMemo(
+    () => (capture ? null : roomLook(room, catalog?.room, roomFamily, roomProduct)),
+    [capture, room, catalog, roomFamily, roomProduct],
+  );
+  const pieceBox = useMemo(() => {
+    if (!model) return null;
+    let top = 0;
+    for (const p of model.parts) top = Math.max(top, p.center[2] + p.size[2] / 2);
+    return { length_mm: model.dimensions.length_mm, width_mm: model.dimensions.width_mm, top_mm: top || model.dimensions.height_mm };
+  }, [model]);
+  useEffect(() => {
+    if (!room.on || !pieceBox) {
+      setRoomFit(null);
+      return;
+    }
+    const ctrl = new AbortController();
+    const t = window.setTimeout(() => {
+      fetchRoomFit(room, { family: roomFamily, product: roomProduct, ...pieceBox }, ctrl.signal).then(
+        (r) => setRoomFit(r.fit),
+        () => undefined, // the notes are a help, not a must: keep the last ones
+      );
+    }, 250);
+    return () => {
+      window.clearTimeout(t);
+      ctrl.abort();
+    };
+  }, [room, pieceBox, roomFamily, roomProduct]);
+  const savePicture = useCallback(() => {
+    const url = viewer.current?.snapshot(2400, 1600, 0.92);
+    if (!url) return;
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${slug(name || (current ? defaultName(current) : "design"))}-room.jpg`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }, [name, current]);
+
   if (loadError && !catalog) {
     return (
       <div className="fatal">
@@ -823,6 +904,7 @@ export default function App() {
               insetBottom={insetBottom}
               pins={viewerPins}
               figures={figureSpecsFor}
+              room={look}
             />
           ) : (
             <div className="stage-empty">{blocked ? "" : `Building your ${product?.noun ?? "design"}…`}</div>
@@ -891,6 +973,21 @@ export default function App() {
               </button>
             )}
             <FiguresMenu value={figures} onChange={setFigures} sizeMarks={catalog.size_marks} designMark={values.size_mark} />
+            {catalog.room && (
+              <RoomMenu
+                value={room}
+                onChange={changeRoom}
+                info={catalog.room}
+                family={roomFamily}
+                product={roomProduct}
+                fit={roomFit}
+                onEyeLevel={() => {
+                  setExploded(false);
+                  reframe("room");
+                }}
+                onPicture={savePicture}
+              />
+            )}
             {pins.length > 0 && (
               <button
                 className={"toggle notes-toggle" + (showPins ? " on" : "")}
@@ -909,7 +1006,7 @@ export default function App() {
 
           <div className="stage-cams" role="group" aria-label="Camera">
             <div className="seg small">
-              {PRESETS.map((p) => (
+              {[...PRESETS, ...(look ? [{ id: "room" as const, label: "Room" }] : [])].map((p) => (
                 <button key={p.id} className={cam.preset === p.id ? "active" : ""} onClick={() => reframe(p.id)}>
                   {p.label}
                 </button>

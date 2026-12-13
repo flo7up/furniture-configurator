@@ -3,6 +3,7 @@
 GET  /api/catalog    everything the UI needs to draw its controls
 POST /api/design     DesignSpec -> parts, joints, shopping list, cost tiers, build manual
 POST /api/design/model  DesignSpec -> only what the 3D view draws (the pictures on the chat's choice cards)
+POST /api/room/fit   the room the 3D view shows a piece in, and whether the piece fits it (room.py)
 POST /api/part       a clicked part: what can change, suggestions (part_edits.inspect)
 POST /api/part/preview  what one change to a part does, with every way to apply it (part_edits.preview)
 GET  /api/assistant  whether the chat design assistant can run here, its model and agents
@@ -40,6 +41,7 @@ from .guard import ChatGuard, install_access_gate
 from .part_edits import PartError, inspect, preview
 from .preferences import offered
 from .quality_api import quality_router
+from .room import RoomSettings, resolve, room_fit
 from .spec import INSIDE, DesignSpec, label, round_limits
 
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
@@ -153,6 +155,9 @@ def catalog_json(cat: Catalog) -> dict:
                    "load_n": w["load_n"]} for w in cat.walls.get("walls", [])],
         "shelf_loads": [{"id": x["id"], "label": x["label"], "kg_per_m": x["kg_per_m"], "hint": x.get("hint", "")}
                         for x in cat.walls.get("loads", [])],
+        # the room the 3D view can show a piece in: sizes, floors, paints, places (room.yaml)
+        "room": {k: cat.room.get(k) for k in ("default", "limits", "floors", "walls", "places",
+                                                "place_by_product", "place_by_family")},
         "rules": {
             **{r.id: r.rule + ": " + r.threshold for r in cat.safety_rules.values()},
             **{r.id: r.rule + ": " + r.description for r in cat.functional_rules.values()},
@@ -176,6 +181,18 @@ class ChatRequest(BaseModel):
     images: list[ChatImage] = Field(default_factory=list, max_length=references.MAX_PER_MESSAGE)
     # choice cards the person tapped since the last reply ("Which handles?: Leather pull")
     picked: list[Annotated[str, Field(max_length=160)]] = Field(default_factory=list, max_length=8)
+    room: RoomSettings | None = None  # the room the 3D view shows the piece in, if the person set one up
+
+
+class RoomFitRequest(BaseModel):
+    """A piece's plan size and top above the floor, and the room to fit it into."""
+
+    room: RoomSettings
+    family: str = Field(max_length=24)
+    product: str = Field(default="", max_length=40)
+    length_mm: float = Field(ge=0, le=100_000)
+    width_mm: float = Field(ge=0, le=100_000)
+    top_mm: float = Field(ge=0, le=100_000)
 
 
 class PartRequest(BaseModel):
@@ -262,6 +279,14 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
         r = to_json(build(spec, cat, tiers=False), cat)
         return {k: r[k] for k in MODEL_KEYS if k in r}
 
+    @app.post("/api/room/fit")
+    def post_room_fit(req: RoomFitRequest) -> dict:
+        """The room with its values filled in, and whether the piece suits it (room.room_fit)."""
+        cat = catalog()
+        room = resolve(req.room, cat)
+        box = {"length_mm": req.length_mm, "width_mm": req.width_mm, "top_mm": req.top_mm}
+        return {"room": room, "fit": room_fit(room, req.family, req.product, box, cat)}
+
     @app.post("/api/part")
     def post_part(req: PartRequest) -> dict:
         try:
@@ -310,7 +335,8 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
                     yield sse({"type": "done"})
                     return
                 chat = get_assistant().chat(req.conversation_id, req.message, req.spec, part=req.part,
-                                            images=images, picked=req.picked)
+                                            images=images, picked=req.picked,
+                                            room=req.room.model_dump() if req.room else None)
                 async for event in chat:
                     yield sse(event)
             except ImportError:

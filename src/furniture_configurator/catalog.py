@@ -53,6 +53,7 @@ class Catalog:
     custom_parts: dict = field(default_factory=dict)  # parts the assistant designs (custom_parts.yaml)
     drawer_options: dict = field(default_factory=dict)  # drawer positions and inserts (drawers.yaml)
     walls: dict = field(default_factory=dict)  # walls, wall-plug screws and shelf loads for wall pieces (walls.yaml)
+    room: dict = field(default_factory=dict)  # the room the 3D view shows a piece in (room.yaml)
     errors: list[str] = field(default_factory=list)
 
     @property
@@ -95,6 +96,8 @@ class Catalog:
             cat.drawer_options = _read(d / "drawers.yaml")
         if (d / "walls.yaml").is_file():
             cat.walls = _read(d / "walls.yaml")
+        if (d / "room.yaml").is_file():
+            cat.room = _read(d / "room.yaml")["room"]
         cat.errors = cat.check_references()
         return cat
 
@@ -165,6 +168,7 @@ class Catalog:
         errors.extend(self._check_checks())
         errors.extend(self._check_custom())
         errors.extend(self._check_walls())
+        errors.extend(self._check_room())
         return errors
 
     def wall(self, wall_id: str) -> dict:
@@ -193,6 +197,38 @@ class Catalog:
             for ref in c.params.get("walls", []):
                 if ref not in ids:
                     errors.append(f"{c.id}: params.walls names an unknown wall {ref}")
+        return errors
+
+    def _check_room(self) -> list[str]:
+        """room.yaml: defaults inside the limits, known floors, paints, places, species and families."""
+        r = self.room
+        if not r:
+            return []
+        errors: list[str] = []
+        species = {s.id for s in self.materials.species}
+        floors = {f["id"] for f in r.get("floors", [])}
+        walls = {w["id"] for w in r.get("walls", [])}
+        places = {p["id"] for p in r.get("places", [])}
+        families = {p.family for p in self.products.values()} | {"wall"}  # wall: shelves that hang on the wall
+        d = r.get("default", {})
+        for key, (lo, hi) in r.get("limits", {}).items():
+            if not lo < hi or not lo <= d.get(key, lo) <= hi:
+                errors.append(f"room.yaml: default {key} {d.get(key)} outside {lo}..{hi}")
+        if d.get("floor") not in floors:
+            errors.append(f"room.yaml: default floor {d.get('floor')} is not a floor")
+        if d.get("walls") not in walls:
+            errors.append(f"room.yaml: default walls {d.get('walls')} is not a paint")
+        for f in r.get("floors", []):
+            if f.get("kind") == "planks" and f.get("species") not in species:
+                errors.append(f"room.yaml: floor {f['id']} has unknown species {f.get('species')}")
+        for key in ("place_by_product", "place_by_family"):
+            for k, v in r.get(key, {}).items():
+                if v not in places:
+                    errors.append(f"room.yaml: {key} {k}: unknown place {v}")
+        fit = r.get("fit", {})
+        for k in [*fit.get("clearance_by_family", {}), *fit.get("tip_up_families", []), *r.get("place_by_family", {})]:
+            if k not in families:
+                errors.append(f"room.yaml: unknown family {k}")
         return errors
 
     def _check_custom(self) -> list[str]:
