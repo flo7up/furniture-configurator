@@ -893,10 +893,17 @@ export function DesignPanel({
   const measurements = result?.measurements ?? [];
   const label = (k: string) => option.labels[k] ?? k;
   const slab = option.structure.id === "ST-03";
-  const shapes = option.shapes ?? [];
   const shape: TopShape = values.top_shape ?? "rectangle";
+  // a shape the style leaves out can still be set when the legs stand in a ring (the design assistant's set_legs):
+  // show it so the control says what the top is
+  const offered = option.shapes ?? [];
+  const shapes = offered.includes(shape) || !offered.length
+    ? offered
+    : (["rectangle", "rounded", "round", "oval"] as TopShape[]).filter((s) => s === shape || offered.includes(s));
   const round = shape === "round";
-  const roundLim = option.round_limits && option.round_limits.length === 2 ? option.round_limits : null;
+  // a style without round tops sends no diameter range; legs in a ring may still carry one (spec.round_limits)
+  const roundLim = option.round_limits && option.round_limits.length === 2 ? option.round_limits
+    : lim.length_mm && lim.width_mm ? [lim.width_mm[0], Math.min(lim.length_mm[1], lim.width_mm[1])] : null;
   const setShape = (sh: TopShape) => {
     if (sh === "round" && roundLim) {
       const d = Math.min(roundLim[1], Math.max(roundLim[0], values.length_mm));
