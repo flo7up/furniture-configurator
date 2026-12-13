@@ -24,6 +24,10 @@ export interface DesignSpec {
   drawer_align?: DrawerAlign | null;
   /** Loose dividers in every drawer. */
   drawer_insert?: DrawerInsert | null;
+  /** How far the front drawers reach in (unset: as far as fits; half way when drawers open from the back too). */
+  drawer_depth_mm?: number | null;
+  /** Drawers opening from the back and the ends of a table's or desk's frame. */
+  drawer_banks?: DrawerBank[];
   /** One per compartment, top to bottom: one column's list for all columns, or every column in a row. */
   fronts?: string[] | null;
   /** Carcass columns side by side, with upright dividers between them. */
@@ -69,6 +73,28 @@ export interface LegLayout {
   positions_mm?: [number, number][];
 }
 
+/** Drawers on one more side of a frame: the back, or the left or right end (as seen from the front). */
+export type DrawerSide = "back" | "left" | "right";
+
+export interface DrawerBank {
+  side: DrawerSide;
+  count: number;
+  width_mm?: number | null;
+  /** Left and right as seen from the front; on an end, left is towards the front. */
+  align?: DrawerAlign | null;
+  depth_mm?: number | null;
+}
+
+/** What one side's drawers may be and what they came out as (generators/frame_drawers.py). */
+export interface DrawerSideLayout {
+  count: number;
+  drawer_width_mm: [number, number];
+  front_width_mm: number | null;
+  drawer_align: DrawerAlign;
+  depth_mm: number | null;
+  depth_range_mm: [number, number];
+}
+
 export type TopShape = "rectangle" | "rounded" | "round" | "oval";
 export type DrawerAlign = "center" | "left" | "right" | "sides";
 export type DrawerInsert = "none" | "two" | "three" | "grid";
@@ -87,6 +113,10 @@ export interface Layout {
   front_width_mm?: number | null;
   front_height_mm?: number;
   drawer_align?: DrawerAlign;
+  /** Drawers per side of the frame (front, back, left, right), with cross rails and shared bearers. */
+  sides?: Partial<Record<"front" | DrawerSide, DrawerSideLayout>>;
+  rails?: string[];
+  shared_bearers?: string[];
   compartments_mm?: number[];
   compartments_set?: number[];
   compartments_total_mm?: number;
@@ -117,7 +147,8 @@ export interface CutoutSpec {
 export type Control =
   | "size_mark" | "length_mm" | "width_mm" | "height_mm" | "shelves" | "leg_section_mm" | "leg_inset_mm" | "sit_on"
   | "drawers" | "fronts" | "top_shape" | "corner_radius_mm"
-  | "drawer_width_mm" | "drawer_height_mm" | "drawer_align" | "drawer_insert" | "compartments_mm"
+  | "drawer_width_mm" | "drawer_height_mm" | "drawer_align" | "drawer_insert" | "drawer_depth_mm" | "drawer_banks"
+  | "compartments_mm"
   | "tray" | "tray_compartments" | "rim_height_mm" | "columns" | "inside" | "headboard" | "finish"
   | "wall" | "mount_height_mm" | "supports" | "shelf_load";
 
@@ -258,6 +289,8 @@ export interface CatalogInfo {
   drawers?: {
     aligns: ({ id: DrawerAlign; label: string; min_drawers?: number } & ProsCons)[];
     inserts: ({ id: DrawerInsert; label: string } & ProsCons)[];
+    /** The sides of a frame drawers can open from. */
+    sides?: ({ id: "front" | DrawerSide; label: string } & ProsCons)[];
   };
   /** The room the 3D view can show a piece in (room.yaml). */
   room?: RoomInfo;

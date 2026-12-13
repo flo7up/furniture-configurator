@@ -19,7 +19,7 @@ from .instructions import Step, manual
 from .materials import MaterialError, available_leg_sections, species_order
 from .preferences import Choices, offered, resolve, used
 from .purchase import Purchase, plan
-from .spec import DesignSpec, label_joint, option_and_template, validate, with_defaults
+from .spec import DesignSpec, drawer_count, label_joint, option_and_template, validate, with_defaults
 
 
 @dataclass
@@ -88,7 +88,7 @@ def _build_core(spec: DesignSpec, cat: Catalog) -> tuple[Context, Assembly, list
     # opening could tip the piece, fit a travel stop at the longest safe travel and build again.
     # The stop changes the piece a little (the drawer's weight sits further in), so the travel that was safe
     # before it can be 10 mm too long after it: settle in a few rounds instead of leaving a failed check.
-    if spec.drawers and spec.drawer_travel_mm is None:
+    if drawer_count(spec) and spec.drawer_travel_mm is None:
         for _ in range(3):
             safe = checks_engine.safe_drawer_travel(asm, ctx)
             if safe is None or safe < cat.checks["drawer_tip"]["min_travel_mm"]:

@@ -18,6 +18,7 @@
 #   finishes  oil and the paint colours (materials.yaml)
 #   shapes    the plan shapes of the top the style allows
 #   fittings  the fittings the style offers for `joint`, where the design has that joint
+#   drawer_sides  where a table's drawers open: the front only, the back too, the ends too (drawers.yaml sides)
 #
 # `needs` names a control the style must list; `without` one it must not list.
 
@@ -50,6 +51,9 @@ steps:
     field: drawers
     question: Drawers under the top?
     labels: {0: No drawers, 1: One drawer, 2: Two drawers, 3: Three drawers}
+  - kind: drawer_sides
+    question: Drawers from the other sides too?
+    labels: {front: Front only, back: Front and back, ends: At the ends too}
   - kind: choice
     field: tray
     question: A rim so nothing rolls off?

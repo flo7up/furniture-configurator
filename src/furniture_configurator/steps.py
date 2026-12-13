@@ -68,6 +68,8 @@ def _offers(s: dict[str, Any], cat: Catalog, option: DesignOption, t: DesignTemp
         return len(t.shapes) > 1
     if kind == "fittings":
         return s["joint"] in t.joints and len(offered(t, s["joint"])) > 1
+    if kind == "drawer_sides":
+        return "drawer_banks" in t.controls
     return False
 
 
@@ -127,6 +129,8 @@ def _choices(s: dict[str, Any], cat: Catalog, option: DesignOption, t: DesignTem
             if shape == "rounded" and not spec.get("corner_radius_mm"):
                 changes["corner_radius_mm"] = t.defaults.get("corner_radius_mm")
             out.append({"label": labels.get(shape, shape.capitalize()), "changes": changes})
+    elif kind == "drawer_sides":
+        out += _drawer_sides(s, cat, t, spec)
     elif kind == "fittings":
         joint = s["joint"]
         if any(j["kind"] == joint for j in base.get("joints", [])):
@@ -135,6 +139,32 @@ def _choices(s: dict[str, Any], cat: Catalog, option: DesignOption, t: DesignTem
                 if c is not None:
                     out.append({"label": c.short or c.connection, "why": c.pros or c.blurb,
                                 "changes": {"hardware": {**(spec.get("hardware") or {}), joint: j.connection}}})
+    return out
+
+
+def _drawer_sides(s: dict[str, Any], cat: Catalog, t: DesignTemplate, spec: dict[str, Any]) -> list[dict[str, Any]]:
+    """Where a table's drawers open: at the front only, at the back too (as many, placed alike) or at the ends
+    too. Where front and back drawers on bought runners do not fit, the card offers them on wooden runners."""
+    n = spec.get("drawers") or 0
+    if not n and not spec.get("drawer_banks"):
+        return []  # no drawers yet: the drawers question comes first
+    sides = cat.drawer_options.get("sides", {})
+    labels = s.get("labels") or {}
+    wood = next((j.connection for j in offered(t, "drawer_runner")
+                 if "lengths_mm" not in cat.connections[j.connection].params), None) if "drawer_runner" in t.joints else None
+    hardware = spec.get("hardware") or {}
+    back = {"drawer_banks": [{"side": "back", "count": max(n, 1), "align": spec.get("drawer_align")}]}
+    out: list[dict[str, Any]] = [
+        {"label": labels.get("front", "Front only"), "why": sides.get("front", {}).get("pros", ""),
+         "changes": {"drawer_banks": []}},
+        {"label": labels.get("back", "Front and back"), "why": sides.get("back", {}).get("pros", ""),
+         "changes": back,
+         # bought runners too long for half the depth: the same drawers on wooden strips cut to length
+         "fallback": {**back, "hardware": {**hardware, "drawer_runner": wood}} if wood else None,
+         "fallback_detail": "on wooden runners"},
+        {"label": labels.get("ends", "At the ends too"), "why": sides.get("left", {}).get("pros", ""),
+         "changes": {"drawer_banks": [{"side": "left", "count": 1}, {"side": "right", "count": 1}]}},
+    ]
     return out
 
 
@@ -173,6 +203,10 @@ def _cards(s: dict[str, Any], cat: Catalog, option: DesignOption, t: DesignTempl
     seen: set[str] = set()
     for c in _choices(s, cat, option, t, base):
         result = _built(session, c["changes"])
+        if (result is None or not result.get("ok")) and c.get("fallback"):
+            second = _built(session, c["fallback"])
+            if second is not None and second.get("ok"):
+                result, c = second, {**c, "changes": c["fallback"], "detail": c.get("fallback_detail", "")}
         if result is None:
             continue
         card = choice_card(cat, base, result, c["label"], c.get("why", ""))

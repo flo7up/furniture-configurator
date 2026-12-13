@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type {
-  CatalogInfo, Control, CutoutSpec, DesignResult, DesignSpec, DrawerAlign, DrawerInsert, HardwareChoice, Layout,
+  CatalogInfo, Control, CutoutSpec, DesignResult, DesignSpec, DrawerAlign, DrawerBank, DrawerInsert, DrawerSide,
+  HardwareChoice, Layout,
   OptionInfo, Preset, ProsCons, TopShape, TrayKind,
 } from "../types";
 import { HandleGlyph, ProductPictogram, StructurePictogram } from "./icons";
@@ -35,6 +36,8 @@ export interface Values {
   drawer_height_mm: number | null;
   drawer_align: DrawerAlign | null;
   drawer_insert: DrawerInsert | null;
+  drawer_depth_mm: number | null;
+  drawer_banks: DrawerBank[];
   compartments_mm: number[] | null;
   /** The play tray; null where the style has none. */
   tray: TrayKind | null;
@@ -204,15 +207,21 @@ function Drawers({
   const height = values.drawer_height_mm ?? layout.front_height_mm ?? hRange?.[0] ?? 0;
   const align = values.drawer_align ?? "center";
   const insert = values.drawer_insert ?? "none";
+  const front = layout.sides?.front;
+  const depthRange = front && front.depth_range_mm[1] - front.depth_range_mm[0] >= MIN_DEPTH_SPAN ? front.depth_range_mm : null;
+  const depth = values.drawer_depth_mm ?? front?.depth_mm ?? depthRange?.[1] ?? 0;
+  const others = values.drawer_banks;
+  const anyDrawer = n > 0 || others.length > 0;
   const setCount = (k: number) =>
     update({
-      drawers: k, drawer_travel_mm: null, drawer_width_mm: null,
+      drawers: k, drawer_travel_mm: null, drawer_width_mm: null, drawer_depth_mm: null,
       drawer_align: k < 2 && values.drawer_align === "sides" ? null : values.drawer_align,
     });
   return (
     <section>
       <h3>Drawers</h3>
       <div className="field">
+        {others.length > 0 && <label>Front</label>}
         <div className="seg">
           {Array.from({ length: lim.drawers[1] - lim.drawers[0] + 1 }, (_, k) => lim.drawers[0] + k).map((k) => (
             <button key={k} className={n === k ? "active" : ""} onClick={() => setCount(k)}>
@@ -220,7 +229,7 @@ function Drawers({
             </button>
           ))}
         </div>
-        {n > 0 && <DrawerNote result={result} />}
+        {anyDrawer && <DrawerNote result={result} />}
       </div>
       {n > 0 && (
         <details className="disclose">
@@ -271,20 +280,148 @@ function Drawers({
               <ProsConsLine item={aligns.find((a) => a.id === align)} />
             </div>
           )}
-          {(values.drawer_width_mm !== null || values.drawer_height_mm !== null || values.drawer_align !== null) && (
+          {depthRange && has(option, "drawer_depth_mm") && (
+            <Slider
+              label="Depth"
+              value={Math.round(depth)}
+              min={depthRange[0]}
+              max={depthRange[1]}
+              step={5}
+              onChange={(v) => update({ drawer_depth_mm: v, drawer_travel_mm: null })}
+              hint={values.drawer_depth_mm !== null ? undefined
+                : others.some((b) => b.side === "back") ? "half way: the back drawers take the rest" : "as deep as fits"}
+            />
+          )}
+          {(values.drawer_width_mm !== null || values.drawer_height_mm !== null || values.drawer_align !== null
+            || values.drawer_depth_mm !== null) && (
             <button
               className="link fit-reset"
-              onClick={() => update({ drawer_width_mm: null, drawer_height_mm: null, drawer_align: null, drawer_travel_mm: null })}
+              onClick={() => update({
+                drawer_width_mm: null, drawer_height_mm: null, drawer_align: null, drawer_depth_mm: null,
+                drawer_travel_mm: null,
+              })}
             >
-              Back to as wide as fits, as high as the aprons, centred
+              Back to as wide and deep as fits, as high as the aprons, centred
             </button>
           )}
         </details>
       )}
-      {n > 0 && has(option, "drawer_insert") && (
+      {has(option, "drawer_banks") && (
+        <OtherSides catalog={catalog} option={option} values={values} layout={layout} update={update} />
+      )}
+      {anyDrawer && has(option, "drawer_insert") && (
         <DividerChoice inserts={inserts} insert={insert} update={update} />
       )}
     </section>
+  );
+}
+
+const OTHER_SIDES: DrawerSide[] = ["back", "left", "right"];
+/** A depth slider is offered only when the drawers could take at least this much more or less room (mm). */
+const MIN_DEPTH_SPAN = 20;
+/** On an end, left and right (as seen from the front) mean towards the front and towards the back. */
+const END_ALIGN: Partial<Record<DrawerAlign, string>> = { left: "Towards the front", right: "Towards the back" };
+
+/** Drawers opening from the back and the ends of the frame, folded away: per side how many, where they sit,
+ * how wide and how deep. Drawers from opposite sides meet in the middle (a rail or shared bearers). */
+function OtherSides({
+  catalog, option, values, layout, update,
+}: {
+  catalog: CatalogInfo;
+  option: OptionInfo;
+  values: Values;
+  layout: Layout;
+  update: (patch: Partial<DesignSpec>) => void;
+}) {
+  const banks = values.drawer_banks;
+  const infos = catalog.drawers?.sides ?? [];
+  const max = option.limits.drawers?.[1] ?? 3;
+  const name = (side: DrawerSide) => infos.find((i) => i.id === side)?.label ?? side;
+  const set = (side: DrawerSide, change: Partial<DrawerBank> | null) => {
+    const mine = banks.find((b) => b.side === side);
+    const rest = banks.filter((b) => b.side !== side);
+    const next = change === null ? rest : [...rest, { ...(mine ?? { side, count: 1 }), ...change }];
+    next.sort((a, b) => OTHER_SIDES.indexOf(a.side) - OTHER_SIDES.indexOf(b.side));
+    update({ drawer_banks: next, drawer_travel_mm: null });
+  };
+  const summary = banks.length
+    ? banks.map((b) => `${b.count} ${name(b.side).toLowerCase()}`).join(", ")
+    : "front only";
+  return (
+    <details className="disclose" data-testid="drawer-sides">
+      <summary>
+        Back and ends
+        <span className="disclose-value">{summary}</span>
+      </summary>
+      {OTHER_SIDES.map((side) => {
+        const bank = banks.find((b) => b.side === side);
+        const n = bank?.count ?? 0;
+        const lay = layout.sides?.[side];
+        const end = side !== "back";
+        const aligns = (catalog.drawers?.aligns ?? []).filter((a) => n >= (a.min_drawers ?? 1));
+        const align = bank?.align ?? "center";
+        const wr = lay && lay.drawer_width_mm[1] > lay.drawer_width_mm[0] ? lay.drawer_width_mm : null;
+        const dr = lay && lay.depth_range_mm[1] - lay.depth_range_mm[0] >= MIN_DEPTH_SPAN ? lay.depth_range_mm : null;
+        return (
+          <div className="field side-drawers" key={side}>
+            <label>{name(side)}</label>
+            <div className="seg" role="radiogroup" aria-label={`Drawers, ${name(side).toLowerCase()}`}>
+              {Array.from({ length: max + 1 }, (_, k) => k).map((k) => (
+                <button
+                  key={k}
+                  role="radio"
+                  aria-checked={n === k}
+                  className={n === k ? "active" : ""}
+                  onClick={() => set(side, k === 0 ? null : {
+                    count: k, width_mm: null, align: k < 2 && bank?.align === "sides" ? null : (bank?.align ?? null),
+                  })}
+                >
+                  {k === 0 ? "None" : k}
+                </button>
+              ))}
+            </div>
+            {bank && aligns.length > 1 && (
+              <div className="seg seg-sub" role="radiogroup" aria-label={`Position, ${name(side).toLowerCase()}`}>
+                {aligns.map((a) => (
+                  <button
+                    key={a.id}
+                    role="radio"
+                    aria-checked={align === a.id}
+                    className={align === a.id ? "active" : ""}
+                    onClick={() => set(side, { align: a.id === "center" ? null : a.id })}
+                  >
+                    {(end && END_ALIGN[a.id]) || a.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {bank && wr && (
+              <Slider
+                label="Front width"
+                value={Math.round(bank.width_mm ?? lay?.front_width_mm ?? wr[1])}
+                min={wr[0]}
+                max={wr[1]}
+                step={2}
+                onChange={(v) => set(side, { width_mm: v })}
+                hint={bank.width_mm ? undefined : "as wide as fits"}
+              />
+            )}
+            {bank && dr && (
+              <Slider
+                label="Depth"
+                value={Math.round(bank.depth_mm ?? lay?.depth_mm ?? dr[1])}
+                min={dr[0]}
+                max={dr[1]}
+                step={5}
+                onChange={(v) => set(side, { depth_mm: v })}
+                hint={bank.depth_mm ? undefined : "as deep as fits"}
+              />
+            )}
+            {bank && <ProsConsLine item={infos.find((i) => i.id === side)} />}
+          </div>
+        );
+      })}
+    </details>
   );
 }
 

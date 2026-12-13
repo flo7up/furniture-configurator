@@ -20,7 +20,7 @@ options:
         table_height_mm: 740
         seat_height_mm: 460
         source: Fixed sit desk 740-760 mm (NEN 527 / NPR 1813, Coolblue summary); seat 280 mm below the top, project value
-    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm, drawers, top_shape, corner_radius_mm, drawer_width_mm, drawer_height_mm, drawer_align, drawer_insert]
+    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm, drawers, top_shape, corner_radius_mm, drawer_width_mm, drawer_height_mm, drawer_align, drawer_insert, drawer_depth_mm, drawer_banks]
     presets:
     - {label: Compact, length_mm: 1000, width_mm: 600}
     - {label: Standard, length_mm: 1200, width_mm: 650}

@@ -22,6 +22,28 @@ aligns:
     pros: Keeps the middle free for knees, so deeper drawers still leave room to sit
     cons: Needs two drawers or more; the drawers are further from the middle of the seat
 
+# The sides of a table's or desk's frame its drawers can open from. Drawers from opposite sides share the room
+# between them: each reaches in about half way (a cross rail between them stops them, or back-to-back drawers on
+# bought runners share their bearers). Drawers at the ends of a frame with drawers on its long sides too reach in
+# as far as they need, with a rail behind them (generators/frame_drawers.py).
+sides:
+  front:
+    label: Front
+    pros: Where you sit; the usual place
+    cons: Drawers deeper than the aprons in the middle take knee room
+  back:
+    label: Back
+    pros: Twice the storage; children on the far side reach their own drawers
+    cons: Needs free floor behind the piece to open them; front and back drawers meet in the middle, so each is about half as deep (a deep top, or wooden runners)
+  left:
+    label: Left end
+    pros: Storage at the end, out of the way of knees on the long sides
+    cons: The short end has room for one or two narrow drawers; with drawers on the long sides too they stay short
+  right:
+    label: Right end
+    pros: Storage at the end, out of the way of knees on the long sides
+    cons: The short end has room for one or two narrow drawers; with drawers on the long sides too they stay short
+
 inserts:
   none:
     label: None

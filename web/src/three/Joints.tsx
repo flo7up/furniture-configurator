@@ -159,13 +159,14 @@ function ownBody(j: JointData, params: Record<string, unknown>): ReactNode {
 
 /**
  * A front's handle in the style the design uses (the connection's params.shape): a knob, a bar on two
- * feet, a leather loop or a finger hole through the front. Bars run along params.axis ("x" or "z").
+ * feet, a leather loop or a finger hole through the front. Bars run along params.axis ("x", "y" or "z").
  */
 function handle(j: JointData, d3: THREE.Vector3): ReactNode {
   const p = j.params;
   const shape = String(p.shape ?? "knob");
   const mat = FINISH[String(p.finish ?? "wood")] ?? knobWood;
-  const ax = toThree(p.axis === "z" ? [0, 0, 1] : [1, 0, 0]).normalize();
+  // a drawer at an end of a frame has its front along y
+  const ax = toThree(p.axis === "z" ? [0, 0, 1] : p.axis === "y" ? [0, 1, 0] : [1, 0, 0]).normalize();
   const proj = num(p.projection_mm, 28) * M;
   if (shape === "hole") {
     const r = (num(p.diameter_mm, 30) / 2) * M;
@@ -476,13 +477,17 @@ function body(j: JointData, parts: Map<string, PartData>, params: Record<string,
       const len = num(j.params.length_mm, 400) * M;
       const h = num(j.params.height_mm, 45) * M;
       const w = Math.min(num(j.params.width_mm, 12.7), 12.7) * M;
+      // rails run along y, or along x on a drawer at an end of the frame
+      const ax = j.params.along === "x";
+      const rail = (across: number, up: number, along: number): [number, number, number] =>
+        ax ? [along, up, across] : [across, up, along];
       return rails.map((r, i) => (
         <group key={i} position={off(r[0] - P[0], r[1] - P[1], r[2] - P[2])}>
           <mesh material={runnerSteel} castShadow>
-            <boxGeometry args={[w * 0.9, h, len]} />
+            <boxGeometry args={rail(w * 0.9, h, len)} />
           </mesh>
           <mesh material={darkSteel} position={[0, 0, 0]}>
-            <boxGeometry args={[w * 0.95, h * 0.28, len * 0.995]} />
+            <boxGeometry args={rail(w * 0.95, h * 0.28, len * 0.995)} />
           </mesh>
         </group>
       ));
@@ -490,9 +495,10 @@ function body(j: JointData, parts: Map<string, PartData>, params: Record<string,
     case "CN-24": {
       // Travel stop: a small block under the top.
       const [bx, by, bz] = nums(j.params.block_mm).length === 3 ? nums(j.params.block_mm) : [40, 20, 12];
+      const turned = j.params.along === "x"; // a drawer at an end: the block lies across the other way
       return (
         <mesh material={dowelWood} castShadow>
-          <boxGeometry args={[bx * M, bz * M, by * M]} />
+          <boxGeometry args={turned ? [by * M, bz * M, bx * M] : [bx * M, bz * M, by * M]} />
         </mesh>
       );
     }

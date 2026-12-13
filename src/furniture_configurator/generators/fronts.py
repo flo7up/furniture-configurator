@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from ..assembly import Joint, Measurement, Mover, Part
 from ..materials import Material
 from ..models import HardwareReq
+from ..spec import drawer_count
 from . import Context, DesignError
 
 
@@ -96,6 +97,14 @@ def runner_length(ctx: Context, free_depth: float, deeper: str = "Choose a deepe
     return max(fits)
 
 
+def runner_need(ctx: Context) -> int:
+    """Free depth behind a drawer front that the shortest runner needs (wooden strips: the shortest box)."""
+    _, p = runner(ctx)
+    if wooden(p):
+        return int(p["min_length_mm"] + p.get("depth_extra_mm", 0))
+    return int(min(p["lengths_mm"]) + p.get("depth_extra_mm", 0))
+
+
 def _format(h: HardwareReq, **values) -> HardwareReq:
     return h.model_copy(update={"component": h.component.format(**values), "label": h.label.format(**values)})
 
@@ -162,7 +171,7 @@ def drawer(ctx: Context, bay: Bay, front_m: Material, box_m: Material, bottom_m:
     xm = (bay.x0 + bay.x1) / 2
     ex = bay.explode
     pid = f"drawer-{i}"
-    many = bool(ctx.spec.drawers and ctx.spec.drawers > 1)
+    many = drawer_count(ctx.spec) > 1
     name = bay.name or (f"Drawer {i}" if many else "Drawer")
     out = lambda k: (ex[0] * k, ex[1] * k, ex[2] * k)
     parts = [
@@ -592,13 +601,15 @@ def flap(ctx: Context, bay: Bay, front_m: Material, tag: str, down: bool) -> Fro
     )
 
 
-def drawer_widths(ctx: Context, span: float, n: int, min_middle: float) -> tuple[int, int]:
+def drawer_widths(ctx: Context, span: float, n: int, min_middle: float,
+                  bounds: tuple[float, float] | None = None) -> tuple[int, int]:
     """Narrowest and widest drawer front (mm) that n drawers side by side can have in a front `span` mm long
     between the legs: the catalog's opening widths, less the room the front apron needs at the ends and
-    between the openings. (0, 0) when they do not fit at all."""
+    between the openings. `bounds` (from, to) is where the openings may go when something else (the rail of
+    drawers at an end) leaves less than the span. (0, 0) when they do not fit at all."""
     dp = ctx.template.params["drawers"]
     mid = max(dp["min_middle_mm"], min_middle)
-    room = span - 2 * dp["min_end_mm"] - (n - 1) * mid
+    room = (bounds[1] - bounds[0] if bounds else span - 2 * dp["min_end_mm"]) - (n - 1) * mid
     widest = min(dp["max_width_mm"], math.floor(room / n)) - 2 * dp["reveal_mm"]
     narrowest = dp["min_width_mm"] - 2 * dp["reveal_mm"]
     return (narrowest, widest) if widest >= narrowest else (0, 0)
@@ -606,33 +617,37 @@ def drawer_widths(ctx: Context, span: float, n: int, min_middle: float) -> tuple
 
 def drawer_layout(
     ctx: Context, span: float, n: int, min_middle: float, width: float | None = None, align: str = "center",
-    keep_free: float = 0,
+    keep_free: float = 0, bounds: tuple[float, float] | None = None, where: str = "between the legs",
+    what: str = "",
 ) -> list[tuple[float, float]]:
     """Openings (x0, x1) for n drawers in a front `span` mm long between the legs.
 
     `width` is the width of each drawer front (unset: as wide as fits, up to the catalog's widest opening);
     `align` puts the drawers in the middle, at the left or right leg, or half at each end ("sides"). At both
     ends with no width set, the fronts are as wide as leaves `keep_free` mm in the middle (knee room), but
-    never narrower than the narrowest front.
+    never narrower than the narrowest front. `bounds` (from, to) narrows where the openings may go (`where`
+    says what is around them, `what` names the drawers in messages).
     """
     dp = ctx.template.params["drawers"]
     mid = max(dp["min_middle_mm"], min_middle)
     end = dp["min_end_mm"]
     reveal = dp["reveal_mm"]
-    lo, hi = drawer_widths(ctx, span, n, min_middle)
+    lo, hi = drawer_widths(ctx, span, n, min_middle, bounds)
+    left, right = bounds if bounds else (-span / 2 + end, span / 2 - end)
     if hi == 0:
-        need = 2 * end + (n - 1) * mid + n * dp["min_width_mm"]
+        need = (2 * end if not bounds else 0) + (n - 1) * mid + n * dp["min_width_mm"]
+        have = right - left + (2 * end if not bounds else 0)
+        many = what.capitalize() or f"{n} drawers"
         raise DesignError(
-            f"{n} drawers need {need:.0f} mm of front between the legs; there are {span:.0f} mm. "
+            f"{many} need {need:.0f} mm of front {where}; there are {max(0, have):.0f} mm. "
             "Choose fewer drawers or a longer top."
         )
     if width is not None and not lo <= width <= hi:
-        many = f"{n} drawers" if n > 1 else "One drawer"
+        many = what.capitalize() if what else f"{n} drawers" if n > 1 else "One drawer"
         raise DesignError(
-            f"{many} {width:.0f} mm wide do not fit: between the legs there is room for fronts of {lo}-{hi} mm "
+            f"{many} {width:.0f} mm wide do not fit: {where} there is room for fronts of {lo}-{hi} mm "
             f"each. Choose a width in that range{', fewer drawers' if n > 1 else ''} or a longer top."
         )
-    left, right = -span / 2 + end, span / 2 - end
     k = (n + 1) // 2  # at both ends, the extra one of an odd count goes left
     if width is None and align == "sides" and keep_free > 0:
         # the widest opening whose group at each end stops short of the free middle
@@ -643,9 +658,12 @@ def drawer_layout(
         xs = [left + i * (w + mid) for i in range(k)] + [right - w - i * (w + mid) for i in range(n - k)][::-1]
     else:
         total = n * w + (n - 1) * mid
-        x = {"left": left, "right": right - total}.get(align, -total / 2)
+        x = {"left": left, "right": right - total}.get(align, (left + right) / 2 - total / 2)
         xs = [x + i * (w + mid) for i in range(n)]
     return [(x, x + w) for x in xs]
+
+
+SIDE_WORDS = {"front": "at the front", "back": "at the back", "left": "at the left end", "right": "at the right end"}
 
 
 def drawer_measurements(drawers: list[Drawer]) -> list[Measurement]:
@@ -654,8 +672,19 @@ def drawer_measurements(drawers: list[Drawer]) -> list[Measurement]:
     d = drawers[0]
     w, depth, h = d.inside_mm
     runner = {"wood": "beech strips, glued and screwed", "partial": "rollers, partial extension, self-closing"}
+    # drawers on several sides of a frame may differ: each size once, with where those drawers are
+    sizes: dict[str, list[str]] = {}
+    for x in drawers:
+        size = f"{x.inside_mm[0]:.0f} x {x.inside_mm[1]:.0f} mm"
+        where = SIDE_WORDS.get(x.info.get("side", ""), "")
+        if where not in sizes.setdefault(size, []):
+            sizes[size].append(where)
+    if len(sizes) > 1:
+        plan = "; ".join(f"{size} {' and '.join(w for w in wheres if w)}".strip() for size, wheres in sizes.items())
+    else:
+        plan = f"{w:.0f} x {depth:.0f} mm"
     out = [
-        Measurement("drawer_inside", "Inside each drawer", round(h), f"{w:.0f} x {depth:.0f} mm, {h:.0f} mm high"),
+        Measurement("drawer_inside", "Inside each drawer", round(h), f"{plan}, {h:.0f} mm high"),
         Measurement("drawer_runner", "Drawer runners", d.runner_mm,
                     runner.get(d.info.get("runner", ""), "full extension, soft close")),
         Measurement(

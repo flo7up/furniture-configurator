@@ -12,7 +12,8 @@ from typing import Any
 
 from .catalog import Catalog
 from .design import DesignResult, build
-from .spec import DesignSpec, label, option_and_template, with_defaults
+from .preferences import offered
+from .spec import DesignSpec, drawer_count, label, option_and_template, with_defaults
 
 MM_STEP = 10
 MAX_FIXES = 3
@@ -20,6 +21,10 @@ MAX_FIXES = 3
 SIZES = ("length_mm", "width_mm", "height_mm", "leg_inset_mm")
 COUNTS = ("columns", "shelves", "drawers")
 WEIGHT = {"drawer_travel_mm": 0.2, "leg_inset_mm": 0.5, "columns": 0.6, "shelves": 0.8, "drawers": 1.0}
+# fittings a fix may swap for one of the style's alternatives (each try is a build, so only the few that decide
+# whether a piece fits: wooden strips cut to any length where drawers from two sides meet in the middle)
+FITTINGS = ("drawer_runner",)
+FITTING_COST = 0.15
 
 
 def _passes(spec: DesignSpec, cat: Catalog) -> DesignResult | None:
@@ -105,7 +110,7 @@ def suggest(spec: DesignSpec, cat: Catalog, limit: int = MAX_FIXES) -> list[dict
 
     # a drawer that opens less far: the travel stop the failed check asks for
     travel = base.assembly and max((m.travel_mm for m in base.assembly.movers if m.kind == "slide"), default=0)
-    if spec.drawers and travel:
+    if drawer_count(spec) and travel:
         start = int(travel // MM_STEP * MM_STEP)
         floor = int(cat.checks.get("drawer_tip", {}).get("min_travel_mm", 100))
         hit = _nearest(spec, cat, "drawer_travel_mm", start, floor, start, -1)
@@ -139,6 +144,22 @@ def suggest(spec: DesignSpec, cat: Catalog, limit: int = MAX_FIXES) -> list[dict
             r = _passes(spec.model_copy(update={key: value}), cat)
             if r is not None:
                 add(key, value, now, r, abs(value - now) / span)
+                break
+    for joint in FITTINGS:
+        options = offered(t, joint) if joint in t.joints else []
+        now = spec.hardware.get(joint) or (options[0].connection if options else None)
+        for js in options:
+            if js.connection == now:
+                continue
+            r = _passes(spec.model_copy(update={"hardware": {**spec.hardware, joint: js.connection}}), cat)
+            if r is not None:
+                found.append((FITTING_COST, {
+                    "label": f"{cat.connections[js.connection].short} instead of "
+                             f"{cat.connections[now].short.lower() if now else 'the fitting'}",
+                    "patch": {"hardware": {**spec.hardware, joint: js.connection}},
+                    "total": r.purchase.totals["total"] if r.purchase else None,
+                    "currency": r.purchase.currency if r.purchase else "CHF",
+                }))
                 break
     if spec.sit_on:
         r = _passes(spec.model_copy(update={"sit_on": False}), cat)

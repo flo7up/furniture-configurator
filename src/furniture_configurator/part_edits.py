@@ -381,6 +381,8 @@ class Session:
         for c in self.cfg.get("settings", []):
             if c not in self.t.controls or c in used or self.limits(c) is None:
                 continue
+            if c == "drawers" and self.drawer and self.drawer_side != "front":
+                continue  # a drawer on another side offers the count of its own side (_drawer_edits)
             tried = [(val, self.variant(self.patch(c, val))) for val in self.values(c)]
             if not any(self.effect(v) and not self.effect(v).get("error") for _, v in tried):
                 continue
@@ -456,24 +458,64 @@ class Session:
         return bool(a) and any(m.kind == "slide" and not m.params.get("lift_off") and self.part.id in m.parts
                                 for m in a.movers)
 
+    @cached_property
+    def drawer_side(self) -> str:
+        """The side of the frame the clicked drawer opens from, by the way it slides."""
+        a = self.base.result.assembly
+        m = next((m for m in a.movers if m.kind == "slide" and self.part.id in m.parts), None) if a else None
+        if m is None:
+            return "front"
+        x, y = m.axis[0], m.axis[1]
+        if abs(x) > abs(y):
+            return "right" if x > 0 else "left"
+        return "back" if y > 0 else "front"
+
+    def bank_patch(self, side: str, **change: Any) -> dict[str, Any]:
+        """The drawers on another side than the front with one of their settings changed."""
+        banks = [b.model_dump() | (change if b.side == side else {}) for b in self.spec.drawer_banks]
+        return {"drawer_banks": banks}
+
     def _drawer_edits(self) -> list[dict[str, Any]]:
-        """Where a table's drawers sit and the dividers in every drawer, with their pros and cons."""
+        """Where a table's drawers sit and the dividers in every drawer, with their pros and cons. A drawer at the
+        back or at an end changes the drawers on its own side."""
         if not self.drawer:
             return []
         out = []
         dopt = self.cat.drawer_options
-        n = self.spec.drawers or 0
+        side = self.drawer_side
+        bank = next((b for b in self.spec.drawer_banks if b.side == side), None)
+        n = bank.count if bank else (self.spec.drawers or 0) if side == "front" else 0
         if "drawer_align" in self.t.controls and n:
-            now = self.spec.drawer_align or "center"
+            now = (bank.align if bank else self.spec.drawer_align) or "center"
+            # on an end, left and right mean towards the front and towards the back
+            ends = {"left": "Towards the front", "right": "Towards the back"} if side in ("left", "right") else {}
+
+            def patch(k: str) -> dict[str, Any]:
+                return self.bank_patch(side, align=k) if bank else {"drawer_align": k}
+
+            where = dopt.get("sides", {}).get(side, {}).get("label", side).lower()
             out.append({
-                "id": "drawer_align", "label": label(self.t, "drawer_align"), "kind": "choice",
-                "control": "drawer_align", "measure": None, "value": now,
-                "value_label": dopt["aligns"][now]["label"],
+                "id": "drawer_align",
+                "label": label(self.t, "drawer_align") + ("" if side == "front" else f", {where}"),
+                "kind": "choice", "control": "drawer_banks" if bank else "drawer_align", "measure": None,
+                "value": now, "value_label": ends.get(now) or dopt["aligns"][now]["label"],
                 "choices": [
-                    self._choice(k, v["label"], {"drawer_align": k}) | _pros_cons(v)
+                    self._choice(k, ends.get(k) or v["label"], patch(k)) | ({} if ends else _pros_cons(v))
                     for k, v in dopt.get("aligns", {}).items() if n >= v.get("min_drawers", 1)
                 ],
                 "note": "", "group": n > 1,
+            })
+        if bank:
+            hi = self.t.limits.get("drawers", (0, 3))[1]
+            where = dopt.get("sides", {}).get(side, {}).get("label", side)
+            others = [b.model_dump() for b in self.spec.drawer_banks if b.side != side]
+            out.append({
+                "id": "drawer_count", "label": f"Drawers, {where.lower()}", "kind": "choice",
+                "control": "drawer_banks", "measure": None, "value": bank.count, "value_label": str(bank.count),
+                "choices": [self._choice(k, "None" if k == 0 else str(k),
+                                         {"drawer_banks": others} if k == 0 else self.bank_patch(side, count=k))
+                            for k in range(int(hi) + 1)],
+                "note": "", "group": False,
             })
         if "drawer_insert" in self.t.controls:
             now = self.spec.drawer_insert or "none"
