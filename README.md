@@ -1,20 +1,35 @@
 # Solid wood designer
 
-Describe a piece of furniture in plain words, and a team of Claude agents designs it in solid wood while you
-watch it take shape in 3D. Every design is checked for tipping, sag, sway and knee room, priced at three
-solid-wood cost levels, turned into a shopping list for Swiss DIY stores, and comes with a step-by-step build
-guide and a printable manual. Every part is a standard board or length of timber from a Baumarkt, cut to size
-by the store's saw service, so the pieces can be built at home with a drill and a saw.
+Describe a piece of furniture in plain words or show a photo or a sketch, and a team of Claude agents designs
+it in solid wood while you watch it take shape in 3D. Every design is checked for tipping, sag, sway and knee
+room, priced at three solid-wood cost levels, turned into a shopping list for Swiss DIY stores, and comes with
+a step-by-step build guide, drill plans and a printable manual. Every part is a standard board or length of
+timber from a Baumarkt, cut to size by the store's saw service, so the pieces can be built at home with a
+drill and a saw.
 
-![The design team builds a desk from one sentence in the chat](docs/images/chat.jpg)
+[![Walkthrough: a hallway bench from a sketch, a round play table on five legs, the room view, a wall shelf with its drill plan and eight more pieces](docs/media/walkthrough-preview.gif)](docs/media/walkthrough.mp4)
+
+▶ [Watch the full walkthrough](docs/media/walkthrough.mp4) (MP4, about one minute, no sound)
+
+## Try it online
+
+A demo runs at **<https://fc-demo.yellowbay-afaa785d.swedencentral.azurecontainerapps.io>**. The designer is
+open to everyone: pick a piece, change it by hand, see it in 3D and in your room, and get its prices, checks
+and build guide. The design chat runs on Claude and every message costs real money, so it needs an access
+code. If you would like to try the chat, [open an issue](https://github.com/flo7up/furniture-configurator/issues/new?title=Access%20code%20for%20the%20online%20demo)
+and say how to reach you; the code is sent privately, never in the issue. The demo is a prototype on a small
+budget: it may take half a minute to wake up, and the chat pauses for the day once its budget is spent.
+
+## What it does
 
 Products: play tables (plain, round or oval, with a rim, compartments and a lift-off lid), desks, dining and
 coffee tables, stools, benches (open or with storage under the seat), shelves (open or with doors, drawers
-and flaps), cabinets in columns (sideboard, dresser, nightstand, wardrobe) and beds. The chat can also add
-parts it designs itself, saw openings, place three, five or more legs, and work from a photo or a sketch.
-When there is a choice to make (handles, finishes, leg layouts, drawer inserts and so on), it shows the
-options as small cards with a picture of your own piece rendered in 3D; a tap puts one into the design and a
-second tap takes it back.
+and flaps), cabinets in columns (sideboard, dresser, nightstand, wardrobe), beds and wall shelves (boards or a
+box, with the right plugs for concrete, brick or plasterboard). The chat can also add parts it designs itself,
+saw openings, place three, five or more legs, and work from a photo or a sketch. When there is a choice to
+make (handles, finishes, leg layouts, drawer inserts and so on), it shows the options as small cards with a
+picture of your own piece rendered in 3D; a tap puts one into the design and a second tap takes it back. The
+room view shows the piece in a room of your size, at eye level and in daylight, and says whether it fits.
 
 Under the hood it is a parametric configurator: designs are composed from a catalog of furniture design
 patterns (`catalog/*.yaml`), and the chat drives the same tools that the controls use, so everything it
@@ -31,22 +46,48 @@ as a file.
 > **Status:** a working prototype. Thresholds come from secondary sources and prices are dated snapshots; see
 > [Safety and limits](#safety-and-limits) before building anything.
 
-## Quickstart
+## Run it on your computer
 
-You need Python 3.10 or newer with [uv](https://docs.astral.sh/uv/), and Node.js 20.19 or newer for the web app.
+You need [Python](https://www.python.org/downloads/) 3.10 or newer, [uv](https://docs.astral.sh/uv/getting-started/installation/)
+and [Node.js](https://nodejs.org/) 20.19 or newer. Then, in a terminal:
 
 ```bash
 git clone https://github.com/flo7up/furniture-configurator.git
 cd furniture-configurator
-uv sync --extra dev --extra api
-cd web && npm install && npm run build && cd ..
-uv run fc serve             # http://127.0.0.1:8000, serves the API and the built app
+uv sync --extra api                              # Python packages
+cd web && npm install && npm run build && cd ..  # build the web app once
+uv run fc serve                                  # start it
 ```
 
-Without Claude credentials the designer opens with its controls, and the chat explains how to switch it on.
+Open <http://127.0.0.1:8000> in your browser. That is all you need to design by hand: every piece, the 3D
+view, the room view, checks, prices, shopping list and build guide work without any AI key.
 
-For frontend work run `uv run fc serve` and `cd web && npm run dev` side by side; Vite (port 5173) proxies
-`/api` to port 8000.
+### Switch on the design chat
+
+The chat needs Claude. Give the server a key before you start it, in one of two ways.
+
+**Claude API** ([how to get a key](https://platform.claude.com/docs/en/get-api-key)):
+
+```bash
+export ANTHROPIC_API_KEY=sk-ant-...     # Windows PowerShell: $env:ANTHROPIC_API_KEY="sk-ant-..."
+uv run fc serve
+```
+
+**Microsoft Foundry** (Claude deployed in your own Azure subscription):
+
+```bash
+uv sync --extra api --extra azure     # the azure extra is only needed for az login
+export ANTHROPIC_FOUNDRY_RESOURCE=<your-foundry-resource>   # the name in https://<name>.services.ai.azure.com
+export ANTHROPIC_FOUNDRY_API_KEY=...    # or leave it out and sign in with `az login`
+export FC_MODEL=<your-deployment-name>  # only if the deployment is not called claude-opus-5-5
+uv run fc serve
+```
+
+Each design message costs about US$0.15 to 0.20 in API usage. To run without the chat even when a key is
+set, start it with `FC_ASSISTANT=0 uv run fc serve`.
+
+More: [all settings](#configuration), [hosting your own demo](#hosting-a-demo),
+[contributing](CONTRIBUTING.md) (tests, frontend dev server), [architecture](docs/PLAN.md).
 
 ### Command line
 
@@ -57,23 +98,18 @@ uv run fc show ST-01        # show one entry
 uv run fc design PT-A --size-mark 2 --top 800x600 --tier premium   # parts, joints, shopping list, cost levels
 uv run fc design PT-B --tier essential --json                      # the same as JSON (what the web app reads)
 uv run fc manual PT-A --size-mark 3                                # build manual as Markdown
-uv run pytest
 ```
+
+For frontend work run `uv run fc serve` and `cd web && npm run dev` side by side; Vite (port 5173) proxies
+`/api` to port 8000. Tests: `uv sync --extra dev --extra api`, then `uv run pytest`.
 
 ## Chat design assistant
 
-The chat needs Claude on the machine that runs `fc serve`, either through the Claude API or through
-Microsoft Foundry.
-
-```bash
-export ANTHROPIC_API_KEY=...        # or: ant auth login
-uv run fc serve
-```
-
-For Microsoft Foundry, install the `azure` extra (`uv sync --extra api --extra azure`) and set
-`ANTHROPIC_FOUNDRY_RESOURCE` to your Foundry resource name; credentials come from `ANTHROPIC_FOUNDRY_API_KEY`
-or from Microsoft Entra ID (`az login`, or a managed identity in Azure). The model names are then deployment
-names in that resource. See `src/furniture_configurator/provider.py`.
+The chat needs Claude on the machine that runs `fc serve`, either through the Claude API
+(`ANTHROPIC_API_KEY`, or `ant auth login`) or through Microsoft Foundry (see
+[Switch on the design chat](#switch-on-the-design-chat)). With Foundry, credentials come from
+`ANTHROPIC_FOUNDRY_API_KEY` or from Microsoft Entra ID (`az login`, or a managed identity in Azure), and the
+model names are deployment names in that resource; see `src/furniture_configurator/provider.py`.
 
 - Model: `claude-opus-5-5` by default; set `FC_MODEL` to use another (and `FC_TEAM_MODEL` for the reviewer
   and specialists only).
@@ -147,7 +183,7 @@ catalog/            Pattern library (source of truth), one YAML per layer
   stock_parts.yaml      CP  standard boards, timber, fittings, services
   safety_rules.yaml     SF  child-safety rules
   ergonomics.yaml       EN 1729-1 size marks + FR functional rules
-  products.yaml         the products (play table, desk, bench, shelf)
+  products.yaml         the products (play table, desk, table, bench, stool, shelf, cabinet, bed, wall shelf)
   *_options.yaml        styles per product, each with a `design` block for its generator
   checks.yaml           loads and limits for the checks engine
   preferences.yaml      build preferences (wooden joints, one store, no power tools, first build)
@@ -181,7 +217,7 @@ scripts/import_sheet.py       regenerate catalog YAML from the research Sheet ex
 scripts/render_gallery.js     draw the start gallery's pictures (web/public/gallery) with the app's own 3D view
 docs/PLAN.md                  architecture, milestones, open decisions
 docs/RESEARCH.md              sources and the research Sheet
-docs/images/                  screenshots for this README
+docs/images/, docs/media/     screenshots and the walkthrough video for this README
 deploy/                       container entry point and the Azure guide
 tests/
 ```
