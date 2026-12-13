@@ -554,6 +554,11 @@ function GenerationRow({ g, active }: { g: GenerationItem; active: boolean }) {
           {g.example && <span className="q-tag">Example</span>}
           {g.lesson && <span className="q-tag">Lesson</span>}
           {g.error && <span className="q-tag warn">Error</span>}
+          {g.image_count > 0 && (
+            <span className="q-tag">
+              {g.image_count} image{g.image_count > 1 ? "s" : ""}
+            </span>
+          )}
           <span className="q-row-date">{when(g.created_at)}</span>
         </div>
         <div className="q-row-brief">{g.brief}</div>
@@ -676,6 +681,13 @@ function GenerationDetail({ id, criteria, onChanged }: { id: string; criteria: C
           <summary>{gen.earlier.length} earlier message{gen.earlier.length > 1 ? "s" : ""} in this chat</summary>
           <ol>{gen.earlier.map((m, i) => <li key={i}>{m}</li>)}</ol>
         </details>
+      )}
+      {gen.images?.length > 0 && (
+        <div className="q-images" aria-label="Reference images">
+          {gen.images.map((img, i) => (
+            <img key={i} src={`data:${img.media_type};base64,${img.data}`} alt={`Reference image ${i + 1}`} />
+          ))}
+        </div>
       )}
       <blockquote className="q-brief">{gen.brief}</blockquote>
       {gen.error && <div className="msg-error">{gen.error}</div>}

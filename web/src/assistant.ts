@@ -1,5 +1,6 @@
 // Chat with the design assistant: /api/assistant (status) and /api/chat (one turn, server-sent events).
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { ChatImage } from "./images";
 import type { DesignSpec } from "./types";
 
 export interface AgentInfo {
@@ -63,6 +64,8 @@ export interface ChatTurn {
   generationId?: string;
   /** The part selected in the 3D view when the person wrote this message. */
   about?: string;
+  /** Previews (base64 JPEG) of the reference images the person attached to this message. */
+  images?: string[];
   rating?: TurnRating;
 }
 
@@ -92,18 +95,39 @@ export async function fetchAssistantStatus(): Promise<AssistantStatus> {
   return { available: false, model: null, reason: "The design assistant is not reachable.", agents: [] };
 }
 
+/** Keep the transcript for this tab. Image previews go first when the browser's storage is full. */
+function saveChat(conversationId: string | null, turns: ChatTurn[]) {
+  const recent = turns.slice(-60);
+  const attempts = [recent, recent.map((t, i) => (i < recent.length - 6 ? { ...t, images: undefined } : t)),
+    recent.map((t) => ({ ...t, images: undefined }))];
+  for (const kept of attempts) {
+    try {
+      sessionStorage.setItem(KEY, JSON.stringify({ conversationId, turns: kept }));
+      return;
+    } catch {
+      /* quota: try again with fewer images */
+    }
+  }
+}
+
+interface ChatBody {
+  conversation_id: string | null;
+  message: string;
+  spec: DesignSpec;
+  part?: string;
+  images?: { media_type: "image/jpeg"; data: string; thumb: string }[];
+}
+
 /** POST one message and call `onEvent` for every server-sent event until the stream ends. */
-async function streamChat(
-  body: { conversation_id: string | null; message: string; spec: DesignSpec; part?: string },
-  onEvent: (e: ChatEvent) => void,
-  signal: AbortSignal,
-): Promise<void> {
+async function streamChat(body: ChatBody, onEvent: (e: ChatEvent) => void, signal: AbortSignal): Promise<void> {
   const r = await fetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal,
   });
+  if ((r.status === 413 || r.status === 422) && body.images?.length)
+    throw new Error("The images could not be sent: they are too large. Try fewer or smaller images.");
   if (!r.ok || !r.body) throw new Error(`The assistant request failed (${r.status}).`);
   const reader = r.body.getReader();
   const decoder = new TextDecoder();
@@ -147,7 +171,7 @@ export function useAssistant(getSpec: () => DesignSpec, onEvent: (e: ChatEvent) 
   }, []);
 
   useEffect(() => {
-    sessionStorage.setItem(KEY, JSON.stringify({ conversationId: conversation.current, turns: turns.slice(-60) }));
+    saveChat(conversation.current, turns);
   }, [turns]);
 
   const patchLast = useCallback((fn: (t: ChatTurn) => ChatTurn) => {
@@ -155,15 +179,18 @@ export function useAssistant(getSpec: () => DesignSpec, onEvent: (e: ChatEvent) 
   }, []);
 
   const send = useCallback(
-    async (message: string, part?: { id: string; name: string }) => {
+    async (message: string, part?: { id: string; name: string }, images: ChatImage[] = []) => {
       const text = message.trim();
-      if (!text || abort.current) return;
+      if ((!text && !images.length) || abort.current) return;
       const ctrl = new AbortController();
       abort.current = ctrl;
       setBusy(true);
       setTurns((all) => [
         ...all,
-        { id: uid(), role: "user", text, activity: [], notes: 0, fixes: 0, about: part?.name },
+        {
+          id: uid(), role: "user", text, activity: [], notes: 0, fixes: 0, about: part?.name,
+          ...(images.length ? { images: images.map((i) => i.thumb) } : {}),
+        },
         { id: uid(), role: "assistant", text: "", activity: [], notes: 0, fixes: 0, streaming: true },
       ]);
       const apply = (e: ChatEvent) => {
@@ -203,7 +230,12 @@ export function useAssistant(getSpec: () => DesignSpec, onEvent: (e: ChatEvent) 
       };
       try {
         await streamChat(
-          { conversation_id: conversation.current, message: text, spec: getSpec(), part: part?.id },
+          {
+            conversation_id: conversation.current, message: text, spec: getSpec(), part: part?.id,
+            ...(images.length
+              ? { images: images.map((i) => ({ media_type: "image/jpeg" as const, data: i.data, thumb: i.thumb })) }
+              : {}),
+          },
           apply,
           ctrl.signal,
         );

@@ -1,5 +1,7 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Activity, AgentInfo, AssistantStatus, ChatTurn, TurnRating } from "../assistant";
+import { ImageReadError, MAX_IMAGES, imageFiles, jpegUrl, prepareImage, type ChatImage } from "../images";
+import { IconImage } from "./icons";
 import { RateBar } from "./Rating";
 
 const SUGGESTIONS = [
@@ -126,8 +128,8 @@ function Welcome({
       </svg>
       <h1>What would you like to build?</h1>
       <p className="welcome-sub">
-        Describe it in your own words. The design team turns it into a solid-wood piece, checks it against the safety
-        rules, and works out what to buy and how to build it.
+        Describe it in your own words, or add a photo or sketch of a piece you like. The design team turns it into a
+        solid-wood piece, checks it against the safety rules, and works out what to buy and how to build it.
       </p>
       {off ? (
         <div className="notice">
@@ -158,7 +160,7 @@ export function ChatPanel({
   status: AssistantStatus | null;
   turns: ChatTurn[];
   busy: boolean;
-  onSend: (text: string) => void;
+  onSend: (text: string, images?: ChatImage[]) => void;
   /** The part selected in the 3D view: messages are about it until it is cleared. */
   about?: string | null;
   onClearAbout?: () => void;
@@ -168,11 +170,50 @@ export function ChatPanel({
   onRate: (turnId: string, rating: TurnRating) => void;
 }) {
   const [draft, setDraft] = useState("");
+  const [images, setImages] = useState<ChatImage[]>([]);
+  const [preparing, setPreparing] = useState(0);
+  const [imageError, setImageError] = useState("");
+  const [dragging, setDragging] = useState(false);
+  const [zoom, setZoom] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
   const agents = new Map((status?.agents ?? []).map((a) => [a.id, a]));
   const off = status !== null && !status.available;
   const pinned = useRef(true);
+
+  /** Scale new photos down and add them to the message, up to MAX_IMAGES. */
+  const addImages = useCallback(
+    async (files: File[]) => {
+      if (!files.length || off) return;
+      const room = MAX_IMAGES - images.length - preparing;
+      setImageError(room < files.length ? `A message can carry ${MAX_IMAGES} images.` : "");
+      const take = files.slice(0, Math.max(0, room));
+      if (!take.length) return;
+      setPreparing((n) => n + take.length);
+      await Promise.all(
+        take.map(async (file) => {
+          try {
+            const image = await prepareImage(file);
+            setImages((all) => (all.length < MAX_IMAGES ? [...all, image] : all));
+          } catch (e) {
+            setImageError(e instanceof ImageReadError ? e.message : "This image could not be read.");
+          } finally {
+            setPreparing((n) => n - 1);
+          }
+        }),
+      );
+      input.current?.focus();
+    },
+    [images.length, preparing, off],
+  );
+
+  useEffect(() => {
+    if (!zoom) return;
+    const close = (e: KeyboardEvent) => e.key === "Escape" && setZoom(null);
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [zoom]);
 
   // Follow the reply as it streams, unless the reader scrolled up.
   useLayoutEffect(() => {
@@ -187,15 +228,35 @@ export function ChatPanel({
     el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
   }, [draft]);
 
+  const canSend = (!!draft.trim() || images.length > 0) && !preparing && !off;
   const submit = () => {
-    if (!draft.trim() || busy || off) return;
-    onSend(draft);
+    if (!canSend || busy) return;
+    onSend(draft, images.length ? images : undefined);
     setDraft("");
+    setImages([]);
+    setImageError("");
     pinned.current = true;
   };
 
   return (
-    <section className="chat" aria-label="Chat with the design team">
+    <section
+      className={"chat" + (dragging ? " dragging" : "")}
+      aria-label="Chat with the design team"
+      onDragOver={(e) => {
+        if (off || !Array.from(e.dataTransfer.types).includes("Files")) return;
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+      }}
+      onDrop={(e) => {
+        if (off) return;
+        e.preventDefault();
+        setDragging(false);
+        void addImages(imageFiles(e.dataTransfer.files));
+      }}
+    >
       <div className="chat-head">
         <div className="team" aria-label="Design team">
           {(status?.agents.length ? status.agents : [FALLBACK_AGENT]).map((a) => (
@@ -225,6 +286,15 @@ export function ChatPanel({
               t.role === "user" ? (
                 <div key={t.id} className="msg user">
                   {t.about && <span className="msg-about">{t.about}</span>}
+                  {t.images && t.images.length > 0 && (
+                    <div className={"msg-images" + (t.text ? "" : " alone")}>
+                      {t.images.map((thumb, i) => (
+                        <button key={i} onClick={() => setZoom(thumb)} aria-label={`Show reference image ${i + 1}`}>
+                          <img src={jpegUrl(thumb)} alt="" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {t.text}
                 </div>
               ) : (
@@ -260,46 +330,110 @@ export function ChatPanel({
             )}
           </div>
         )}
+        {imageError && !off && (
+          <div className="composer-about composer-error" role="status">
+            <span>{imageError}</span>
+            <button onClick={() => setImageError("")} aria-label="Dismiss" title="Dismiss">
+              ×
+            </button>
+          </div>
+        )}
         <div className={"composer" + (off ? " off" : "")}>
-          <textarea
-            ref={input}
-            rows={1}
-            value={draft}
-            disabled={off}
-            placeholder={
-              off
-                ? "Chat is not available here"
-                : about
-                  ? `Ask about the ${about.toLowerCase()}…`
-                  : turns.length
-                    ? "Ask for a change…"
-                    : "Describe what you want to build…"
-            }
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                submit();
-              }
-            }}
-            aria-label="Message"
-          />
-          {busy ? (
-            <button className="send stop" onClick={onStop} aria-label="Stop">
-              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden>
-                <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
-              </svg>
-            </button>
-          ) : (
-            <button className="send" onClick={submit} disabled={!draft.trim() || off} aria-label="Send">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M12 19V5M6 11l6-6 6 6" />
-              </svg>
-            </button>
+          {(images.length > 0 || preparing > 0) && (
+            <div className="composer-images">
+              {images.map((img, i) => (
+                <div key={img.id} className="composer-image">
+                  <img src={jpegUrl(img.thumb)} alt={`Reference image ${i + 1}`} onClick={() => setZoom(img.thumb)} />
+                  <button
+                    onClick={() => setImages((all) => all.filter((x) => x.id !== img.id))}
+                    aria-label={`Remove reference image ${i + 1}`}
+                    title="Remove"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+              {Array.from({ length: preparing }, (_, i) => (
+                <div key={`p${i}`} className="composer-image loading" aria-label="Preparing image" />
+              ))}
+            </div>
           )}
+          <div className="composer-row">
+            <button
+              className="attach"
+              onClick={() => picker.current?.click()}
+              disabled={off || images.length + preparing >= MAX_IMAGES}
+              aria-label="Add a photo or sketch"
+              title="Add a photo or sketch as a reference"
+            >
+              <IconImage width={19} height={19} />
+            </button>
+            <input
+              ref={picker}
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              onChange={(e) => {
+                void addImages(imageFiles(e.target.files));
+                e.target.value = "";
+              }}
+            />
+            <textarea
+              ref={input}
+              rows={1}
+              value={draft}
+              disabled={off}
+              placeholder={
+                off
+                  ? "Chat is not available here"
+                  : about
+                    ? `Ask about the ${about.toLowerCase()}…`
+                    : images.length
+                      ? "What do you like about it?"
+                      : turns.length
+                        ? "Ask for a change…"
+                        : "Describe what you want to build…"
+              }
+              onChange={(e) => setDraft(e.target.value)}
+              onPaste={(e) => {
+                const files = imageFiles(e.clipboardData.files);
+                if (files.length) {
+                  e.preventDefault();
+                  void addImages(files);
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  submit();
+                }
+              }}
+              aria-label="Message"
+            />
+            {busy ? (
+              <button className="send stop" onClick={onStop} aria-label="Stop">
+                <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden>
+                  <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
+                </svg>
+              </button>
+            ) : (
+              <button className="send" onClick={submit} disabled={!canSend} aria-label="Send">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M12 19V5M6 11l6-6 6 6" />
+                </svg>
+              </button>
+            )}
+          </div>
         </div>
         <div className="composer-note">Every design is checked against the project's safety rules. Prices are indicative.</div>
       </div>
+      {dragging && <div className="chat-drop">Drop a photo or sketch</div>}
+      {zoom && (
+        <div className="img-zoom" onClick={() => setZoom(null)} role="dialog" aria-label="Reference image">
+          <img src={jpegUrl(zoom)} alt="Reference image" />
+        </div>
+      )}
     </section>
   );
 }

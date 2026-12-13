@@ -755,7 +755,9 @@ export default function App() {
           status={chat.status}
           turns={chat.turns}
           busy={chat.busy}
-          onSend={(text) => chat.send(text, partOpen && selected && partName ? { id: selected, name: partName } : undefined)}
+          onSend={(text, images) =>
+            chat.send(text, partOpen && selected && partName ? { id: selected, name: partName } : undefined, images)
+          }
           about={partOpen ? partName : null}
           onClearAbout={() => setSelected(null)}
           onStop={chat.stop}
