@@ -77,6 +77,8 @@ export interface Layout {
   min_gap_mm?: number;
   /** The most compartments a play tray can have on this top. */
   tray_compartments_max?: number;
+  /** A bed's mattress on the slats (mm, API frame): drawn in 3D, not built. */
+  mattress?: { center: number[]; size: number[] };
   /** A carcass in columns: how many, the clear width of one, and fronts and contents per column. */
   columns?: number;
   column_width_mm?: number;

@@ -235,7 +235,7 @@ function body(j: JointData, parts: Map<string, PartData>, params: Record<string,
   const P = j.position;
   const [pa, pb] = j.parts.map((id) => parts.get(id));
   const hw = (prefix: string) => j.hardware.find((h) => h.component.startsWith(prefix));
-  if (j.params.custom) return ownBody(j, params);
+  if (j.params.custom || (j.params.flange_a && j.params.points)) return ownBody(j, params);
 
   switch (j.connection) {
     case "CN-02": {

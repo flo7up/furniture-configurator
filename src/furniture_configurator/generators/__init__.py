@@ -71,7 +71,12 @@ class Context:
 
 
 def _registry() -> dict[str, Callable[[Context], Assembly]]:
-    from . import st01_frame, st02_direct_legs, st03_slab, st04_chest, st04_shelf
+    from . import st01_frame, st02_direct_legs, st03_bed, st03_slab, st04_chest, st04_shelf
+
+    def st03(ctx: Context) -> Assembly:
+        # ST-03 slab ends: a desk or bench on two end panels, or a bed between a head and a foot panel
+        family = ctx.cat.products[ctx.option.product].family if ctx.option.product in ctx.cat.products else ""
+        return st03_bed.generate(ctx) if family == "bed" else st03_slab.generate(ctx)
 
     def st04(ctx: Context) -> Assembly:
         # ST-04 boxes: a storage bench is a closed box under a lid, everything else an upright carcass
@@ -80,7 +85,7 @@ def _registry() -> dict[str, Callable[[Context], Assembly]]:
     return {
         "ST-01": st01_frame.generate,
         "ST-02": st02_direct_legs.generate,
-        "ST-03": st03_slab.generate,
+        "ST-03": st03,
         "ST-04": st04,
     }
 

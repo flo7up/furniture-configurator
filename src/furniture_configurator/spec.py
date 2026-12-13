@@ -150,6 +150,8 @@ class DesignSpec(BaseModel):
         description="What each compartment holds, top to bottom like fronts: none, 1-4 (loose shelves behind "
                     "doors) or rail (a clothes rail)",
     )
+    headboard: bool | None = Field(default=None, description="A bed's head panel stands up as a headboard")
+    finish: str | None = Field(default=None, description="The finish on the wood: an id from materials.yaml finishes")
     hardware: dict[str, str] = Field(
         default_factory=dict,
         description="Hardware picked per joint, e.g. {'knob': 'CN-33'}: the joint's own connection or one of its alternatives",
@@ -256,6 +258,7 @@ def with_defaults(spec: DesignSpec, cat: Catalog) -> DesignSpec:
             "fronts": fronts,
             "columns": cols,
             "inside": inside,
+            "headboard": bool(pick("headboard", False)) if "headboard" in t.controls else None,
             "compartments_mm": comps,
             "size_mark": pick("size_mark") if t.size_marks else None,
             "length_mm": length,
@@ -325,7 +328,7 @@ def label(t: DesignTemplate, key: str) -> str:
         "drawer_width_mm": "Drawer width", "drawer_height_mm": "Drawer height", "drawer_align": "Drawer position",
         "drawer_insert": "Drawer dividers", "compartments_mm": "Compartment heights",
         "tray": "Play top", "tray_compartments": "Tray compartments", "rim_height_mm": "Rim height",
-        "columns": "Columns", "inside": "Inside",
+        "columns": "Columns", "inside": "Inside", "headboard": "Headboard", "finish": "Finish",
     }
     return t.labels.get(key, defaults.get(key, key))
 

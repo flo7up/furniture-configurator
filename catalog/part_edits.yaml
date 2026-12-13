@@ -55,6 +55,17 @@ roles:
     one: end panel
     many: end panels
     why: Both end panels carry the top, so they stay the same.
+  ledgers:
+    one: ledger strip
+    many: ledger strips
+    why: Both ledger strips carry the slats at the same height, so they stay the same.
+  slats:
+    one: slat
+    many: slats
+    why: The slats are cut from the same strips and carry the mattress together, so they change together.
+  beam:
+    one: centre beam
+    many: centre beam and its foot
   sides:
     one: side
     many: sides

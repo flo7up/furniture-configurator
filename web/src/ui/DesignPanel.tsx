@@ -992,7 +992,7 @@ export function DesignPanel({
       )}
 
       <section>
-        <h3>{option.family === "carcass" ? "Size" : `Size of the ${option.surface.label.toLowerCase()}`}</h3>
+        <h3>{option.family === "carcass" ? "Size" : option.family === "bed" ? "Mattress and frame" : `Size of the ${option.surface.label.toLowerCase()}`}</h3>
         {shapes.length > 1 && (
           <div className="field">
             <label>Shape</label>
@@ -1028,7 +1028,7 @@ export function DesignPanel({
             min={lim.length_mm[0]}
             max={lim.length_mm[1]}
             onChange={(v) => update({ length_mm: v })}
-            hint={option.family === "carcass" ? "shelves span this way" : "grain runs this way"}
+            hint={option.family === "carcass" ? "shelves span this way" : option.family === "bed" ? "the frame is 10 mm larger inside" : "grain runs this way"}
           />
         )}
         {has("width_mm") && !round && (
@@ -1171,6 +1171,19 @@ export function DesignPanel({
               onChange={(v) => update({ leg_inset_mm: v })}
             />
           )}
+        </section>
+      )}
+
+      {has("headboard") && values.headboard !== null && (
+        <section>
+          <label className="switch">
+            <input type="checkbox" checked={values.headboard} onChange={(e) => update({ headboard: e.target.checked })} />
+            <span className="switch-track" aria-hidden />
+            <span>
+              <b>Headboard</b>
+              <small>The head panel stands up behind the pillow. Without it, both ends are as low as the side rails.</small>
+            </span>
+          </label>
         </section>
       )}
 

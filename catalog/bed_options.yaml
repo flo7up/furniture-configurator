@@ -1,0 +1,99 @@
+# BD - beds for a mattress of a chosen size: a head and a foot panel, two side rails bolted between them
+# (the bed comes apart for a move), slats on ledger strips, and a centre beam under a wide mattress.
+options:
+- id: BD-A
+  concept: 'Panel bed: head and foot panels, side rails on connector bolts, slats on ledger strips'
+  structures: [ST-03]
+  connections: [CN-05, CN-45, CN-19, CN-09]
+  stock_parts: [CP-02, CP-51, CP-07, CP-24, CP-14, CP-28]
+  size_mark: 7
+  tool_tier: T1
+  pros: Comes apart into flat parts for a move; no slatted base to buy; the head panel is a headboard
+  cons: Long, heavy side rails to carry home; many slats to cut and screw
+  design:
+    name: Panel
+    tagline: Head and foot panels, slats included
+    generator: ST-03
+    height_from: free
+    surface: {label: Mattress, mark: M}
+    size_marks: []
+    controls: [length_mm, width_mm, height_mm, headboard]
+    labels:
+      length_mm: Mattress length
+      width_mm: Mattress width
+      height_mm: Frame height
+    presets:
+    - {label: Child, length_mm: 1400, width_mm: 700, height_mm: 300, headboard: true}
+    - {label: Single, length_mm: 2000, width_mm: 900, height_mm: 380, headboard: true}
+    - {label: Wide single, length_mm: 2000, width_mm: 1200, height_mm: 380, headboard: true}
+    - {label: Double, length_mm: 2000, width_mm: 1600, height_mm: 380, headboard: true}
+    - {label: Low, no headboard, length_mm: 2000, width_mm: 1400, height_mm: 280, headboard: false}
+    defaults:
+      length_mm: 2000
+      width_mm: 900
+      height_mm: 380
+      headboard: true
+      tier: essential
+    limits:
+      length_mm: [1400, 2100]
+      width_mm: [700, 1800]
+      height_mm: [260, 480]
+    leg_inset_mm: 0
+    edge_radius_mm: 3
+    params:
+      mattress_play_mm: 10        # the frame is this much longer and wider inside than the mattress
+      rail_height_mm: 180         # side rails, on edge
+      mattress_recess_mm: 60      # the slats lie this far below the rails' top edge, so the mattress cannot slide
+      headboard_top_mm: 800       # top of the head panel above the floor (with a headboard)
+      ledger_end_gap_mm: 70       # each ledger ends this far from the panels (room for the bolts' cross dowels)
+      slat_gap_max_mm: 45         # between two slats
+      slat_end_play_mm: 3         # each slat is this much shorter than the space between the rails
+      beam_from_width_mm: 1010    # from this mattress width a centre beam carries the slats in the middle
+      beam_span_max_mm: 800       # feet under the centre beam keep each of its spans within this
+      panel_glide_inset_mm: 60
+      mattress_height_mm: 180     # assumed for the lying height and the 3D view
+    roles:
+      ends:
+        stock: [CP-02]
+        thickness_mm: [26, 30]
+        kind: panel
+        tier_role: top
+      rails:
+        stock: [CP-02]
+        thickness_mm: [26, 30]
+        kind: rail
+        tier_role: top
+      ledgers:
+        stock: [CP-51]
+        height_mm: [55, 60]
+        thickness_mm: [20, 20]
+        kind: rail
+        tier_role: top
+      slats:
+        stock: [CP-51]
+        height_mm: [55, 60]
+        thickness_mm: [20, 20]
+        kind: shelf
+        tier_role: top
+      beam:
+        stock: [CP-07, CP-24]
+        section_mm: [54, 60]
+        kind: rail
+        tier_role: legs
+    joints:
+      rail_end:
+        connection: CN-05
+        keep_note: >-
+          A bed must come apart to get through a door or up the stairs: the connector bolts let the side rails come
+          off the head and foot panels again and again. Glued joints would not.
+      ledger:
+        connection: CN-45
+        keep_note: The ledger strips carry the slats and everyone on the bed, so they are glued and screwed along their whole length.
+      slat:
+        connection: CN-45
+        keep_note: One screw at each end keeps a slat in its place and still lets the bed be taken apart with a screwdriver.
+      beam_end:
+        connection: CN-09
+        keep_note: Steel angles carry the centre beam on the head and foot panels and come off again for a move.
+      floor:
+        connection: CN-19

@@ -977,6 +977,173 @@ class _Manual:
         ]
         return steps
 
+    def bed(self) -> list[Step]:
+        """A panel bed: bolt holes, ledgers on the rails, oil, bolt the frame, centre beam, slats."""
+        asm, cat = self.asm, self.cat
+        b = asm.analysis["bed"]
+        head, foot = asm.part("end-1"), asm.part("end-2")
+        rails = asm.parts_by_role("rails")
+        ledgers = asm.parts_by_role("ledgers")
+        slats = asm.parts_by_role("slats")
+        bolts = asm.joints_by_kind("rail_end")
+        led = asm.joints_by_kind("ledger")
+        slat_j = asm.joints_by_kind("slat")
+        angles = asm.joints_by_kind("beam_end")
+        glides = asm.joints_by_kind("floor")
+        pp = cat.connections[bolts[0].connection].params
+        lp = cat.connections[led[0].connection].params
+        b0, l0, s0 = bolts[0].params, led[0].params, slat_j[0].params
+        te, tr = head.thickness_mm, rails[0].thickness_mm
+        from_floor = " and ".join(mm(v) for v in b0["from_floor_mm"])
+        into_rail = pp.get("bolt_len_mm", 100) - te
+        frame_ids = [head.id, foot.id] + [r.id for r in rails]
+        rail_ids = [r.id for r in rails] + [x.id for x in ledgers]
+        beam = b.get("beam")
+        steps = self.start()
+        steps += [
+            Step(
+                id="drill",
+                title="Drill the connector bolt holes",
+                summary="Two bolts at each corner pull the side rails tight against the head and foot panels.",
+                items=[
+                    (
+                        f"On the inside face of the head and the foot panel, mark where the side rails meet them: "
+                        f"flush with the panels' side edges, the rails' top edge {mm(b0['from_floor_mm'][1] + b0['from_top_edge_mm'][0])} "
+                        f"above the floor (the foot panel's top edge)."
+                    ),
+                    (
+                        f"Drill two {pp.get('bolt_bore_mm', 7)} mm holes through each panel for each rail: "
+                        f"{mm(b0['from_panel_edge_mm'])} in from the side edge, {from_floor} above the floor."
+                    ),
+                    (
+                        f"Clamp a rail in place against the panel and drill on through the same holes, "
+                        f"{mm(into_rail)} deep into the rail's end. Do this at all four corners and number them."
+                    ),
+                    (
+                        f"From each rail's inside face, drill a {pp.get('cross_bore_mm', 10)} mm hole "
+                        f"{mm(pp.get('cross_from_end_mm', 55))} from the end so it meets each bolt hole. "
+                        "Follow the fitting's leaflet if its sizes differ."
+                    ),
+                ],
+                tools=["Drill/driver", f"Wood drills {pp.get('bolt_bore_mm', 7)} and {pp.get('cross_bore_mm', 10)} mm",
+                       "Square", "Clamps", "Depth stop or tape"],
+                show=frame_ids, focus=frame_ids, joints=[j.id for j in bolts], explode=0.6,
+            ),
+            Step(
+                id="ledgers",
+                title="Glue and screw the ledger strips to the side rails",
+                summary="The slats lie on these strips, so they carry everyone on the bed.",
+                items=[
+                    (
+                        f"Draw a line along the inside face of each side rail, {mm(l0['top_below_rail_mm'])} below its top edge. "
+                        f"The ledger's top edge goes on this line; it starts {mm(l0['from_rail_end_mm'])} from each end of the rail, "
+                        "clear of the cross holes."
+                    ),
+                    (
+                        f"Drill {l0['count']} {lp.get('clearance_hole_mm', 4.5)} mm holes through each ledger's wide face, "
+                        f"about every {mm((ledgers[0].length_mm - 2 * lp.get('end_distance_mm', 50)) / (l0['count'] - 1))}, "
+                        f"the first and last {mm(lp.get('end_distance_mm', 50))} from the ends, and countersink them."
+                    ),
+                    "Spread glue on the ledger's back, clamp it on the line and screw it down with "
+                    f"{_screw(cat, led)} screws. Wipe off the glue that squeezes out.",
+                    "Both ledgers must sit at the same height: measure from the rails' top edges at both ends.",
+                ],
+                tools=["Drill/driver", f"Wood drill {lp.get('clearance_hole_mm', 4.5)} mm", "Countersink", "Clamps", "Tape measure"],
+                hardware=_hardware(led),
+                show=rail_ids, focus=[x.id for x in ledgers], joints=[j.id for j in led], explode=0.5,
+            ),
+            self.oil(["The slats need no oil; sand their edges so they cannot mark the mattress."]),
+            Step(
+                id="frame",
+                title="Bolt the side rails between the head and the foot panel",
+                summary="Do this in the room the bed will stand in. The bolts come out again for a move.",
+                items=[
+                    "Stand the head panel against a wall, with a helper holding it. The ledgers face inwards.",
+                    "Drop a cross dowel into each cross hole with its slot lined up with the bolt hole.",
+                    "Push the bolts through the panel into the cross dowels of both rails and tighten them by hand.",
+                    "Bolt the foot panel to the other ends the same way, then tighten all eight bolts with the Allen key.",
+                    f"Check: the frame is {mm(b['inside_mm'][0])} long and {mm(b['inside_mm'][1])} wide inside, "
+                    "and both diagonals measure the same.",
+                ],
+                tools=["Allen key (comes with the bolts)", "Tape measure"],
+                hardware=_hardware(bolts),
+                show=frame_ids + [x.id for x in ledgers], focus=frame_ids, joints=[j.id for j in bolts], explode=0.0,
+            ),
+        ]
+        if beam:
+            a0 = next(j for j in angles if not j.params.get("foot"))
+            feet = [p for p in asm.parts if p.id.startswith("beam-foot")]
+            items = [
+                (
+                    f"The centre beam runs from the head to the foot panel in the middle of the bed, its top "
+                    f"{mm(a0.params['beam_top_from_floor_mm'])} above the floor: level with the ledgers' top edges."
+                ),
+                "Screw two steel angles to each end of the beam, one on each side, flush with the end.",
+            ]
+            if feet:
+                at = ", ".join(mm(f.center[0] + asm.part("beam").length_mm / 2) for f in feet)
+                items.append(
+                    f"Screw {'the foot' if len(feet) == 1 else f'the {len(feet)} feet'} ({mm(feet[0].length_mm)} long) under the "
+                    f"beam, {at} from its head end, each with a steel angle on two sides, and tap a felt glide under each."
+                )
+            items += [
+                "Hold the beam between the panels, check its height with a slat laid across both ledgers, and screw "
+                "the angles to the panels.",
+            ]
+            steps.append(
+                Step(
+                    id="beam",
+                    title="Fit the centre beam",
+                    summary="Under a wide mattress the slats would bend too far; the beam carries them in the middle.",
+                    items=items,
+                    tools=["Drill/driver", "Wood drill 3 mm", "Tape measure"],
+                    hardware=_hardware(angles),
+                    show=frame_ids + [x.id for x in ledgers] + [p.id for p in asm.parts_by_role("beam")],
+                    focus=[p.id for p in asm.parts_by_role("beam")], joints=[j.id for j in angles], explode=0.0,
+                )
+            )
+        steps += [
+            Step(
+                id="slats",
+                title=f"Lay and screw the {len(slats)} slats",
+                summary="One screw at each end keeps a slat in place; the gaps let the mattress breathe.",
+                items=[
+                    f"Lay the first slat at the head end of the ledgers and the last at the foot end.",
+                    (
+                        f"Space the others evenly: {mm(s0['gap_mm'])} between two slats. A scrap of wood cut to that "
+                        "width makes a quick spacer."
+                    ),
+                    (
+                        f"Drill a {lp.get('clearance_hole_mm', 4.5)} mm hole through each end of each slat over the middle of "
+                        f"the ledger, countersink it, and screw the slat down with a {_screw(cat, slat_j)} screw. "
+                        "The screw heads must sit below the surface."
+                    ),
+                    *(["The slats lie on the centre beam without screws."] if beam else []),
+                ],
+                tools=["Drill/driver", f"Wood drill {lp.get('clearance_hole_mm', 4.5)} mm", "Countersink"],
+                hardware=_hardware(slat_j),
+                show=self.every, focus=[x.id for x in slats], joints=[j.id for j in slat_j], explode=0.0,
+            ),
+            Step(
+                id="finish",
+                title="Glides, mattress, final check",
+                summary="The glides go on before the frame is bolted if you cannot lift it afterwards.",
+                items=[
+                    "Tap felt glides under the head and the foot panel" + (" and under the beam's feet." if beam and beam.get("feet") else "."),
+                    "Sit down on the slats in the middle and at the edges: nothing should creak, crack or shift.",
+                    f"Lay the mattress in: it sits {mm(asm.part('rail-1').center[2] + rails[0].width_mm / 2 - b['slat_top_mm'])} deep between the rails, so it cannot slide.",
+                    "Re-tighten the connector bolts after two weeks and then every few months (SF-14).",
+                    "A bed for a child under six: add a guard rail on any side that is not against a wall. This design has none.",
+                    self.checked(),
+                ],
+                tools=["Hammer", "Allen key"],
+                rules=["SF-14"],
+                hardware=_hardware(glides),
+                show=self.every, joints=[j.id for j in glides], explode=0.0,
+            ),
+        ]
+        return steps
+
     def shelf(self) -> list[Step]:
         asm, cat = self.asm, self.cat
         a = asm.analysis
@@ -1620,7 +1787,8 @@ class _Manual:
 def manual(asm: Assembly, ctx: Context, buy: Purchase, results: list[CheckResult]) -> list[Step]:
     m = _Manual(asm, ctx, buy, results)
     box = m.chest if "chest" in asm.analysis else m.shelf
-    build = {"ST-01": m.frame, "ST-02": m.direct_legs, "ST-03": m.slab, "ST-04": box}.get(asm.structure)
+    slab = m.bed if "bed" in asm.analysis else m.slab
+    build = {"ST-01": m.frame, "ST-02": m.direct_legs, "ST-03": slab, "ST-04": box}.get(asm.structure)
     if build is None:
         raise ValueError(f"No manual for {asm.structure} yet")
     return _with_prefs(_with_custom(_with_tray(build(), m), m), asm, ctx)

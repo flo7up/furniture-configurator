@@ -562,6 +562,89 @@ def check_clothes_rail(asm: Assembly, ctx: Context) -> CheckResult | None:
     )
 
 
+def check_bed(asm: Assembly, ctx: Context) -> CheckResult | None:
+    """FR-11: a bed's slats, ledger screws, side rails and centre beam under the sleepers.
+
+    Slats: one sleeper sitting, spread by the mattress over `spread_mm` of the bed's length and `sit_width_mm` of
+    a slat's span (static: the mattress takes the bump). Rails and beam: a sleeper sitting down hard in the middle
+    of the span (point load) on top of the share of everyone lying. Ledger screws: the same sitting load on the
+    screws within the spread, as if the glue had failed.
+    """
+    cat = ctx.cat
+    b = asm.analysis.get("bed")
+    c = cat.checks.get("bed")
+    if not b or not c:
+        return None
+    g = _g(cat)
+    sit = c["sleeper_kg"] * g
+    hard = sit * c["dynamic_factor"]
+    ml, mw = b["mattress_mm"]
+    sleepers = 1 if mw <= c["sleeper_width_mm"] else 2
+    lying = (sleepers * c["sleeper_kg"] + c["mattress_kg_per_m2"] * ml * mw / 1e6) * g
+    sf = c["strength_factor"]
+    rows: list[tuple[float, str, str, str]] = []  # (use, what, fix, part)
+
+    slat = asm.part(b["slat_part"])
+    pitch = slat.width_mm + b["slat_gap_mm"]
+    n_loaded = max(1.0, c["spread_mm"] / pitch)
+    p1 = sit / n_loaded
+    span = b["slat_span_mm"]
+    a = min(c.get("sit_width_mm", 350), span)
+    inertia = slat.width_mm * slat.thickness_mm**3 / 12
+    moment = p1 / 2 * (span / 2 - a / 4)
+    sag = p1 * span**3 / (48 * _e(cat, slat) * inertia) * (1 - 0.5 * (a / span) ** 2 + 0.125 * (a / span) ** 3)
+    stress = moment / (slat.width_mm * slat.thickness_mm**2 / 6)
+    use_slat = max(sag / (span / c["slat_ratio"]), stress / (_fm(cat, slat) / sf))
+    beam = b.get("beam")
+    rows.append((use_slat,
+                 f"a slat ({slat.width_mm} x {slat.thickness_mm} mm {slat.material.species_name.lower()}, {span:.0f} mm span) "
+                 f"sags {sag:.1f} mm under someone sitting",
+                 "Choose a cost level with beech slats, or a narrower mattress." if not beam
+                 else "Choose a cost level with beech slats.", slat.id))
+
+    screws = max(1.0, c["spread_mm"] / (asm.part("ledger-1").length_mm / max(1, b["ledger_screws"] - 1)))
+    allowed = cat.connections[next(j for j in asm.joints if j.id == b["ledger_joint"]).connection].params.get("screw_shear_n", 500)
+    share = 0.5 if not beam else 0.1875  # of a slat's load on one ledger (two spans over a beam: 3/16 at each end)
+    per_screw = hard * (1.0 if not beam else 0.6) / screws  # sitting right at the edge loads one ledger almost alone
+    rows.append((per_screw / allowed, f"a ledger screw carries {per_screw:.0f} N without the glue",
+                 "Add screws to the ledger strips.", "ledger-1"))
+
+    rail = asm.part(b["rail_part"])
+    lr = b["rail_span_mm"]
+    i_rail = rail.thickness_mm * rail.width_mm**3 / 12
+    q = lying * share / lr
+    sag_r = hard * lr**3 / (48 * _e(cat, rail) * i_rail) + 5 * q * lr**4 / (384 * _e(cat, rail) * i_rail)
+    stress_r = (hard * lr / 4 + q * lr**2 / 8) / (rail.thickness_mm * rail.width_mm**2 / 6)
+    rows.append((max(sag_r / (lr / c["rail_ratio"]), stress_r / (_fm(cat, rail) / sf)),
+                 f"a side rail sags {sag_r:.1f} mm with someone sitting down hard on it", "Choose a shorter bed.", rail.id))
+    if beam:
+        bp = asm.part(beam["part"])
+        ls = beam["span_mm"]
+        i_b = bp.thickness_mm * bp.width_mm**3 / 12
+        qb = lying * 0.625 / lr
+        sag_b = hard * ls**3 / (48 * _e(cat, bp) * i_b) + 5 * qb * ls**4 / (384 * _e(cat, bp) * i_b)
+        stress_b = (hard * ls / 4 + qb * ls**2 / 8) / (bp.thickness_mm * bp.width_mm**2 / 6)
+        rows.append((max(sag_b / (ls / c["rail_ratio"]), stress_b / (_fm(cat, bp) / sf)),
+                     f"the centre beam sags {sag_b:.1f} mm over its {ls:.0f} mm span", "Choose a narrower or shorter bed.", bp.id))
+        end = (hard / 2 + qb * ls / 2) / beam["end_screws"]
+        rows.append((end / allowed, f"a screw of the beam's steel angles carries {end:.0f} N",
+                     "Choose a shorter bed.", bp.id))
+    gap_ok = b["slat_gap_mm"] <= b["slat_gap_max_mm"] + 0.5
+    worst = max(rows, key=lambda r: r[0])
+    passed = worst[0] <= 1 and gap_ok
+    return CheckResult(
+        rule=c["rule"], title="Bed slats and rails", status="pass" if passed else "fail",
+        summary=(
+            f"{'Two sleepers' if sleepers == 2 else 'One sleeper'} of {c['sleeper_kg']} kg: " + "; ".join(r[1] for r in rows)
+            + f". The slats lie {b['slat_gap_mm']:.0f} mm apart."
+        ),
+        measured=f"{worst[0] * 100:.0f} % of the limit at the tightest spot", limit="at most 100 %",
+        fix="" if passed else (worst[2] if worst[0] > 1 else "Add slats, so the gaps get smaller."),
+        focus=[worst[3]] if not passed else [],
+        **_meta(cat, "bed"),
+    )
+
+
 def check_storage(asm: Assembly, ctx: Context) -> CheckResult | None:
     cat, c = ctx.cat, ctx.cat.checks["storage"]
     if "shelf_spans" not in asm.analysis:
@@ -1228,6 +1311,7 @@ def run(asm: Assembly, ctx: Context) -> list[CheckResult]:
         check_top_sag(asm, ctx),
         check_shelf_sag(asm, ctx),
         check_clothes_rail(asm, ctx),
+        check_bed(asm, ctx),
         check_sway(asm, ctx),
         check_storage(asm, ctx),
         check_drawer_tip(asm, ctx),

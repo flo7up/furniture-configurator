@@ -617,3 +617,11 @@ items:
   price: 13.45
   note: The listing does not say whether screws are included
   url: https://www.hornbach.ch/de/p/schrankrohrlager-fuer-runde-schrankrohre-o-25-mm-schwarz-10-stueck/10485630/
+# Beds (added 2026-12-13, price from the hornbach.ch brand listing)
+- sku: '10434648'
+  stock: CP-28
+  component: wood-screw-4x40
+  name: HECO-TOPIX-plus Holzschraube Senkkopf TX Teilgewinde 4 x 40 mm, 500 Stück
+  pack: 500
+  price: 23.35
+  url: https://www.hornbach.ch/de/p/heco-topix-plus-holzschraube-senkkopf-mit-fraestaschen-tx-teilgewinde-4-x-40-mm-blau-verzinkt-500-stueck/10434648/

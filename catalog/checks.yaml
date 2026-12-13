@@ -208,3 +208,21 @@ clothes_rail:
   source: >-
     Hanging heights and hanger width are usual wardrobe practice (shirts about 900-1000 mm, a hanger about 450 mm);
     the load per metre, the sag limit and the tube's wall thickness are project values
+
+# FR-11 Bed: slats as beams on the ledgers (and the centre beam), the ledger screws in shear without the glue,
+# the side rails and the centre beam as beams. One sleeper per `sleeper_width_mm` of mattress.
+bed:
+  rule: FR-11
+  sleeper_kg: 100             # one adult; a child's bed is checked for an adult sitting on it too
+  sleeper_width_mm: 1000      # a mattress wider than this is for two
+  dynamic_factor: 1.5         # sitting down hard
+  spread_mm: 500              # a mattress spreads someone sitting down over the slats within this length
+  sit_width_mm: 350           # and over this much of a slat's span
+  slat_ratio: 100             # slat span / sag
+  rail_ratio: 300             # side rail and beam span / sag
+  strength_factor: 2.0        # bending stress stays below fm,k / this factor
+  mattress_kg_per_m2: 12
+  basis: project
+  source: >-
+    Simple beam models. Loads, the spread through the mattress and the limits are project values; slat gaps of
+    30-50 mm are what mattress makers usually ask for

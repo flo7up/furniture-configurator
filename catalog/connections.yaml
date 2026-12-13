@@ -1285,3 +1285,38 @@ connections:
     params_source: >-
       Tube and socket sizes from the listings; the drop under the shelf is typical practice. The listing does not
       say whether screws come with the sockets, so they are bought
+- id: CN-45
+  connection: Strip glued and screwed on, slats screwed down
+  short: Ledger and slats
+  blurb: 'A ledger strip glued and screwed along the inside of each side rail; the slats lie on it, one screw at each end.'
+  shop_term: Auflageleiste verleimt und verschraubt, Latten verschraubt
+  hardware_spec: Wood screws 4 x 40 mm through the 20 mm strip or slat into the wood behind; D3 wood glue under the ledger
+  drilling: 4.5 mm clearance holes through the strip or slat, countersunk; 2.5 mm pilot holes behind them
+  strength: High along a glued ledger; the screws clamp the glue line and carry the slats on their own if it fails
+  knock_down: 'Slats: yes. Ledger: no'
+  tool_tier: T0
+  min_thickness: Rails 26 mm or more behind a 20 mm ledger
+  kid_notes: Screw heads sit flush under the mattress; nothing to catch on
+  source: Typical practice (bed rail ledgers)
+  hardware:
+  - component: wood-screw-4x40
+    label: Wood screw 4 x 40 mm, partial thread
+    stock: CP-28
+    qty: 1
+    length_mm: 40
+    through_mm: 20
+    into: rail
+  - component: wood-glue-d3
+    label: Wood glue D3
+    stock: CP-20
+    qty: 1
+    consumable: true
+  params:
+    max_spacing_mm: 150         # between screws along a ledger
+    end_distance_mm: 50         # first and last screw from a ledger's end
+    clearance_hole_mm: 4.5
+    pilot_mm: 2.5
+    screw_shear_n: 500          # allowed load on one 4 mm screw across its length, without the glue (project value)
+    holes:
+    - {d_mm: 2.5, depth_mm: 20, open: false}
+    params_source: Typical practice; the allowed load per screw is a conservative project value

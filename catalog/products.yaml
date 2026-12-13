@@ -44,3 +44,9 @@ products:
   pieces: true
   blurb: A sideboard, dresser, nightstand or wardrobe with doors, drawers, shelves and a clothes rail
   options_file: cabinet_options.yaml
+- id: bed
+  name: Bed
+  noun: bed
+  family: bed
+  blurb: A bed for the mattress you have, with its slats, that comes apart for a move
+  options_file: bed_options.yaml

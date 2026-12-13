@@ -21,7 +21,9 @@ export function PrintManual({
   const dimsLine =
     option.family === "carcass"
       ? `${d.length_mm} mm wide · ${d.width_mm} mm deep · ${d.height_mm} mm high`
-      : `${d.length_mm} × ${d.width_mm} mm ${option.surface.label.toLowerCase()} · ${d.height_mm} mm high`;
+      : option.family === "bed"
+        ? `For a ${good.spec.length_mm} × ${good.spec.width_mm} mm mattress · ${d.length_mm} × ${d.width_mm} mm outside · ${d.height_mm} mm high`
+        : `${d.length_mm} × ${d.width_mm} mm ${option.surface.label.toLowerCase()} · ${d.height_mm} mm high`;
   const extra = good.measurements.filter((m) => !["height", "table_height"].includes(m.id) || option.family === "seat");
   const multiShop = p.shops.length > 1;
   return createPortal(
