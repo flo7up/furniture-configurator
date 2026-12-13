@@ -358,7 +358,8 @@ def full_input(cat: Catalog, **values: Any) -> dict[str, Any]:
 
 def part_input(**values: Any) -> dict[str, Any]:
     return {"joints": [], "connection": "auto", "carries": "nothing", "species": "auto", "shape": "rectangle",
-            "corner_radius_mm": 0, "note": ""} | values
+            "corner_radius_mm": 0, "yaw_deg": 0, "repeat": {"kind": "none", "count": 0, "center_mm": [],
+                                                            "step_mm": []}, "note": ""} | values
 
 
 def test_the_designer_turns_a_square_table_round_and_keeps_its_own_parts(cat: Catalog) -> None:

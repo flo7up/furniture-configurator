@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type {
   CatalogInfo, Control, CutoutSpec, DesignResult, DesignSpec, DrawerAlign, DrawerInsert, HardwareChoice, Layout,
   OptionInfo, Preset, ProsCons, TopShape, TrayKind,
@@ -25,6 +25,12 @@ export interface Values {
   leg_inset_mm: number;
   drawers: number | null;
   fronts: string[] | null;
+  /** Carcass columns; null where the style has one fixed column. */
+  columns: number | null;
+  /** Behind doors, laid out like fronts. */
+  inside: string[] | null;
+  headboard: boolean | null;
+  finish: string | null;
   drawer_width_mm: number | null;
   drawer_height_mm: number | null;
   drawer_align: DrawerAlign | null;
@@ -486,7 +492,8 @@ function Compartments({ option, values, result, update }: {
     const free = next.filter((x, j) => j !== i && x === 0).length;
     return Math.max(least, Math.floor((total - fixed - free * least) / 10) * 10);
   };
-  const fronts = values.fronts ?? [];
+  const perCol = perColumn(values.fronts ?? [], n, values.columns ?? 1, "open");
+  const fronts = perCol.every((c) => c.join() === perCol[0].join()) ? perCol[0] : [];
   const kinds = new Map((option.fronts ?? []).map((k) => [k.id, k.label]));
   return (
     <details className="disclose">
@@ -693,13 +700,38 @@ function Slider({
 }
 
 function presetMatches(p: Preset, v: Values) {
+  const rows = (v.shelves ?? 2) - 1;
+  const cols = v.columns ?? 1;
+  const same = (a: string[] | undefined, b: string[] | null, fill: string) =>
+    a === undefined || packColumns(perColumn(a, rows, cols, fill)).join() === packColumns(perColumn(b ?? [], rows, cols, fill)).join();
   return (
     (p.length_mm === undefined || p.length_mm === v.length_mm) &&
     (p.width_mm === undefined || p.width_mm === v.width_mm) &&
     (p.height_mm === undefined || p.height_mm === v.height_mm) &&
     (p.shelves === undefined || p.shelves === v.shelves) &&
-    (p.fronts === undefined || p.fronts.join() === alignFronts(v.fronts ?? [], (v.shelves ?? 2) - 1).join())
+    (p.columns === undefined || p.columns === cols) &&
+    (p.top_shape === undefined || p.top_shape === (v.top_shape ?? "rectangle")) &&
+    (p.headboard === undefined || p.headboard === !!v.headboard) &&
+    same(p.fronts, v.fronts, "open") &&
+    same(p.inside, v.inside, "none")
   );
+}
+
+/** One list per column, each `rows` long, as the server reads a flat list (spec.per_column). */
+export function perColumn(values: string[], rows: number, cols: number, fill: string): string[][] {
+  if (rows <= 0) return Array.from({ length: Math.max(1, cols) }, () => []);
+  cols = Math.max(1, cols);
+  const fit = (c: string[]) => [...Array(Math.max(0, rows - c.length)).fill(fill), ...c].slice(-rows);
+  if (cols > 1 && values.length > rows && values.length % cols === 0) {
+    const size = values.length / cols;
+    return Array.from({ length: cols }, (_, i) => fit(values.slice(i * size, (i + 1) * size)));
+  }
+  return Array.from({ length: cols }, () => fit(values));
+}
+
+/** The flat list a spec stores: one column's list when every column is alike, else all of them in a row. */
+export function packColumns(columns: string[][]): string[] {
+  return columns.every((c) => c.join() === columns[0].join()) ? [...columns[0]] : columns.flat();
 }
 
 /** One front per compartment, as the server does it: a changed shelf count keeps the bottom end. */
@@ -717,43 +749,113 @@ const FRONT_HINT: Record<string, string> = {
   flap_up: "Only above a child's reach",
 };
 
-/** A front per compartment, drawn as a small elevation of the shelf: top compartment first. */
+/** A front per compartment, top compartment first; with columns, one column at a time or all alike. */
 function Fronts({ catalog, option, values, result, update }: {
   catalog: CatalogInfo; option: OptionInfo; values: Values; result: DesignResult | null;
   update: (p: Partial<DesignSpec>) => void;
 }) {
   const kinds = option.fronts ?? [];
+  const insideKinds = option.controls.includes("inside") ? option.inside ?? [] : [];
   const n = (values.shelves ?? 2) - 1;
-  const list = alignFronts(values.fronts ?? [], n);
+  const cols = values.columns ?? 1;
+  const fronts = perColumn(values.fronts ?? [], n, cols, "open");
+  const inside = perColumn(values.inside ?? [], n, cols, "none");
+  const alike = fronts.every((c) => c.join() === fronts[0].join()) && inside.every((c) => c.join() === inside[0].join());
+  // which column the rows edit: null edits every column at once
+  const [picked, setPicked] = useState<number | null>(null);
+  const col = cols > 1 && picked !== null && picked < cols ? picked : cols > 1 && !alike ? 0 : null;
   if (!kinds.length || n <= 0) return null;
+  const shown = col ?? 0;
+  const set = (i: number, front: string | null, ins: string | null) => {
+    const f = fronts.map((c, j) => (col === null || j === col ? c.map((x, k) => (k === i && front !== null ? front : x)) : c));
+    const inn = inside.map((c, j) =>
+      col === null || j === col
+        ? c.map((x, k) => (k !== i ? x : ins !== null ? ins : front !== null && front !== "doors" ? "none" : x))
+        : c,
+    );
+    const packed = packColumns(inn);
+    update({
+      fronts: packColumns(f),
+      ...(insideKinds.length ? { inside: packed.every((x) => x === "none") ? null : packed } : {}),
+      drawer_travel_mm: null,
+    });
+  };
+  const anyDrawer = fronts.some((c) => c.includes("drawer"));
   return (
     <section>
       <h3>Fronts</h3>
-      <p className="field-note">Top to bottom, one per compartment. The shelves around a front are glued in.</p>
+      <p className="field-note">
+        Top to bottom, one per compartment. The shelves around a front are glued in.
+      </p>
+      {cols > 1 && (
+        <div className="field">
+          <label>Column</label>
+          <div className="seg" role="radiogroup" aria-label="Column to set">
+            <button
+              role="radio" aria-checked={col === null} className={col === null ? "active" : ""}
+              title="Every column gets the same fronts"
+              onClick={() => {
+                setPicked(null);
+                if (!alike) {
+                  const ins = packColumns(inside.map(() => inside[shown]));
+                  update({
+                    fronts: [...fronts[shown]],
+                    ...(insideKinds.length ? { inside: ins.every((x) => x === "none") ? null : ins } : {}),
+                    drawer_travel_mm: null,
+                  });
+                }
+              }}
+            >
+              All alike
+            </button>
+            {fronts.map((_, j) => (
+              <button
+                key={j} role="radio" aria-checked={col === j} className={col === j ? "active" : ""}
+                title={`Only column ${j + 1}, counted from the left`}
+                onClick={() => setPicked(j)}
+              >
+                {j + 1}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <ol className="fronts">
-        {list.map((f, i) => (
+        {fronts[shown].map((f, i) => (
           <li key={i}>
             <span className="fronts-n" aria-hidden>{i + 1}</span>
-            <div className="seg fronts-seg" role="radiogroup" aria-label={`Compartment ${i + 1}`}>
-              {kinds.map((k) => (
-                <button
-                  key={k.id}
-                  role="radio"
-                  aria-checked={f === k.id}
-                  className={f === k.id ? "active" : ""}
-                  title={FRONT_HINT[k.id] ?? k.label}
-                  onClick={() => update({ fronts: list.map((x, j) => (j === i ? k.id : x)), drawer_travel_mm: null })}
-                >
-                  {k.label}
-                </button>
-              ))}
+            <div className="fronts-row">
+              <div className="seg fronts-seg" role="radiogroup" aria-label={`Compartment ${i + 1}`}>
+                {kinds.map((k) => (
+                  <button
+                    key={k.id}
+                    role="radio"
+                    aria-checked={f === k.id}
+                    className={f === k.id ? "active" : ""}
+                    title={FRONT_HINT[k.id] ?? k.label}
+                    onClick={() => set(i, k.id, null)}
+                  >
+                    {k.label}
+                  </button>
+                ))}
+              </div>
+              {insideKinds.length > 0 && f === "doors" && (
+                <label className="fronts-inside">
+                  Behind the doors
+                  <select value={inside[shown][i]} onChange={(e) => set(i, null, e.target.value)}>
+                    {insideKinds.map((k) => (
+                      <option key={k.id} value={k.id}>{k.label}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </div>
           </li>
         ))}
       </ol>
       <Compare items={kinds.map((k) => ({ ...k, name: k.label }))} active="" title="Compare fronts" />
       {option.controls.includes("compartments_mm") && <Compartments option={option} values={values} result={result} update={update} />}
-      {option.controls.includes("drawer_insert") && list.includes("drawer") && (
+      {option.controls.includes("drawer_insert") && anyDrawer && (
         <DividerChoice
           inserts={catalog.drawers?.inserts ?? []}
           insert={values.drawer_insert ?? "none"}
@@ -791,17 +893,26 @@ export function DesignPanel({
   const measurements = result?.measurements ?? [];
   const label = (k: string) => option.labels[k] ?? k;
   const slab = option.structure.id === "ST-03";
-  const shapes = option.shapes ?? [];
   const shape: TopShape = values.top_shape ?? "rectangle";
+  // a shape the style leaves out can still be set when the legs stand in a ring (the design assistant's set_legs):
+  // show it so the control says what the top is
+  const offered = option.shapes ?? [];
+  const shapes = offered.includes(shape) || !offered.length
+    ? offered
+    : (["rectangle", "rounded", "round", "oval"] as TopShape[]).filter((s) => s === shape || offered.includes(s));
   const round = shape === "round";
-  const roundLim = option.round_limits && option.round_limits.length === 2 ? option.round_limits : null;
+  // a style without round tops sends no diameter range; legs in a ring may still carry one (spec.round_limits)
+  const roundLim = option.round_limits && option.round_limits.length === 2 ? option.round_limits
+    : lim.length_mm && lim.width_mm ? [lim.width_mm[0], Math.min(lim.length_mm[1], lim.width_mm[1])] : null;
   const setShape = (sh: TopShape) => {
     if (sh === "round" && roundLim) {
       const d = Math.min(roundLim[1], Math.max(roundLim[0], values.length_mm));
       update({ top_shape: sh, length_mm: d, width_mm: d });
     } else update({ top_shape: sh });
   };
-  const ageTitle = option.product === "desk" ? "Who it is for" : option.product === "bench" ? "Child's age (seat height)" : "Child's age";
+  const grown = Object.values(option.heights).some((h) => h.label);
+  const ageTitle = option.family === "seat" ? (grown ? "Who sits on it (seat height)" : "Child's age (seat height)")
+    : grown ? "Who it is for" : "Child's age";
 
   return (
     <div className="panel-body">
@@ -825,7 +936,7 @@ export function DesignPanel({
 
       {styles.length > 1 && (
         <section>
-          <h3>Style</h3>
+          <h3>{product?.pieces ? "Piece" : "Style"}</h3>
           <div className="cards two">
             {styles.map((o) => (
               <button
@@ -833,7 +944,7 @@ export function DesignPanel({
                 className={"card option" + (o.id === option.id ? " active" : "")}
                 onClick={() => setOption(o.id)}
               >
-                <StructurePictogram structure={o.structure.id} product={o.product} fronts={o.controls.includes("fronts")} lid={o.lid} />
+                <StructurePictogram structure={o.structure.id} product={o.product} id={o.id} low={o.family === "seat"} fronts={o.controls.includes("fronts")} lid={o.lid} />
                 <div className="card-title">{o.name}</div>
                 <div className="card-sub">{o.tagline}</div>
                 <div className="badges">
@@ -881,13 +992,14 @@ export function DesignPanel({
           <p className="fine">
             {option.height_from === "seat" ? "Seat" : "Table"} heights follow the EN 1729-1 size marks (from secondary
             sources until the standard is bought)
-            {Object.values(option.heights).some((h) => h.label) ? "; the adult desk uses 740 mm (NEN 527)." : "."}
+            {!grown ? "." : option.product === "desk" ? "; the adult desk uses 740 mm (NEN 527)."
+              : `; the adult size is a project value (${Object.values(option.heights).find((h) => h.label)?.height_mm} mm).`}
           </p>
         </section>
       )}
 
       <section>
-        <h3>{option.product === "shelf" ? "Size" : `Size of the ${option.surface.label.toLowerCase()}`}</h3>
+        <h3>{option.family === "carcass" ? "Size" : option.family === "bed" ? "Mattress and frame" : `Size of the ${option.surface.label.toLowerCase()}`}</h3>
         {shapes.length > 1 && (
           <div className="field">
             <label>Shape</label>
@@ -923,7 +1035,7 @@ export function DesignPanel({
             min={lim.length_mm[0]}
             max={lim.length_mm[1]}
             onChange={(v) => update({ length_mm: v })}
-            hint={option.product === "shelf" ? "shelves span this way" : "grain runs this way"}
+            hint={option.family === "carcass" ? "shelves span this way" : option.family === "bed" ? "the frame is 10 mm larger inside" : "grain runs this way"}
           />
         )}
         {has("width_mm") && !round && (
@@ -964,7 +1076,42 @@ export function DesignPanel({
             step={1}
             unit=""
             hint="fixed top and bottom included"
-            onChange={(v) => update({ shelves: v })}
+            onChange={(v) => {
+              // fronts and contents set per column keep their bottom end in every column
+              const cols = values.columns ?? 1;
+              const rows = (values.shelves ?? 2) - 1;
+              const refit = (list: string[] | null, fill: string) =>
+                packColumns(perColumn(list ?? [], rows, cols, fill).map((c) => perColumn(c, v - 1, 1, fill)[0]));
+              const ins = refit(values.inside, "none");
+              update({
+                shelves: v,
+                ...(has("fronts") && cols > 1 ? { fronts: refit(values.fronts, "open") } : {}),
+                ...(has("inside") && values.inside?.length ? { inside: ins.every((x) => x === "none") ? null : ins } : {}),
+              });
+            }}
+          />
+        )}
+        {has("columns") && values.columns !== null && lim.columns && lim.columns[1] > lim.columns[0] && (
+          <Slider
+            label={label("columns")}
+            value={values.columns}
+            min={lim.columns[0]}
+            max={lim.columns[1]}
+            step={1}
+            unit=""
+            hint={values.columns > 1 ? "upright dividers shorten what a shelf spans" : "side by side, with a divider between"}
+            onChange={(v) => {
+              // fronts set per column no longer line up: keep the first column's for all
+              const rows = (values.shelves ?? 2) - 1;
+              const f = perColumn(values.fronts ?? [], rows, values.columns ?? 1, "open")[0];
+              const i = perColumn(values.inside ?? [], rows, values.columns ?? 1, "none")[0];
+              update({
+                columns: v,
+                ...(has("fronts") ? { fronts: f } : {}),
+                ...(has("inside") ? { inside: i.every((x) => x === "none") ? null : i } : {}),
+                drawer_travel_mm: null,
+              });
+            }}
           />
         )}
         {has("compartments_mm") && !has("fronts") && (
@@ -978,7 +1125,13 @@ export function DesignPanel({
                 className={"chip" + (presetMatches(p, values) ? " active" : "")}
                 onClick={() => {
                   const { label: _l, ...patch } = p;
-                  update(patch);
+                  // a preset with its own fronts starts clean: no contents or heights left from before
+                  update({
+                    ...(p.fronts && has("inside") ? { inside: null } : {}),
+                    ...(p.fronts && has("compartments_mm") ? { compartments_mm: null } : {}),
+                    ...(p.fronts ? { drawer_travel_mm: null } : {}),
+                    ...patch,
+                  });
                 }}
               >
                 {p.label} <span>{presetText(p)}</span>
@@ -1025,6 +1178,19 @@ export function DesignPanel({
               onChange={(v) => update({ leg_inset_mm: v })}
             />
           )}
+        </section>
+      )}
+
+      {has("headboard") && values.headboard !== null && (
+        <section>
+          <label className="switch">
+            <input type="checkbox" checked={values.headboard} onChange={(e) => update({ headboard: e.target.checked })} />
+            <span className="switch-track" aria-hidden />
+            <span>
+              <b>Headboard</b>
+              <small>The head panel stands up behind the pillow. Without it, both ends are as low as the side rails.</small>
+            </span>
+          </label>
         </section>
       )}
 

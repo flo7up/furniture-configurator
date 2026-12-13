@@ -290,10 +290,12 @@ function shapedGeometry(p: PartData, o: Outline, radiusMm: number): { geom: THRE
 }
 
 function PartMesh({
-  part, radiusMm, live, view, hovered, selected, onHover, onSelect,
+  part, radiusMm, paint, live, view, hovered, selected, onHover, onSelect,
 }: {
   part: PartData;
   radiusMm: number;
+  /** A paint colour that covers the wood (the chosen finish), or null for oiled wood. */
+  paint: string | null;
   live: MutableRefObject<LiveState>;
   view: ViewState;
   hovered: boolean;
@@ -310,12 +312,22 @@ function PartMesh({
     [sizeKey, outlineKey, part.grain, part.id, part.species, part.stock_category, radiusMm],
   );
   useEffect(() => () => geom.dispose(), [geom]);
-  const baseQ = useMemo(() => new THREE.Quaternion().setFromEuler(rot), [rot]);
+  const yaw = part.yaw_deg ?? 0;
+  // A turned part (a leg in a ring, an apron between two of them): turn about three.js Y, which is the
+  // API's z; counter-clockwise seen from above maps to a positive turn about +Y.
+  const baseQ = useMemo(
+    () => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (yaw * Math.PI) / 180)
+      .multiply(new THREE.Quaternion().setFromEuler(rot)),
+    [rot, yaw],
+  );
+  const baseRot = useMemo(() => new THREE.Euler().setFromQuaternion(baseQ), [baseQ]);
 
   const gl = useThree((s) => s.gl);
   const form = woodForm(part.stock_category);
-  const materials = useMemo(() => woodMaterials(part.species, form, gl), [part.species, form, gl]);
+  const materials = useMemo(() => woodMaterials(part.species, form, gl, paint), [part.species, form, gl, paint]);
   useEffect(() => () => materials.forEach((m) => m.dispose()), [materials]);
+  // the colour the highlights start from: the paint, or white so the wood's own map shows unchanged
+  const base = useMemo(() => (paint ? new THREE.Color(paint) : WHITE), [paint]);
 
   const ghost = view.show !== null && !view.show.has(part.id);
   const focus = view.focus.has(part.id);
@@ -350,7 +362,7 @@ function PartMesh({
     else if (focus && view.labels) [tint, mix, glow] = [FOCUS, 0.38, 0.08];
     else if (focus) [tint, mix, glow] = [FOCUS, 0.3, 0.05];
     for (const m of materials) {
-      m.color.copy(WHITE).lerp(tint, mix);
+      m.color.copy(base).lerp(tint, mix);
       m.emissive.copy(tint).multiplyScalar(glow);
     }
   });
@@ -360,7 +372,7 @@ function PartMesh({
       ref={ref}
       geometry={geom}
       material={materials}
-      rotation={rot}
+      rotation={baseRot}
       position={toThree(part.center)}
       castShadow={!ghost}
       receiveShadow
@@ -620,6 +632,7 @@ export function Model({
           key={p.id}
           part={p}
           radiusMm={radius}
+          paint={result.finish?.colour ?? null}
           live={live}
           view={view}
           hovered={hovered === p.id}

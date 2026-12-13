@@ -77,6 +77,10 @@ def compact_steps(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def evidence(gen: dict[str, Any]) -> str:
     parts = [f"<request>{gen['brief']}</request>"]
+    if gen.get("images"):
+        n = len(gen["images"])
+        parts.append(f"<reference_images>The person attached {n} reference image{'s' if n > 1 else ''} to this "
+                     "message, shown above as small previews.</reference_images>")
     if gen.get("earlier"):
         parts.append("<earlier_messages>" + json.dumps(gen["earlier"][-6:]) + "</earlier_messages>")
     parts.append(f"<reply>{gen.get('reply') or '(no reply)'}</reply>")
@@ -121,8 +125,13 @@ class Grader:
 
         if not graded(criteria):
             raise GradeError("no criterion is set to be graded by Claude")
-        content = (calibration_text(calibration or [], criteria)
-                   + f"<criteria>\n{rubric(criteria)}\n</criteria>\n\n" + evidence(gen))
+        text = (calibration_text(calibration or [], criteria)
+                + f"<criteria>\n{rubric(criteria)}\n</criteria>\n\n" + evidence(gen))
+        content: Any = text
+        if gen.get("images"):
+            content = [*({"type": "image", "source": {"type": "base64", "media_type": i["media_type"],
+                                                       "data": i["data"]}} for i in gen["images"]),
+                       {"type": "text", "text": text}]
         try:
             message = await self.client.beta.messages.create(
                 model=self.model,

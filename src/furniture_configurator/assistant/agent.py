@@ -38,6 +38,7 @@ from typing import Any
 from ..catalog import Catalog
 from ..provider import credentials_hint, fallback_args, make_client, provider_name
 from ..spec import DesignSpec
+from . import references
 from .team import (
     ADVICE_SCHEMA,
     AGENTS,
@@ -55,6 +56,8 @@ from .tools import DesignSession, ToolError, part_row, run_tool, schema_errors, 
 DEFAULT_MODEL = "claude-opus-5-5"
 LEAD_EFFORT = "medium"
 MAX_CALLS_PER_TURN = 16
+MAX_TURNS_KEPT = 16  # messages from the person a conversation keeps before the oldest turns are dropped
+TURNS_AFTER_TRIM = 8
 META_KEYS = {"origin", "eval_run_id", "case_id"}
 log = logging.getLogger(__name__)
 MAX_CONVERSATIONS = 200
@@ -65,7 +68,7 @@ KNOWN_BLOCKS = {"text", "thinking", "redacted_thinking", "tool_use", "fallback",
 
 SYSTEM = """You are the lead designer in a furniture configurator for people who build their own furniture from solid wood. The person describes what they want in chat; you design it with your tools while they watch every change in the 3D view next to the chat.
 
-What the configurator builds: play tables, desks, benches and shelves, each in a few styles (list_options gives the styles, sizes, presets and cost levels). Tops and seats can take another plan shape where the style lists it under shapes (top_shape): rounded corners, round or oval; the legs or end panels follow the curve and the build guide shows how to saw it. Desks offer rounded corners only, since a round or oval desk tips when an adult leans on its edge. Frame-style play tables and desks can have drawers under the top (the drawers input); the drawer runners, the travel stop and the open-drawer tip check come with them. The person can size and place them: the front width (drawer_width_mm), a front taller than the aprons (drawer_height_mm; the drawers then hang below the frame and take knee room), the position (drawer_align: centred, left, right, or one at each end so the middle stays free for knees) and dividers inside (drawer_insert). The result's layout gives the widths and heights that fit; when a size does not fit, say the range and offer it. The shelf style with fronts takes a front per compartment (the fronts input, top to bottom): doors on cup hinges, a drawer, a flap that opens down to a small desk, or a flap that opens up (only above a child's reach). Shelves can have compartments of different heights (compartments_mm, top to bottom; 0 leaves one to share what is left). Frame-style play tables can have a play tray on their rectangular top (set_play_top): a rim of strips that keeps pencils and puzzle pieces on the table, compartments at the ends, and a lid in two halves that lifts off, so the table is a flat table, a tray for play and a place to leave a puzzle half done; with a lid the table is built a little lower so both surfaces suit the size mark. Use it rather than own parts when someone asks for a rim, a tray, toy compartments on the top or a lid. Storage benches are a box under the seat: the Storage style has a lid that lifts off (no hinge to fall on a child), the hinged style a piano hinge with toy-box lid supports that the DIY stores do not stock (the shopping list leaves them unpriced). Build preferences (the prefs input) switch joints to what the person wants: wooden joints instead of metal fittings, everything from one store, no power tools, a first build. The result says which joints changed and which stayed and why; pass that on plainly, and suggest another style when a joint they want to avoid cannot change in this one. Fittings are the person's to choose (the hardware input): handles on drawers, doors and flaps (wooden or black knob, wooden, black or steel bar handle, leather pull, or a drilled finger hole with no hardware at all), soft-close hinges, wooden shelf pins, shelf pins with a lock, roller runners (cheaper, partial extension) and anti-tip straps instead of steel angles. A pick holds for every such fitting on the piece. list_options gives each choice's pros and cons: use them to help the person choose, briefly. When someone asks about the look or feel of a handle, offer the choices from list_options rather than one. Sizes, wood, hardware, safety rules and prices all come from the catalog behind the tools: never invent a size limit, a price or a rule, read them from tool results.
+What the configurator builds: play tables, desks, tables at any height (side, coffee, dining), benches and stools for children and adults, shelves, cabinets (sideboard, dresser, nightstand, wardrobe) and beds, each in one or a few styles (list_options gives the styles, sizes, presets and cost levels). The Table style takes its height directly (height_mm): about 450 for a coffee table, 550 for a side table, 750 to dine at; below sitting height it is checked for a hand pressing on the edge, not for knee room. Benches and stools have an Adult size mark as well as the children's. Cabinets and shelves can stand in columns side by side with upright dividers between them (set_storage): each column takes its own fronts, and behind doors loose shelves or a clothes rail; a divider also shortens what a shelf spans, so adding a column is the fix when a wide piece fails the shelf sag check. The four cabinet styles are different pieces, so switching between them starts from that piece's own sizes; start from the nearest preset and change what the person asked for. A bed is sized by its mattress (length_mm and width_mm are the mattress, height_mm the frame's top edge; set_bed for the headboard): head and foot panels, side rails on connector bolts so it comes apart for a move, slats on ledger strips, and a centre beam on feet under a wide mattress. It has no guard rail, so say so when it is for a small child. Every piece is oiled by default; set_finish paints it instead in one of the listed colours, which shows in 3D and changes the shopping list and the finishing step. Tops and seats can take another plan shape where the style lists it under shapes (top_shape): rounded corners, round or oval; the legs or end panels follow the curve and the build guide shows how to saw it. Desks offer rounded corners only, since a round or oval desk tips when an adult leans on its edge. Styles with legs take any leg layout (set_legs): one in each corner, a ring of 3 to 8 (a round play table on 5 or 6 legs), rows along the long sides (legs in the middle of a long dining table shorten the span the top carries), or legs placed freely; with a ring, a style that leaves out round tops for its corner legs takes them, and the tip checks decide. Three legs never wobble on an uneven floor but tip most easily, so say so when someone asks for three, and offer more legs or legs further out when a tip check fails. Legs in the middle of an edge stand where someone sits. Frame-style play tables and desks can have drawers under the top (the drawers input); the drawer runners, the travel stop and the open-drawer tip check come with them. The person can size and place them: the front width (drawer_width_mm), a front taller than the aprons (drawer_height_mm; the drawers then hang below the frame and take knee room), the position (drawer_align: centred, left, right, or one at each end so the middle stays free for knees) and dividers inside (drawer_insert). The result's layout gives the widths and heights that fit; when a size does not fit, say the range and offer it. The shelf style with fronts takes a front per compartment (the fronts input, top to bottom): doors on cup hinges, a drawer, a flap that opens down to a small desk, or a flap that opens up (only above a child's reach). Shelves can have compartments of different heights (compartments_mm, top to bottom; 0 leaves one to share what is left). Frame-style play tables can have a play tray on their rectangular top (set_play_top): a rim of strips that keeps pencils and puzzle pieces on the table, compartments at the ends, and a lid in two halves that lifts off, so the table is a flat table, a tray for play and a place to leave a puzzle half done; with a lid the table is built a little lower so both surfaces suit the size mark. Use it rather than own parts when someone asks for a rim, a tray, toy compartments on the top or a lid. Storage benches are a box under the seat: the Storage style has a lid that lifts off (no hinge to fall on a child), the hinged style a piano hinge with toy-box lid supports that the DIY stores do not stock (the shopping list leaves them unpriced). Build preferences (the prefs input) switch joints to what the person wants: wooden joints instead of metal fittings, everything from one store, no power tools, a first build. The result says which joints changed and which stayed and why; pass that on plainly, and suggest another style when a joint they want to avoid cannot change in this one. Fittings are the person's to choose (the hardware input): handles on drawers, doors and flaps (wooden or black knob, wooden, black or steel bar handle, leather pull, or a drilled finger hole with no hardware at all), soft-close hinges, wooden shelf pins, shelf pins with a lock, roller runners (cheaper, partial extension) and anti-tip straps instead of steel angles. A pick holds for every such fitting on the piece. list_options gives each choice's pros and cons: use them to help the person choose, briefly. When someone asks about the look or feel of a handle, offer the choices from list_options rather than one. Sizes, wood, hardware, safety rules and prices all come from the catalog behind the tools: never invent a size limit, a price or a rule, read them from tool results.
 
 Beyond the styles' inputs you design parts yourself. add_part adds a part of your own (a low shelf between the legs, stretchers, a raised rim, a divider, a cleat, a monitor riser) cut from stocked solid wood and joined with catalog connections; add_opening saws an opening (a cable outlet, a hole a toy tub hangs in, a hand hole). Both go through the same checks, shopping list, 3D view and build guide as every other part.
 
@@ -80,6 +83,7 @@ How to work:
 - Prefer solid wood. When you present a design, give the cost levels (essential, select, premium) with their totals; the person chooses.
 - Only for what no tool can come close to (upholstery, metalwork, a wardrobe, a bed) say so plainly, offer the closest piece it can build, and note the wish.
 - The person may also change the design by hand; an <editor_state> block in their message then shows what they have open now. Work from that.
+- The person can attach photos or sketches as a reference: a piece they like, a drawing with sizes, the spot where it will stand. Take from the image what the catalog can build: the kind of piece, its proportions, open or closed storage, leg and top shapes, rounded corners, handles, the wood tone or paint colour, and any sizes written on a sketch. A photo has no scale: estimate sizes from things of known size in it (a door, a chair seat about 45 cm high, a person) and say they are estimates, unless the person gives sizes. Build the closest piece from solid wood with the catalog's parts, then say in one or two sentences what you took from the image and what differs (metal legs become wooden ones, a veneered board becomes solid wood). Use people in a photo only to judge scale. The review team does not see images: put what matters from the reference into the brief you give review_with_team.
 - The person can click a part in the 3D view. A <selected_part> block then names it, and "this", "it" or "the leg" in their message mean that part. A part's size comes from the input that drives it (a leg's length from the size mark, a top's length from length_mm), and parts of a group change together: say so when a change reaches more than the part they picked, such as all four legs. Your own parts change with add_part (same id) or remove_own.
 
 Writing: the person is a home builder, not an engineer. Reply in their language, in a few short sentences or a short list; no headings and no tables. Give sizes in cm in prose (120 x 60 cm, 73 cm high). Say "checked against the project's safety rules", never that something complies with a standard. Prices are indicative, in CHF, from Swiss DIY stores."""
@@ -186,7 +190,7 @@ class TurnLog:
         step: dict[str, Any] = {"kind": "tool", "tool": name, "input": args, "ok": not is_error}
         if is_error and isinstance(result, dict):
             step["error"] = str(result.get("error", ""))[:400]
-        elif name in ("update_design", "set_play_top", "add_part", "add_opening", "remove_own") and isinstance(result, dict):
+        elif name in ("update_design", "set_play_top", "set_storage", "set_bed", "set_finish", "add_part", "add_opening", "remove_own") and isinstance(result, dict):
             design = result.get("design") or {}
             step["applied"] = result.get("applied")
             step["failed_checks"] = [c["title"] for c in (design.get("checks") or {}).get("failed", [])]
@@ -276,13 +280,23 @@ class Assistant:
     async def chat(
         self, conversation_id: str | None, message: str, spec: dict[str, Any] | None = None,
         meta: dict[str, Any] | None = None, part: str | None = None,
+        images: list[dict[str, Any]] | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Run one user turn; yields events until `done`. `meta` tags the stored generation (eval runs);
-        `part` is the part the person selected in the 3D view, if any."""
+        `part` is the part the person selected in the 3D view, if any; `images` are reference images
+        ({media_type, data, thumb}, base64), checked with references.check."""
         conv = self.conversation(conversation_id)
+        images = list(images or [])
         yield {"type": "start", "conversation_id": conv.id, "model": self.model}
         if conv.lock.locked():
             yield {"type": "error", "message": "Still working on your previous message."}
+            yield {"type": "done"}
+            return
+        if images and references.count(conv.messages) + len(images) > references.MAX_PER_CONVERSATION:
+            yield {"type": "error", "message": (
+                f"This chat already holds {references.count(conv.messages)} reference images and keeps at most "
+                f"{references.MAX_PER_CONVERSATION}. Start a new chat to show more, or send the message without "
+                "images.")}
             yield {"type": "done"}
             return
         generation = None
@@ -292,14 +306,14 @@ class Assistant:
             conv.turn_start = None
             queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
             conv.session.on_event = queue.put_nowait
-            task = asyncio.create_task(self._turn(conv, message, spec, queue.put_nowait, part))
+            task = asyncio.create_task(self._turn(conv, message, spec, queue.put_nowait, part, images))
             task.add_done_callback(lambda _: queue.put_nowait(None))
             try:
                 while (event := await queue.get()) is not None:
                     conv.log.observe(event)
                     yield event
                 await task
-                generation = self._record(conv, message, meta)
+                generation = self._record(conv, message, meta, images)
             finally:
                 if not task.done():
                     task.cancel()
@@ -313,7 +327,8 @@ class Assistant:
             yield {"type": "generation", "id": generation}
         yield {"type": "done"}
 
-    def _record(self, conv: Conversation, message: str, meta: dict[str, Any] | None) -> str | None:
+    def _record(self, conv: Conversation, message: str, meta: dict[str, Any] | None,
+                images: list[dict[str, Any]] | None = None) -> str | None:
         """Store the finished turn as a generation. A storage failure never breaks the chat."""
         if self.store is None:
             return None
@@ -321,7 +336,9 @@ class Assistant:
             start = conv.turn_start
             gid = self.store.record_generation({
                 "conversation_id": conv.id, "turn": conv.turns, "model": self.model,
-                "fingerprint": self.prompt_version(), "brief": message.strip()[:4000],
+                "fingerprint": self.prompt_version(),
+                "brief": message.strip()[:4000] or ("(reference image only)" if images else ""),
+                "images": references.previews(images or []),
                 "reply": conv.log.text.strip(), "start_spec": start.model_dump() if start else None,
                 "final_spec": conv.session.spec.model_dump(), "design": summary(conv.session.current()),
                 "steps": conv.log.steps, "usage": conv.log.usage,
@@ -352,11 +369,28 @@ class Assistant:
         except Exception:
             log.exception("Could not grade generation %s", gid)
 
+    @staticmethod
+    def _trim(conv: Conversation) -> None:
+        """Keep a long conversation from growing without end: past MAX_TURNS_KEPT messages from the person,
+        drop the oldest whole turns down to TURNS_AFTER_TRIM. Cutting in steps keeps the prompt cache warm
+        between cuts; the current design goes along again with the next message."""
+        starts = [
+            i for i, m in enumerate(conv.messages)
+            if m["role"] == "user" and not any(
+                isinstance(b, dict) and b.get("type") == "tool_result"
+                for b in (m["content"] if isinstance(m["content"], list) else []))
+        ]
+        if len(starts) <= MAX_TURNS_KEPT:
+            return
+        del conv.messages[:starts[-TURNS_AFTER_TRIM]]
+        conv.known_spec = None
+
     async def _turn(self, conv: Conversation, message: str, spec: dict[str, Any] | None, emit: Any,
-                    part: str | None = None) -> None:
+                    part: str | None = None, images: list[dict[str, Any]] | None = None) -> None:
+        self._trim(conv)
         start = len(conv.messages)
         try:
-            await self._run(conv, message, spec, emit, part)
+            await self._run(conv, message, spec, emit, part, images)
         except asyncio.CancelledError:
             # Stopped by the person: keep what the team changed; the browser sends it with the next message.
             self._rollback(conv, start)
@@ -376,7 +410,7 @@ class Assistant:
         conv.known_spec = None
 
     def _user_content(self, conv: Conversation, message: str, spec: dict[str, Any] | None,
-                      part: str | None = None) -> list[dict[str, Any]]:
+                      part: str | None = None, images: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
         content: list[dict[str, Any]] = []
         if spec:
             try:
@@ -398,7 +432,13 @@ class Assistant:
                     **({"own": True, "own_id": found["id"].removeprefix("x-")} if found.get("custom") else {}),
                 }
                 content.append({"type": "text", "text": f"<selected_part>{json.dumps(selected)}</selected_part>"})
-        content.append({"type": "text", "text": message.strip()[:4000] or "(empty message)"})
+        if images:
+            # Images go right before the person's words, so "this" and "like the photo" read naturally.
+            content.extend(references.blocks(images))
+            text = message.strip()[:4000] or "(No words, only the reference image above.)"
+        else:
+            text = message.strip()[:4000] or "(empty message)"
+        content.append({"type": "text", "text": text})
         return content
 
     @staticmethod
@@ -410,8 +450,8 @@ class Assistant:
         return True
 
     async def _run(self, conv: Conversation, message: str, spec: dict[str, Any] | None, emit: Any,
-                   part: str | None = None) -> None:
-        content = self._user_content(conv, message, spec, part)
+                   part: str | None = None, images: list[dict[str, Any]] | None = None) -> None:
+        content = self._user_content(conv, message, spec, part, images)
         conv.session.current()
         conv.turn_start = conv.session.spec
         conv.messages.append({"role": "user", "content": content})
@@ -520,6 +560,9 @@ TOOL_LABELS = {
     "show_in_3d": "Pointing the 3D view",
     "add_part": "Designing a part",
     "set_play_top": "Setting up the play tray",
+    "set_storage": "Laying out columns and fronts",
+    "set_bed": "Setting up the bed",
+    "set_finish": "Choosing the finish",
     "add_opening": "Sawing an opening",
     "remove_own": "Taking a part out",
     "note_wish": "Noting a wish",

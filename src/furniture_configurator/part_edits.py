@@ -25,7 +25,16 @@ from .assembly import Part
 from .catalog import Catalog
 from .design import DesignResult, build
 from .preferences import offered
-from .spec import DesignSpec, label, label_joint, option_and_template, round_limits, with_defaults
+from .spec import (
+    DesignSpec,
+    label,
+    label_joint,
+    option_and_template,
+    pack_columns,
+    per_column,
+    round_limits,
+    with_defaults,
+)
 
 MEASURES = ("length", "width", "thickness")
 EPS = 0.5  # mm: smaller differences are rounding
@@ -397,18 +406,35 @@ class Session:
         """The compartment whose front this part belongs to: the one that loses it when left open."""
         if "fronts" not in self.t.controls:
             return None
-        fronts = list(self.spec.fronts or [])
-        for i, f in enumerate(fronts):
+        for i, f in enumerate(self.fronts_all):
             if f == "open":
                 continue
-            v = self.variant({"fronts": [*fronts[:i], "open", *fronts[i + 1:]], "drawer_travel_mm": None})
+            v = self.variant(self.front_patch([i], "open"))
             if v.built and self.part.id not in v.parts:
                 return i
         return None
 
+    @cached_property
+    def rows_cols(self) -> tuple[int, int]:
+        return max(0, (self.spec.shelves or 2) - 1), self.spec.columns or 1
+
+    @cached_property
+    def fronts_all(self) -> list[str]:
+        """A front for every compartment: column after column from the left, each top to bottom."""
+        rows, cols = self.rows_cols
+        return [f for c in per_column(self.spec.fronts, rows, cols, "open") for f in c]
+
     def front_patch(self, indices: list[int], kind: str) -> dict[str, Any]:
-        fronts = list(self.spec.fronts or [])
-        return {"fronts": [kind if i in indices else f for i, f in enumerate(fronts)], "drawer_travel_mm": None}
+        rows, cols = self.rows_cols
+        flat = [kind if i in indices else f for i, f in enumerate(self.fronts_all)]
+        return {"fronts": pack_columns([flat[j * rows:(j + 1) * rows] for j in range(cols)]) if rows else [],
+                "drawer_travel_mm": None}
+
+    def compartment_name(self, i: int) -> str:
+        rows, cols = self.rows_cols
+        if cols == 1 or not rows:
+            return f"compartment {i + 1}"
+        return f"compartment {i % rows + 1} in column {i // rows + 1}"
 
     def _front_edit(self) -> list[dict[str, Any]]:
         i = self.compartment
@@ -416,8 +442,8 @@ class Session:
             return []
         kinds = self.t.params.get("fronts", {}).get("kinds", {})
         return [{
-            "id": "front", "label": f"Compartment {i + 1}", "kind": "choice", "control": "fronts", "measure": None,
-            "value": (self.spec.fronts or [])[i], "index": i,
+            "id": "front", "label": self.compartment_name(i).capitalize(), "kind": "choice", "control": "fronts",
+            "measure": None, "value": self.fronts_all[i], "index": i,
             "choices": [self._choice(k, v.get("label", k), self.front_patch([i], k)) | _pros_cons(v)
                         for k, v in kinds.items()],
             "note": "", "group": False,
@@ -784,13 +810,13 @@ class Session:
         """Every way to apply a change: as asked, and the wider or narrower scope where there is one."""
         if edit == "front" and self.compartment is not None:
             i = self.compartment
-            now = (self.spec.fronts or [])[i]
-            same = [j for j, f in enumerate(self.spec.fronts or []) if f == now and j != i]
+            now = self.fronts_all[i]
+            same = [j for j, f in enumerate(self.fronts_all) if f == now and j != i]
             if same and value != now:
                 kinds = self.t.params.get("fronts", {}).get("kinds", {})
                 what = kinds.get(now, {}).get("label", now).lower()
                 return [
-                    self.way("part", f"Only compartment {i + 1}", patch, edit),
+                    self.way("part", f"Only {self.compartment_name(i)}", patch, edit),
                     self.way("group", f"{'Both' if len(same) == 1 else f'All {len(same) + 1}'} compartments with {what}",
                              self.front_patch([i, *same], str(value)), edit),
                 ]

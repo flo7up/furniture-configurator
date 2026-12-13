@@ -63,43 +63,126 @@ def centre_of_mass(asm: Assembly, cat: Catalog) -> tuple[float, float, float]:
 def support(asm: Assembly, cat: Catalog) -> tuple[float, float, float, float]:
     """Floor contact rectangle (x_min, x_max, y_min, y_max): the outer edges of the glides."""
     floor = [j for j in asm.joints if j.kind == "floor"]
-    r = max((cat.connections[j.connection].params.get("glide_diameter_mm", 0) for j in floor), default=0) / 2
+    r = _glide_r(asm, cat)
     xs = [j.position[0] for j in floor]
     ys = [j.position[1] for j in floor]
     return min(xs) - r, max(xs) + r, min(ys) - r, max(ys) + r
 
 
-EDGES = (("left end", 0, -1), ("right end", 0, 1), ("front edge", 1, -1), ("back edge", 1, 1))
+def _glide_r(asm: Assembly, cat: Catalog) -> float:
+    floor = [j for j in asm.joints if j.kind == "floor"]
+    return max((cat.connections[j.connection].params.get("glide_diameter_mm", 0) for j in floor), default=0) / 2
+
+
+def hull(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Convex hull, counter-clockwise seen from above (Andrew's monotone chain); points on a side are dropped."""
+    pts = sorted({(round(x, 6), round(y, 6)) for x, y in points})
+    if len(pts) <= 2:
+        return pts
+
+    def cross(o, a, b) -> float:
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    lower: list[tuple[float, float]] = []
+    for q in pts:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], q) <= 1e-9:
+            lower.pop()
+        lower.append(q)
+    upper: list[tuple[float, float]] = []
+    for q in reversed(pts):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], q) <= 1e-9:
+            upper.pop()
+        upper.append(q)
+    return lower[:-1] + upper[:-1]
+
+
+def edge_name(nx: float, ny: float) -> str:
+    """Words for the side a support edge faces (front is -y)."""
+    c = math.cos(math.radians(22.5))
+    if nx <= -c:
+        return "left end"
+    if nx >= c:
+        return "right end"
+    if ny <= -c:
+        return "front edge"
+    if ny >= c:
+        return "back edge"
+    return f"{'front' if ny < 0 else 'back'} {'left' if nx < 0 else 'right'} side"
+
+
+def support_edges(asm: Assembly, cat: Catalog) -> list[tuple[str, float, float, float]]:
+    """The sides of the floor contact: every glide, generated or under an own part, spanned by its convex hull.
+
+    Each side is (name, outward normal x, y, offset): a point p lies over the feet where n . p <= offset.
+    With three legs or legs in a ring the sides run at an angle, so the tip checks look in every direction
+    the feet leave open, not only along the length and the depth.
+    """
+    pts = [(j.position[0], j.position[1]) for j in asm.joints if j.kind == "floor"]
+    r = _glide_r(asm, cat)
+    h = hull(pts)
+    if len(h) < 3:  # all feet in a line (or one foot): a strip as wide as a glide
+        if not h:
+            return []
+        (ax, ay), (bx, by) = h[0], h[-1]
+        d = math.hypot(bx - ax, by - ay)
+        ux, uy = ((bx - ax) / d, (by - ay) / d) if d > 1e-9 else (1.0, 0.0)
+        out = []
+        for nx, ny in ((ux, uy), (-ux, -uy), (-uy, ux), (uy, -ux)):
+            off = max(nx * x + ny * y for x, y in h) + r
+            out.append((edge_name(nx, ny), nx, ny, off))
+        return out
+    out = []
+    for i, (ax, ay) in enumerate(h):
+        bx, by = h[(i + 1) % len(h)]
+        d = math.hypot(bx - ax, by - ay)
+        nx, ny = (by - ay) / d, -(bx - ax) / d  # outward for a counter-clockwise hull
+        out.append((edge_name(nx, ny), nx, ny, nx * ax + ny * ay + r))
+    return out
+
+
+def load_reach(asm: Assembly, nx: float, ny: float) -> float:
+    """How far out along (nx, ny) a load on the piece can act: the top's own outline (round, oval, rounded
+    or square), or an own part to lean or sit on that reaches further."""
+    a, b = asm.length_mm / 2, asm.width_mm / 2
+    top = next((p for p in asm.parts if p.id == "top"), None)
+    o = top.outline if top is not None else None
+    shape = o.shape if o is not None else "rectangle"
+    if shape in ("round", "oval"):
+        far = math.hypot(a * nx, b * ny)
+    else:
+        rad = o.radius(asm.length_mm, asm.width_mm) if o is not None else 0.0
+        far = (a - rad) * abs(nx) + (b - rad) * abs(ny) + rad
+    for info in asm.analysis.get("custom_loads", []):
+        if info.get("carries") in ("lean", "sitting"):
+            (x0, x1), (y0, y1), _ = asm.part(info["part"]).bounds()
+            far = max(far, max(nx * x + ny * y for x in (x0, x1) for y in (y0, y1)))
+    return far
 
 
 def tip_ratio(asm: Assembly, cat: Catalog, vertical_n: float, inset_mm: float, horizontal_n: float):
-    """Worst edge for a vertical load `inset_mm` in from the top's edge plus a sideways push at top height.
+    """Worst side of the feet for a vertical load `inset_mm` in from the top's edge plus a sideways push at
+    top height.
 
-    For each support edge: restoring = weight x distance of the centre of mass inside the edge (+ the load
-    itself when it acts inside); tipping = load x distance outside the edge + push x top height.
-    Returns (ratio, edge name, overhang of the load past the edge).
+    For each side of the floor contact (support_edges): restoring = weight x distance of the centre of mass
+    inside it (+ the load itself when it acts inside); tipping = load x distance outside it + push x top
+    height. The load stands where the top (or an own part to lean on) reaches furthest out past that side.
+    Returns (ratio, side name, overhang of the load past the side).
     """
     G = weight_n(asm, cat)
     cog = centre_of_mass(asm, cat)
-    x0, x1, y0, y1 = support(asm, cat)
-    # how far out a load can act: the top's edges, or further where an own part to lean or sit on reaches
-    reach = asm.analysis.get("load_extents") or (-asm.length_mm / 2, asm.length_mm / 2, -asm.width_mm / 2,
-                                                  asm.width_mm / 2)
-    lines = ((x0, x1), (y0, y1))
     worst: tuple[float, str, float] | None = None
-    for name, axis, sign in EDGES:
-        edge = lines[axis][1] if sign > 0 else lines[axis][0]
-        far = reach[2 * axis + (1 if sign > 0 else 0)]
-        load = far - sign * inset_mm
-        out = sign * (load - edge)  # > 0: the load acts outside the support
-        d_cg = sign * (edge - cog[axis])
+    for name, nx, ny, edge in support_edges(asm, cat):
+        load = load_reach(asm, nx, ny) - inset_mm
+        out = load - edge  # > 0: the load acts outside the support
+        d_cg = edge - (nx * cog[0] + ny * cog[1])
         restoring = G * d_cg + (vertical_n * -out if out < 0 else 0.0)
         tipping = (vertical_n * out if out > 0 else 0.0) + horizontal_n * asm.height_mm
         ratio = restoring / tipping if tipping > 0 else math.inf
-        # worst edge: lowest ratio; with no tipping anywhere, the edge the load comes closest to
+        # worst side: lowest ratio; with no tipping anywhere, the side the load comes closest to
         if worst is None or ratio < worst[0] or (math.isinf(ratio) and math.isinf(worst[0]) and out > worst[2]):
             worst = (ratio, name, out)
-    assert worst is not None
+    if worst is None:
+        return 0.0, "floor", 0.0
     return worst
 
 
@@ -141,19 +224,17 @@ def open_tip_ratio(asm: Assembly, cat: Catalog, load_n: float, load_at: tuple[fl
     total = sum(w for w, _ in masses)
     cog = [sum(w * c[i] for w, c in masses) / total for i in range(2)]
     G = total * g
-    x0, x1, y0, y1 = support(asm, cat)
-    lines = ((x0, x1), (y0, y1))
     worst: tuple[float, str, float] | None = None
-    for name, axis, sign in EDGES:
-        edge = lines[axis][1] if sign > 0 else lines[axis][0]
-        out = sign * (load_at[axis] - edge)
-        d_cg = sign * (edge - cog[axis])
+    for name, nx, ny, edge in support_edges(asm, cat):
+        out = nx * load_at[0] + ny * load_at[1] - edge
+        d_cg = edge - (nx * cog[0] + ny * cog[1])
         restoring = G * d_cg + (load_n * -out if out < 0 else 0.0)
         tipping = load_n * out if out > 0 else 0.0
         ratio = restoring / tipping if tipping > 0 else math.inf
         if worst is None or ratio < worst[0]:
             worst = (ratio, name, out)
-    assert worst is not None
+    if worst is None:
+        return 0.0, "floor", 0.0
     return worst
 
 
@@ -212,8 +293,8 @@ def _body(ctx: Context):
 def knee_need(ctx: Context) -> float | None:
     """Knee room a table or desk needs (FR-01): the size mark's seat height, knee rise and the clearance."""
     body = _body(ctx)
-    if ctx.template.height_from != "table" or body is None or body.knee_rise_mm is None:
-        return None
+    if ctx.template.height_from != "table" or body is None or body.knee_rise_mm is None or not ctx.seat_height_mm:
+        return None  # not a table, or one too low to sit at on a chair (a coffee or side table)
     return ctx.seat_height_mm + body.knee_rise_mm + ctx.cat.checks["knee_room"]["margin_mm"]
 
 
@@ -227,21 +308,31 @@ def check_lean(asm: Assembly, ctx: Context) -> CheckResult | None:
     if ctx.template.height_from != "table" or body is None or body.body_mass_kg is None:
         return None
     v = c["body_share"] * body.body_mass_kg * _g(cat)
+    who = f"A {body.body_mass_kg:g} kg user (size mark {ctx.spec.size_mark}, 95th percentile) leans {v:.0f} N"
+    if "height_mm" in ctx.template.limits and not ctx.seat_height_mm and "low_table_n" in c:
+        # a side or coffee table: nobody sits at it and leans their weight on the edge; a hand presses down
+        v = float(c["low_table_n"])
+        who = f"A hand presses {v:.0f} N down"
     h = c["horizontal_share"] * v
     ratio, edge, _ = tip_ratio(asm, cat, v, c["edge_inset_mm"], h)
     passed = ratio >= c["min_ratio"]
+    curved = (ctx.spec.top_shape or "rectangle") in ("round", "oval")
     return CheckResult(
         rule=c["rule"], title="Tip-over when leaning", status="pass" if passed else "fail",
         summary=(
-            f"A {body.body_mass_kg:g} kg user (size mark {ctx.spec.size_mark}, 95th percentile) leans "
-            f"{v:.0f} N on the {edge}, {c['edge_inset_mm']} mm in, with a {h:.0f} N sideways push: "
+            f"{who} on the {edge}, {c['edge_inset_mm']} mm in, with a {h:.0f} N sideways push: "
             + ("the " + _noun(ctx) + " stays down." if passed else "the " + _noun(ctx) + " could tip.")
         ),
         measured=f"{ratio:.2f} x", limit=f"at least {c['min_ratio']} x",
-        fix="" if passed else {
+        fix="" if passed else (
+            "Spread the legs further: more legs in a ring (5 or 6 under a round top), legs further out (a smaller "
+            "leg inset), or a larger or heavier top." if asm.analysis.get("legs") else None) or {
             "ST-02": "Choose a heavier top (the Select or Premium tier), a larger top, or the Frame design.",
             "ST-03": "Set the end panels further out (smaller inset) or choose a larger top.",
-        }.get(asm.structure, "Set the legs further out (smaller leg inset) or choose a larger top."),
+        }.get(asm.structure,
+              "Under a round or oval top the legs stand well inside the edge: choose a heavier wood (another cost "
+              "level), a larger top, or rounded corners instead, which keep the legs at the corners."
+              if curved else "Set the legs further out (smaller leg inset) or choose a larger top."),
         focus=[p.id for p in asm.parts if p.kind in ("leg", "panel")] if not passed else [],
         **_meta(cat, "lean"),
     )
@@ -284,7 +375,9 @@ def check_sit_on(asm: Assembly, ctx: Context) -> list[CheckResult]:
             ),
             measured="no tipping (load inside the feet)" if math.isinf(ratio) else f"{ratio:.2f} x",
             limit=f"at least {c['min_ratio']} x",
-            fix="" if passed else "Set the legs or end panels further out (smaller inset).",
+            fix="" if passed else ("Spread the legs further: more legs in a ring, or legs further out (smaller "
+                                   "inset)." if asm.analysis.get("legs") else
+                                   "Set the legs or end panels further out (smaller inset)."),
             focus=[p.id for p in asm.parts if p.kind in ("leg", "panel")] if not passed else [],
             **_meta(cat, "sit_on"),
         )
@@ -296,7 +389,8 @@ def check_knee_room(asm: Assembly, ctx: Context) -> CheckResult | None:
     cat, c = ctx.cat, ctx.cat.checks["knee_room"]
     body = _body(ctx)
     knee = asm.measurement("knee_room")
-    if ctx.template.height_from != "table" or body is None or body.knee_rise_mm is None or knee is None:
+    if (ctx.template.height_from != "table" or body is None or body.knee_rise_mm is None or knee is None
+            or not ctx.seat_height_mm):
         return None
     need = ctx.seat_height_mm + body.knee_rise_mm + c["margin_mm"]
     passed = knee >= need
@@ -338,7 +432,7 @@ def check_leg_room(asm: Assembly, ctx: Context) -> CheckResult | None:
     body = _body(ctx)
     top = next((p for p in asm.parts if p.kind == "surface"), None)
     if (not own or not edges or top is None or ctx.template.height_from != "table" or body is None
-            or body.knee_rise_mm is None or not body.stature_mm or "leg_depth_share" not in c):
+            or not ctx.seat_height_mm or body.knee_rise_mm is None or not body.stature_mm or "leg_depth_share" not in c):
         return None
     need = ctx.seat_height_mm + body.knee_rise_mm + c["margin_mm"]
     depth = round(c["leg_depth_share"] * body.stature_mm[1] / 10) * 10
@@ -427,15 +521,35 @@ def check_top_sag(asm: Assembly, ctx: Context) -> CheckResult | None:
     helper = f" with the {asm.part(helpers[0]).name.split(',')[0].lower()} under it" if helpers else ""
     if cut:
         helper += f" (less the {cut:.0f} mm opening)"
+    summary = (
+        f"{case.capitalize()} ({load:.0f} N) at the middle of the {span:.0f} mm span {a.get('top_span_note', '')}: "
+        f"the {top.thickness_mm} mm {top.material.species_name.lower()} {surface}{helper} sags {sag:.1f} mm "
+        f"and uses {use * 100:.0f} % of its allowed bending stress."
+    )
+    measured = f"{sag:.1f} mm, {use * 100:.0f} % stress"
+    limit_text = f"at most {limit:.1f} mm (span / {c['max_ratio']}), 100 %"
+    # Legs set in a ring leave the top reaching out past the line between two legs (most with three): the load
+    # at its edge bends that part of the top as a cantilever from the aprons or the leg line.
+    over = float(a.get("top_overhang_mm") or 0.0)
+    inset = cat.checks["lean"]["edge_inset_mm"]
+    arm = over - inset
+    if arm > 0:
+        ei_top = _e(cat, top) * b * top.thickness_mm**3 / 12
+        c_sag = load * arm**3 / (3 * ei_top)
+        c_limit = 2 * arm / c["max_ratio"]  # a cantilever may bend twice what a span of twice its length would
+        c_use = load * arm * (top.thickness_mm / 2) / (b * top.thickness_mm**3 / 12) / (_fm(cat, top) / c["strength_factor"])
+        c_pass = c_sag <= c_limit and c_use <= 1
+        summary += (f" Where the {surface} reaches {over:.0f} mm out past the legs, the same load {inset} mm in from "
+                    f"the edge bends it down {c_sag:.1f} mm ({c_use * 100:.0f} % of the allowed stress).")
+        if not c_pass or (passed and c_use > use):
+            measured = f"{c_sag:.1f} mm, {c_use * 100:.0f} % stress (overhang)"
+            limit_text = f"at most {c_limit:.1f} mm (overhang / {c['max_ratio'] // 2}), 100 %"
+        passed = passed and c_pass
     return CheckResult(
         rule=c["rule"], title=f"{ctx.template.surface.label} sag and strength", status="pass" if passed else "fail",
-        summary=(
-            f"{case.capitalize()} ({load:.0f} N) at the middle of the {span:.0f} mm span {a.get('top_span_note', '')}: "
-            f"the {top.thickness_mm} mm {top.material.species_name.lower()} {surface}{helper} sags {sag:.1f} mm "
-            f"and uses {use * 100:.0f} % of its allowed bending stress."
-        ),
-        measured=f"{sag:.1f} mm, {use * 100:.0f} % stress", limit=f"at most {limit:.1f} mm (span / {c['max_ratio']}), 100 %",
-        fix="" if passed else f"Choose a shorter {surface}, set the supports closer, or a thicker board (another tier).",
+        summary=summary, measured=measured, limit=limit_text,
+        fix="" if passed else f"Choose a shorter {surface}, set the supports closer (more legs), or a thicker board "
+                              "(another tier).",
         focus=["top"] if not passed else [],
         **_meta(cat, "top_sag"),
     )
@@ -493,6 +607,12 @@ def check_shelf_sag(asm: Assembly, ctx: Context) -> CheckResult | None:
         sides = asm.length_mm - s["span_mm"]
         width = int((span_max + sides) // 10 * 10)
         fix = f"Make the shelf at most {width} mm wide."
+        cols = ctx.template.limits.get("columns")
+        k = asm.analysis.get("columns", 1)
+        if cols and k < cols[1]:
+            # a divider shortens the span: the widest piece that works with one more column
+            fix = (f"Add a column ({k + 1} instead of {k}): an upright divider shortens the span. "
+                   f"Or make it at most {int((span_max * k + sides) // 10 * 10)} mm wide.")
     return CheckResult(
         rule=c["rule"], title="Shelf sag", status="pass" if passed else "fail",
         summary=(
@@ -502,6 +622,131 @@ def check_shelf_sag(asm: Assembly, ctx: Context) -> CheckResult | None:
         measured=f"{sag:.2f} mm", limit=f"at most {limit:.2f} mm ({c['max_mm_per_m']} mm per metre)",
         fix=fix, focus=[x["part"] for x in spans] if not passed else [],
         **_meta(cat, "shelf_sag"),
+    )
+
+
+def check_clothes_rail(asm: Assembly, ctx: Context) -> CheckResult | None:
+    """FR-10: a clothes rail needs room under it and depth for a hanger (notes), and the loaded tube, a simply
+    supported beam under an even load (5 q L^4 / 384 EI), must not sag more than span / max_ratio (fail)."""
+    cat = ctx.cat
+    rods = [i for i in asm.analysis.get("inside", []) if i["kind"] == "rail"]
+    c = cat.checks.get("clothes_rail")
+    if not rods or not c:
+        return None
+    worst = max(rods, key=lambda r: r["width_mm"])
+    joint = next(j for j in asm.joints if j.id == worst["joint"])
+    d = float(joint.params.get("d_mm", 25))
+    wall = float(c["wall_mm"])
+    inertia = math.pi * (d**4 - (d - 2 * wall) ** 4) / 64
+    q = c["load_kg_per_m"] * _g(cat) / 1000
+    span = worst["width_mm"]
+    sag = 5 * q * span**4 / (384 * c["e_mpa"] * inertia)
+    limit = span / c["max_ratio"]
+    low = min(rods, key=lambda r: r["hang_mm"])
+    shallow = min(rods, key=lambda r: r["depth_mm"])
+    notes, fixes = [], []
+    if low["hang_mm"] < low["min_hang_mm"]:
+        notes.append(f"there are {low['hang_mm']:.0f} mm under the rail; shirts and jackets want {low['min_hang_mm']} mm")
+        fixes.append("Make the compartment with the rail higher (compartment heights) or the piece taller.")
+    if shallow["depth_mm"] < shallow["min_depth_mm"]:
+        notes.append(f"the compartment is {shallow['depth_mm']:.0f} mm deep; a hanger wants {shallow['min_depth_mm']} mm")
+        fixes.append(f"Make the piece at least {shallow['min_depth_mm'] + (asm.width_mm - shallow['depth_mm']):.0f} mm deep.")
+    status = "fail" if sag > limit else "warn" if notes else "pass"
+    if sag > limit:
+        fixes.insert(0, "Add a column, so each rail is shorter.")
+    return CheckResult(
+        rule=c["rule"], title="Clothes rail", status=status,
+        summary=(
+            f"{c['load_kg_per_m']} kg of clothes per metre on the {span:.0f} mm rail: the steel tube sags {sag:.1f} mm. "
+            + (("But " + " and ".join(notes) + ".") if notes else
+               f"{low['hang_mm']:.0f} mm to hang clothes, {shallow['depth_mm']:.0f} mm deep.")
+        ),
+        measured=f"{sag:.1f} mm sag, {low['hang_mm']:.0f} mm to hang", limit=f"at most {limit:.1f} mm (span / {c['max_ratio']})",
+        fix=" ".join(fixes), focus=[pid for pid in joint.parts] if status != "pass" else [],
+        **_meta(cat, "clothes_rail"),
+    )
+
+
+def check_bed(asm: Assembly, ctx: Context) -> CheckResult | None:
+    """FR-11: a bed's slats, ledger screws, side rails and centre beam under the sleepers.
+
+    Slats: one sleeper sitting, spread by the mattress over `spread_mm` of the bed's length and `sit_width_mm` of
+    a slat's span (static: the mattress takes the bump). Rails and beam: a sleeper sitting down hard in the middle
+    of the span (point load) on top of the share of everyone lying. Ledger screws: the same sitting load on the
+    screws within the spread, as if the glue had failed.
+    """
+    cat = ctx.cat
+    b = asm.analysis.get("bed")
+    c = cat.checks.get("bed")
+    if not b or not c:
+        return None
+    g = _g(cat)
+    sit = c["sleeper_kg"] * g
+    hard = sit * c["dynamic_factor"]
+    ml, mw = b["mattress_mm"]
+    sleepers = 1 if mw <= c["sleeper_width_mm"] else 2
+    lying = (sleepers * c["sleeper_kg"] + c["mattress_kg_per_m2"] * ml * mw / 1e6) * g
+    sf = c["strength_factor"]
+    rows: list[tuple[float, str, str, str]] = []  # (use, what, fix, part)
+
+    slat = asm.part(b["slat_part"])
+    pitch = slat.width_mm + b["slat_gap_mm"]
+    n_loaded = max(1.0, c["spread_mm"] / pitch)
+    p1 = sit / n_loaded
+    span = b["slat_span_mm"]
+    a = min(c.get("sit_width_mm", 350), span)
+    inertia = slat.width_mm * slat.thickness_mm**3 / 12
+    moment = p1 / 2 * (span / 2 - a / 4)
+    sag = p1 * span**3 / (48 * _e(cat, slat) * inertia) * (1 - 0.5 * (a / span) ** 2 + 0.125 * (a / span) ** 3)
+    stress = moment / (slat.width_mm * slat.thickness_mm**2 / 6)
+    use_slat = max(sag / (span / c["slat_ratio"]), stress / (_fm(cat, slat) / sf))
+    beam = b.get("beam")
+    rows.append((use_slat,
+                 (f"a slat ({slat.width_mm} x {slat.thickness_mm} mm {slat.material.species_name.lower()}, "
+                  f"{span:.0f} mm span) sags {sag:.1f} mm under someone sitting"),
+                 "Choose a cost level with beech slats, or a narrower mattress." if not beam
+                 else "Choose a cost level with beech slats.", slat.id))
+
+    screws = max(1.0, c["spread_mm"] / (asm.part("ledger-1").length_mm / max(1, b["ledger_screws"] - 1)))
+    allowed = cat.connections[next(j for j in asm.joints if j.id == b["ledger_joint"]).connection].params.get("screw_shear_n", 500)
+    share = 0.5 if not beam else 0.1875  # of a slat's load on one ledger (two spans over a beam: 3/16 at each end)
+    per_screw = hard * (1.0 if not beam else 0.6) / screws  # sitting right at the edge loads one ledger almost alone
+    rows.append((per_screw / allowed, f"a ledger screw carries {per_screw:.0f} N without the glue",
+                 "Add screws to the ledger strips.", "ledger-1"))
+
+    rail = asm.part(b["rail_part"])
+    lr = b["rail_span_mm"]
+    i_rail = rail.thickness_mm * rail.width_mm**3 / 12
+    q = lying * share / lr
+    sag_r = hard * lr**3 / (48 * _e(cat, rail) * i_rail) + 5 * q * lr**4 / (384 * _e(cat, rail) * i_rail)
+    stress_r = (hard * lr / 4 + q * lr**2 / 8) / (rail.thickness_mm * rail.width_mm**2 / 6)
+    rows.append((max(sag_r / (lr / c["rail_ratio"]), stress_r / (_fm(cat, rail) / sf)),
+                 f"a side rail sags {sag_r:.1f} mm with someone sitting down hard on it", "Choose a shorter bed.", rail.id))
+    if beam:
+        bp = asm.part(beam["part"])
+        ls = beam["span_mm"]
+        i_b = bp.thickness_mm * bp.width_mm**3 / 12
+        qb = lying * 0.625 / lr
+        sag_b = hard * ls**3 / (48 * _e(cat, bp) * i_b) + 5 * qb * ls**4 / (384 * _e(cat, bp) * i_b)
+        stress_b = (hard * ls / 4 + qb * ls**2 / 8) / (bp.thickness_mm * bp.width_mm**2 / 6)
+        rows.append((max(sag_b / (ls / c["rail_ratio"]), stress_b / (_fm(cat, bp) / sf)),
+                     f"the centre beam sags {sag_b:.1f} mm over its {ls:.0f} mm span", "Choose a narrower or shorter bed.", bp.id))
+        end = (hard / 2 + qb * ls / 2) / beam["end_screws"]
+        rows.append((end / allowed, f"a screw of the beam's steel angles carries {end:.0f} N",
+                     "Choose a shorter bed.", bp.id))
+    gap_ok = b["slat_gap_mm"] <= b["slat_gap_max_mm"] + 0.5
+    worst = max(rows, key=lambda r: r[0])
+    passed = worst[0] <= 1 and gap_ok
+    return CheckResult(
+        rule=c["rule"], title="Bed slats and rails", status="pass" if passed else "fail",
+        summary=(
+            f"{'Two sleepers' if sleepers == 2 else 'One sleeper'} of {c['sleeper_kg']} kg: " + "; ".join(r[1] for r in rows)
+            + f". The slats lie {b['slat_gap_mm']:.0f} mm apart."
+        ),
+        measured=f"{worst[0] * 100:.0f} % of the limit at the tightest spot", limit="at most 100 %",
+        fix="" if passed else (worst[2] if worst[0] > 1 else "Add slats, so the gaps get smaller."),
+        focus=[worst[3]] if not passed else [],
+        **_meta(cat, "bed"),
     )
 
 
@@ -960,7 +1205,7 @@ def check_finish(asm: Assembly, ctx: Context) -> CheckResult:
     from .purchase import _hardware_sku
 
     cat, c = ctx.cat, ctx.cat.checks["finish"]
-    found = _hardware_sku(cat.materials.finish.component, ctx.shop, cat)
+    found = _hardware_sku(cat.materials.chosen_finish(ctx.spec.finish).component, ctx.shop, cat)
     declared = bool(found) and c["declaration"] in found[1].declared
     name = found[1].name if found else "no finish found"
     return CheckResult(
@@ -1002,8 +1247,11 @@ def check_age(asm: Assembly, ctx: Context) -> CheckResult | None:
 
 
 def check_pairing(asm: Assembly, ctx: Context) -> CheckResult | None:
-    if ctx.spec.size_mark is None or ctx.template.height_from == "free":
+    if ctx.spec.size_mark is None or ctx.template.height_from == "free" or not ctx.seat_height_mm:
         return None
+    if "height_mm" in ctx.template.limits:
+        return CheckResult(rule="FR-04", title="Matching seat", status="info", basis="secondary",
+                           summary=f"Use chairs or a bench with a seat about {ctx.seat_height_mm} mm high.")
     if ctx.template.height_from == "seat":
         text = f"Pairs with a size-mark-{ctx.spec.size_mark} table {ctx.table_height_mm} mm high."
     else:
@@ -1167,6 +1415,8 @@ def run(asm: Assembly, ctx: Context) -> list[CheckResult]:
         check_leg_room(asm, ctx),
         check_top_sag(asm, ctx),
         check_shelf_sag(asm, ctx),
+        check_clothes_rail(asm, ctx),
+        check_bed(asm, ctx),
         check_sway(asm, ctx),
         check_storage(asm, ctx),
         check_drawer_tip(asm, ctx),

@@ -19,10 +19,12 @@ export function PrintManual({
   const p = good.purchase;
   const d = good.dimensions;
   const dimsLine =
-    option.product === "shelf"
+    option.family === "carcass"
       ? `${d.length_mm} mm wide · ${d.width_mm} mm deep · ${d.height_mm} mm high`
-      : `${d.length_mm} × ${d.width_mm} mm ${option.surface.label.toLowerCase()} · ${d.height_mm} mm high`;
-  const extra = good.measurements.filter((m) => !["height", "table_height"].includes(m.id) || option.product === "bench");
+      : option.family === "bed"
+        ? `For a ${good.spec.length_mm} × ${good.spec.width_mm} mm mattress · ${d.length_mm} × ${d.width_mm} mm outside · ${d.height_mm} mm high`
+        : `${d.length_mm} × ${d.width_mm} mm ${option.surface.label.toLowerCase()} · ${d.height_mm} mm high`;
+  const extra = good.measurements.filter((m) => !["height", "table_height"].includes(m.id) || option.family === "seat");
   const multiShop = p.shops.length > 1;
   return createPortal(
     <div className="print-root">
@@ -49,6 +51,26 @@ export function PrintManual({
                 </td>
               </tr>
             ))}
+            {good.finish && (
+              <tr>
+                <th>Finish</th>
+                <td>{good.finish.label}</td>
+              </tr>
+            )}
+            {good.effort && (
+              <>
+                <tr>
+                  <th>Time</th>
+                  <td>
+                    About {good.effort.work_h} h of work, plus about {good.effort.drying_h} h of drying. {good.effort.note}
+                  </td>
+                </tr>
+                <tr>
+                  <th>Tools</th>
+                  <td>{good.effort.tools.join(", ")}</td>
+                </tr>
+              </>
+            )}
             <tr>
               <th>Parts</th>
               <td>{good.parts.map((x) => `${x.label} ${x.name}`).join(", ")}</td>

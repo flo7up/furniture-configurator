@@ -1,0 +1,72 @@
+# SL - stools at the seat height of a size mark: the frame bench at the size of one seat.
+options:
+- id: SL-A
+  concept: 'Frame stool: four legs and aprons under a small solid seat'
+  structures: [ST-01]
+  connections: [CN-07, CN-11, CN-19, CN-02]
+  stock_parts: [CP-02, CP-25, CP-06, CP-07, CP-24, CP-10]
+  size_mark: 2
+  tool_tier: T1
+  pros: One seat that matches the table's size mark; rigid; a round seat has no corners to bump into
+  cons: As much drilling as a bench for a single seat
+  design:
+    name: Frame
+    tagline: Four legs and aprons under a small seat
+    generator: ST-01
+    height_from: seat
+    surface: {label: Seat, mark: S}
+    size_marks: [1, 2, 3, 4, 5, 6, 7]
+    height_overrides:
+      7:
+        label: Adult
+        table_height_mm: 750
+        seat_height_mm: 460
+        source: Chair seats 450-460 mm at a 740-760 mm table (usual furniture practice, project value)
+    controls: [size_mark, length_mm, width_mm, leg_section_mm, leg_inset_mm, top_shape, corner_radius_mm]
+    presets:
+    - {label: Square, length_mm: 320, width_mm: 320}
+    - {label: Round, length_mm: 340, width_mm: 340, top_shape: round}
+    - {label: Wide, length_mm: 420, width_mm: 320}
+    defaults:
+      top_shape: rounded
+      corner_radius_mm: 40
+      size_mark: 2
+      length_mm: 320
+      width_mm: 320
+      tier: select
+    limits:
+      length_mm: [280, 480]
+      width_mm: [260, 400]
+      corner_radius_mm: [20, 200]
+      leg_inset_mm: [0, 40]
+    leg_inset_mm: 10
+    apron_setback_mm: 6
+    edge_radius_mm: 3
+    shapes: [rectangle, rounded, round, oval]
+    roles:
+      top:
+        stock: [CP-02, CP-25]
+        thickness_mm: [20, 28]
+        kind: surface
+      legs:
+        stock: [CP-06, CP-07, CP-24]
+        section_mm: [44, 60]
+        preferred_section_mm: 44
+        kind: leg
+      aprons:
+        stock: [CP-10, CP-24]
+        height_mm: [60, 95]
+        thickness_mm: [20, 45]
+        kind: rail
+    joints:
+      leg_frame:
+        connection: CN-02
+        per: leg
+        qty: {dowel-8x35: 2}
+        keep_note: A stool's frame is too small for corner brackets, so the aprons are dowelled and glued to the legs; a dowel jig places the holes for you.
+      top_fixing:
+        connection: CN-11
+        keep_note: A solid seat swells and shrinks across its width with the seasons; the slotted angles let it move without splitting.
+      floor:
+        connection: CN-19
+        per: leg

@@ -177,11 +177,15 @@ export default function App() {
       leg_inset_mm: spec.leg_inset_mm ?? resolved?.leg_inset_mm ?? d.leg_inset_mm,
       drawers: option.controls.includes("drawers") ? (spec.drawers ?? resolved?.drawers ?? d.drawers ?? 0) : null,
       fronts: option.controls.includes("fronts") ? (spec.fronts ?? resolved?.fronts ?? d.fronts ?? []) : null,
+      columns: option.controls.includes("columns") ? (spec.columns ?? resolved?.columns ?? d.columns ?? 1) : null,
+      inside: option.controls.includes("inside") ? (spec.inside ?? resolved?.inside ?? d.inside ?? []) : null,
+      headboard: option.controls.includes("headboard") ? (spec.headboard ?? resolved?.headboard ?? d.headboard ?? false) : null,
+      finish: spec.finish ?? resolved?.finish ?? null,
       drawer_width_mm: spec.drawer_width_mm ?? null,
       drawer_height_mm: spec.drawer_height_mm ?? null,
       drawer_align: spec.drawer_align ?? null,
       drawer_insert: spec.drawer_insert ?? null,
-      compartments_mm: spec.compartments_mm ?? null,
+      compartments_mm: spec.compartments_mm ?? resolved?.compartments_mm ?? null,
       tray: option.controls.includes("tray") ? (spec.tray ?? resolved?.tray ?? d.tray ?? "none") : null,
       tray_compartments: option.controls.includes("tray")
         ? (spec.tray_compartments ?? resolved?.tray_compartments ?? d.tray_compartments ?? 0) : null,
@@ -419,6 +423,20 @@ export default function App() {
     async (id: string) => {
       if (!catalog || !values) return;
       const o = catalog.options.find((x) => x.id === id)!;
+      // styles that are different pieces (sideboard, wardrobe) start from their own sizes
+      if (catalog.products.find((p) => p.id === o.product)?.pieces) {
+        setSpec({
+          option: id, species: {}, prefs: values.prefs, finish: values.finish,
+          hardware: Object.fromEntries(
+            Object.entries(values.hardware).filter(([joint, hid]) => o.hardware?.[joint]?.includes(hid)),
+          ),
+        });
+        resetView();
+        reframe();
+        return;
+      }
+      const sameRows = o.controls.includes("shelves") && within(o, "shelves", values.shelves);
+      const cols = o.controls.includes("columns") && within(o, "columns", values.columns) ? values.columns : null;
       const kept: DesignSpec = {
         option: id,
         size_mark: values.size_mark !== null && o.size_marks.includes(values.size_mark) ? values.size_mark : null,
@@ -428,7 +446,10 @@ export default function App() {
         shelves: o.controls.includes("shelves") && within(o, "shelves", values.shelves) ? values.shelves : null,
         sit_on: o.controls.includes("sit_on") && option?.controls.includes("sit_on") ? values.sit_on : undefined,
         drawers: o.controls.includes("drawers") && within(o, "drawers", values.drawers) ? values.drawers : null,
-        fronts: o.controls.includes("fronts") && values.fronts?.length ? values.fronts : null,
+        fronts: o.controls.includes("fronts") && values.fronts?.length && (cols ?? 1) === (values.columns ?? 1) ? values.fronts : null,
+        columns: cols,
+        inside: o.controls.includes("inside") && sameRows && (cols ?? 1) === (values.columns ?? 1) ? values.inside : null,
+        finish: values.finish,
         drawer_width_mm: o.controls.includes("drawer_width_mm") ? values.drawer_width_mm : null,
         drawer_height_mm: o.controls.includes("drawer_height_mm") ? values.drawer_height_mm : null,
         drawer_align: o.controls.includes("drawer_align") ? values.drawer_align : null,
@@ -483,6 +504,7 @@ export default function App() {
       setSpec({
         option: first.id,
         prefs: values?.prefs ?? [],
+        finish: values?.finish,
         hardware: Object.fromEntries(
           Object.entries(values?.hardware ?? {}).filter(([joint, id]) => first.hardware?.[joint]?.includes(id)),
         ),
@@ -506,8 +528,8 @@ export default function App() {
   const defaultName = (r: ModelResult) =>
     r.spec?.top_shape === "round"
       ? `Round ${(product?.name ?? "design").toLowerCase()} Ø ${r.dimensions.length_mm}`
-      : `${product?.name ?? "Design"} ${r.dimensions.length_mm}×${
-          option?.product === "shelf" ? r.dimensions.height_mm : r.dimensions.width_mm
+      : `${(product?.pieces ? option?.name : product?.name) ?? "Design"} ${r.dimensions.length_mm}×${
+          option?.family === "carcass" ? r.dimensions.height_mm : r.dimensions.width_mm
         }`;
 
   const save = useCallback(() => {
@@ -672,7 +694,7 @@ export default function App() {
   const mark = catalog.size_marks.find((m) => m.size_mark === values.size_mark);
   const total = good?.purchase.totals.total;
   const okTiers = result?.tiers.filter((t) => t.ok) ?? [];
-  const pairable = option.product !== "shelf";
+  const pairable = option.family === "table" || option.family === "seat";
   // what the open toggle moves: drawers only, or doors and flaps too
   const movers = current?.movers ?? [];
   const canOpen = movers.length > 0;
@@ -682,7 +704,7 @@ export default function App() {
     ? movers.every(isLid) ? "lid" : "lid and drawers"
     : movers.some((m) => m.kind === "hinge") ? "doors, flaps and drawers" : "drawers";
   const figureSpecsFor = capture ? [] : figureSpecs(figures, catalog.size_marks, values.size_mark);
-  const pairTitle = option.product === "bench" ? "Matching table height" : "Matching seat height";
+  const pairTitle = option.family === "seat" ? "Matching table height" : "Matching seat height";
   const tabs: [Tab, string][] = [
     ["design", "Adjust"],
     ["checks", "Checks"],
@@ -733,7 +755,9 @@ export default function App() {
           status={chat.status}
           turns={chat.turns}
           busy={chat.busy}
-          onSend={(text) => chat.send(text, partOpen && selected && partName ? { id: selected, name: partName } : undefined)}
+          onSend={(text, images) =>
+            chat.send(text, partOpen && selected && partName ? { id: selected, name: partName } : undefined, images)
+          }
           about={partOpen ? partName : null}
           onClearAbout={() => setSelected(null)}
           onStop={chat.stop}
@@ -750,7 +774,7 @@ export default function App() {
             <Viewer
               ref={viewer}
               result={model}
-              product={model.product}
+              product={model.family ?? option.family}
               connections={catalog.connections}
               view={view}
               dims={dims && !capture}

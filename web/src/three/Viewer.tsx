@@ -13,8 +13,9 @@ import {
   type ReactNode,
 } from "react";
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import type { CatalogInfo, ModelResult } from "../types";
+import type { CatalogInfo, ModelResult, Vec3 } from "../types";
 import { easeInOutCubic, fitDistance, PRESET_DIRS, type CameraPreset } from "./camera";
 import { dimMid, Dimensions, dimSpecs } from "./Dimensions";
 import { figureTop, Figures, placeFigures, type FigureSpec } from "./Figures";
@@ -85,10 +86,10 @@ interface Ghost {
   label: string;
 }
 
-function ghostFor(r: ModelResult, product: string): Ghost | null {
+function ghostFor(r: ModelResult, family: string): Ghost | null {
   const L = r.dimensions.length_mm * M;
   const W = r.dimensions.width_mm * M;
-  if (product === "bench") {
+  if (family === "seat") {
     const table = r.measurements.find((m) => m.id === "table_height");
     if (!table) return null;
     const tl = Math.max(0.8, L);
@@ -98,7 +99,7 @@ function ghostFor(r: ModelResult, product: string): Ghost | null {
       label: `Table ${Math.round(table.value_mm)} mm`,
     };
   }
-  if (product === "shelf" || !r.seat_height_mm) return null;
+  if (family !== "table" || !r.seat_height_mm) return null;
   const s = 0.28;
   return {
     kind: "stool", origin: [-L / 2 - 0.32, 0, W * 0.12], height: r.seat_height_mm * M, size: [s, s],
@@ -126,6 +127,17 @@ function GhostFurniture({ g }: { g: Ghost }) {
       ))}
     </group>
   );
+}
+
+const mattressMat = new THREE.MeshStandardMaterial({
+  color: "#f1eee7", roughness: 0.95, metalness: 0, transparent: true, opacity: 0.82,
+});
+
+/** A bed's mattress, lying on the slats: not a part to build, so it is drawn soft and pale. */
+function Mattress({ m }: { m: { center: number[]; size: number[] } }) {
+  const [sx, sy, sz] = m.size.map((v) => v * M);
+  const geo = useMemo(() => new RoundedBoxGeometry(sx, sz, sy, 4, Math.min(0.04, sz / 3)), [sx, sy, sz]);
+  return <mesh geometry={geo} material={mattressMat} position={toThree(m.center as Vec3)} receiveShadow />;
 }
 
 // ---- labels projected onto an HTML layer -----------------------------------------------------------
@@ -530,6 +542,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
   const showDims = dims && assembled;
   const ghost = useMemo(() => ghostFor(result, product), [result, product]);
   const showGhost = pair && assembled && view.show === null && ghost !== null;
+  const mattress = result.layout?.mattress;
   const specs = useMemo(() => (showDims ? dimSpecs(result, product) : []), [result, product, showDims]);
   const showFigures = assembled && view.show === null && figures.length > 0;
   // The parent builds a new list each render: key on its content so the camera does not re-frame.
@@ -638,7 +651,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
     return out;
   }, [specs, showGhost, ghost, placed, view.labels, view.focus, hovered, partsById, pins]);
   const labelNodes = useRef(new Map<string, HTMLDivElement>());
-  const wallZ = product === "shelf" ? -(result.dimensions.width_mm * M) / 2 : null;
+  const wallZ = product === "carcass" ? -(result.dimensions.width_mm * M) / 2 : null;
   const span = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
 
   return (
@@ -690,7 +703,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
           enableDamping
           dampingFactor={0.09}
           minDistance={0.35}
-          maxDistance={9}
+          maxDistance={14}
           maxPolarAngle={Math.PI * 0.495}
         />
         <CameraDirector bounds={bounds} command={camera} frameKey={frameKey} instant={view.instant} insetTop={insetTop} insetBottom={insetBottom} />
@@ -718,6 +731,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
         />
         {showDims && <Dimensions specs={specs} />}
         {showGhost && ghost && <GhostFurniture g={ghost} />}
+        {mattress && assembled && view.show === null && <Mattress m={mattress} />}
         {placed.length > 0 && <Figures figures={placed} />}
         {wallZ !== null && (
           <Wall z={wallZ} width={Math.max(4, result.dimensions.length_mm * M * 5)} height={Math.max(2.6, result.dimensions.height_mm * M * 1.8)} />

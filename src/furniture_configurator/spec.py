@@ -13,7 +13,11 @@ DrawerAlign = Literal["center", "left", "right", "sides"]
 DrawerInsert = Literal["none", "two", "three", "grid"]
 TrayKind = Literal["none", "rim", "lid"]
 SHAPES: tuple[str, ...] = ("rectangle", "rounded", "round", "oval")
+# What a carcass compartment holds besides its front: nothing, loose shelves behind doors, or a clothes rail.
+INSIDE: tuple[str, ...] = ("none", "1", "2", "3", "4", "rail")
 PART_ID = r"^[a-z0-9][a-z0-9-]{0,23}$"
+# Structures whose legs can stand where a leg layout puts them: the leg-and-apron frame and screw-on legs.
+LEG_LAYOUT_GENERATORS: tuple[str, ...] = ("ST-01", "ST-02")
 
 
 class Anchor(BaseModel):
@@ -61,6 +65,18 @@ class CustomJoint(BaseModel):
     connection: str = Field(default="auto", pattern=r"^(CN-\d{2}|auto)$")
 
 
+class Repeat(BaseModel):
+    """Copies of an own part: in a ring (turned round `center_mm`, `count` in all, the part itself the first) or in
+    a row (each one `step_mm` further on). Every copy is placed, joined and checked like the part itself."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["ring", "row"] = "ring"
+    count: int = Field(ge=2, le=12)
+    center_mm: list[float] = Field(default_factory=lambda: [0.0, 0.0], min_length=2, max_length=2)
+    step_mm: list[float] = Field(default_factory=lambda: [0.0, 0.0, 0.0], min_length=3, max_length=3)
+
+
 class CustomPart(BaseModel):
     """A part the design assistant designs for this piece: a board or a length of timber from stock,
     placed by anchors so it follows the piece when its size changes, fixed with catalog connections."""
@@ -80,6 +96,46 @@ class CustomPart(BaseModel):
     corner_radius_mm: float | None = Field(default=None, ge=0)
     joints: list[CustomJoint] = Field(default_factory=list, max_length=8)
     carries: Literal["nothing", "storage", "lean", "sitting"] = "nothing"
+    # turned about the vertical axis through the box's centre (degrees, counter-clockwise seen from above): the
+    # box is given as it lies before the turn
+    yaw_deg: float = Field(default=0.0, ge=-360, le=360)
+    repeat: Repeat | None = None
+
+
+class LegLayout(BaseModel):
+    """Where the legs of a table, desk, bench or stool stand when not one at each corner.
+
+    corners: four legs, one in each corner (the style's own layout). ring: `count` legs spread evenly around
+    the top, `start_deg` turning the ring. sides: `count` legs (even) in two rows along the long edges, so a long
+    top gets legs in the middle. free: a leg centre at each of `positions_mm` ([x, y] mm from the top's centre,
+    x along the length, y towards the back), for whatever the person or the assistant has in mind.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    pattern: Literal["corners", "ring", "sides", "free"] = "corners"
+    count: int | None = Field(default=None, ge=3, le=8)
+    start_deg: float | None = Field(
+        default=None, ge=-360, le=360,
+        description="ring: where the first leg stands, degrees counter-clockwise from the right end; "
+                    "unset = the front stays open between two legs",
+    )
+    positions_mm: list[list[float]] = Field(default_factory=list, max_length=8)
+
+    @model_validator(mode="after")
+    def _fits(self) -> LegLayout:
+        if self.pattern == "ring" and self.count is None:
+            raise ValueError("a ring of legs needs a count (3 to 8)")
+        if self.pattern == "sides" and (self.count is None or self.count % 2 or self.count < 4):
+            raise ValueError("legs along the sides need an even count (4, 6 or 8)")
+        if self.pattern == "free" and (not 3 <= len(self.positions_mm) <= 8
+                                       or any(len(q) != 2 for q in self.positions_mm)):
+            raise ValueError("free legs need 3 to 8 positions, each [x, y] in mm from the top's centre")
+        return self
+
+    @property
+    def is_corners(self) -> bool:
+        return self.pattern == "corners" or (self.pattern == "sides" and self.count == 4)
 
 
 class CutoutSpec(BaseModel):
@@ -114,6 +170,9 @@ class DesignSpec(BaseModel):
     species: dict[str, str] = Field(default_factory=dict, description="Per-role species override")
     leg_section_mm: int | None = None
     leg_inset_mm: int | None = None
+    legs: LegLayout | None = Field(
+        default=None, description="Where the legs stand (framed and screw-on-leg styles); unset = one at each corner",
+    )
     drawers: int | None = Field(default=None, description="Drawers under the top, side by side at the front")
     drawer_travel_mm: int | None = Field(
         default=None,
@@ -140,6 +199,16 @@ class DesignSpec(BaseModel):
         default=None,
         description="Clear height of each shelf compartment, top to bottom; 0 = an equal share of what is left",
     )
+    columns: int | None = Field(
+        default=None, description="Carcass columns side by side, with upright dividers between them; unset = 1",
+    )
+    inside: list[str] | None = Field(
+        default=None,
+        description="What each compartment holds, top to bottom like fronts: none, 1-4 (loose shelves behind "
+                    "doors) or rail (a clothes rail)",
+    )
+    headboard: bool | None = Field(default=None, description="A bed's head panel stands up as a headboard")
+    finish: str | None = Field(default=None, description="The finish on the wood: an id from materials.yaml finishes")
     hardware: dict[str, str] = Field(
         default_factory=dict,
         description="Hardware picked per joint, e.g. {'knob': 'CN-33'}: the joint's own connection or one of its alternatives",
@@ -188,14 +257,36 @@ def with_defaults(spec: DesignSpec, cat: Catalog) -> DesignSpec:
         value = getattr(spec, name)
         return value if value is not None else d.get(name, fallback)
 
+    cols = spec.columns
+    if "columns" in t.limits:
+        cols = pick("columns", 1)
+    k = cols if cols and cols > 0 else 1
     fronts = spec.fronts  # kept for an option without fronts, so validate() can name the problem
     if "fronts" in t.controls:
         # one per compartment; when the shelf count changes, the list keeps its bottom end (drawers stay low)
         fronts = list(spec.fronts if spec.fronts is not None else d.get("fronts", []))
         n = (pick("shelves") or 2) - 1
-        fronts = (["open"] * max(0, n - len(fronts)) + fronts)[-n:] if n > 0 else []
+        fronts = pack_columns(per_column(fronts, n, k, "open"))
+    inside = spec.inside
+    if "inside" in t.controls:
+        inside = list(spec.inside if spec.inside is not None else d.get("inside", []))
+        n = (pick("shelves") or 2) - 1
+        cols_in = per_column(inside, n, k, "none")
+        if "fronts" in t.controls:
+            # what a compartment holds goes with its front: shelves behind doors, a rail behind doors or in the
+            # open. When the front changes, what no longer fits goes (validate() names unknown values).
+            cols_f = per_column(fronts, n, k, "open")
+            cols_in = [[v if v not in INSIDE or inside_fits(v, f) else "none" for v, f in zip(ci, cf)]
+                       for ci, cf in zip(cols_in, cols_f)]
+        inside = pack_columns(cols_in)
+        if all(v == "none" for v in inside):
+            inside = None
 
     comps = spec.compartments_mm
+    # a style that starts with unequal compartments (a wardrobe's hat shelf) keeps them while they still fit
+    if (comps is None and "compartments_mm" in t.controls and d.get("compartments_mm")
+            and len(d["compartments_mm"]) == (pick("shelves") or 2) - 1):
+        comps = list(d["compartments_mm"])
     if comps is not None and "shelves" in t.limits:
         # like the fronts, one per compartment; a changed shelf count keeps the bottom end
         n = (pick("shelves") or 2) - 1
@@ -205,7 +296,9 @@ def with_defaults(spec: DesignSpec, cat: Catalog) -> DesignSpec:
 
     shape = (spec.top_shape or d.get("top_shape", "rectangle")) if t.shapes else spec.top_shape
     length, width = pick("length_mm"), pick("width_mm")
-    if shape == "round" and length is not None and shape in t.shapes:
+    laid_out = (spec.legs is not None and not spec.legs.is_corners and t.generator in LEG_LAYOUT_GENERATORS
+                and bool(t.shapes))
+    if shape == "round" and length is not None and (shape in t.shapes or laid_out):
         width = length  # one size: the diameter (a style without round tops only gets the error saying so)
     radius = None
     if shape == "rounded":
@@ -222,6 +315,9 @@ def with_defaults(spec: DesignSpec, cat: Catalog) -> DesignSpec:
     return spec.model_copy(
         update={
             "fronts": fronts,
+            "columns": cols,
+            "inside": inside,
+            "headboard": bool(pick("headboard", False)) if "headboard" in t.controls else None,
             "compartments_mm": comps,
             "size_mark": pick("size_mark") if t.size_marks else None,
             "length_mm": length,
@@ -231,20 +327,57 @@ def with_defaults(spec: DesignSpec, cat: Catalog) -> DesignSpec:
             "tray": tray,
             "tray_compartments": tray_n,
             "rim_height_mm": rim_h,
-            "height_mm": pick("height_mm") if t.height_from == "free" else None,
+            # a free height: products without a size mark, and tables whose height the person chooses
+            "height_mm": pick("height_mm") if t.height_from == "free" or "height_mm" in t.limits else None,
             "shelves": pick("shelves") if "shelves" in t.limits else None,
             "drawers": (
                 pick("drawers", 0) if "drawers" in t.limits
-                else fronts.count("drawer") if "fronts" in t.controls else (spec.drawers or None)
+                else sum(c.count("drawer") for c in per_column(fronts, (pick("shelves") or 2) - 1, k, "open"))
+                if "fronts" in t.controls else (spec.drawers or None)
             ),
             "tier": pick("tier"),
             # catalog order, no repeats; unknown ids stay so validate() can name them
             "prefs": [p for p in cat.preferences if p in spec.prefs] + [p for p in spec.prefs if p not in cat.preferences],
             "leg_inset_mm": spec.leg_inset_mm if spec.leg_inset_mm is not None else t.leg_inset_mm,
+            # one leg in each corner is the style's own layout: stored as unset
+            "legs": spec.legs if spec.legs is not None and not spec.legs.is_corners else None,
             # a bench is always checked as a seat; other products only when the user says so
             "sit_on": True if t.height_from == "seat" else spec.sit_on,
         }
     )
+
+
+def inside_fits(what: str, front: str) -> bool:
+    """Whether a compartment with this front can hold `what`: a rail hangs in the open or behind doors,
+    loose shelves only behind doors (an open compartment gets more shelves instead)."""
+    if what == "none":
+        return True
+    return front in ("open", "doors") if what == "rail" else front == "doors"
+
+
+def per_column(values: list | None, rows: int, cols: int, fill):
+    """One list per carcass column (left to right), each with `rows` entries top to bottom.
+
+    `values` is either one column's list (every column gets it) or the columns one after another. A list
+    that is too short is filled at the top, one that is too long keeps its bottom end, as before columns.
+    """
+    values = list(values or [])
+    if rows <= 0:
+        return [[] for _ in range(max(1, cols))]
+    cols = max(1, cols)
+    if cols > 1 and len(values) > rows and len(values) % cols == 0:
+        size = len(values) // cols
+        chunks = [values[i * size:(i + 1) * size] for i in range(cols)]
+    else:
+        chunks = [values] * cols
+    return [([fill] * max(0, rows - len(c)) + list(c))[-rows:] for c in chunks]
+
+
+def pack_columns(columns: list[list]) -> list:
+    """The flat list a spec stores: one column's list when every column is alike, else all of them in a row."""
+    if all(c == columns[0] for c in columns):
+        return list(columns[0])
+    return [v for c in columns for v in c]
 
 
 def label(t: DesignTemplate, key: str) -> str:
@@ -256,6 +389,7 @@ def label(t: DesignTemplate, key: str) -> str:
         "drawer_width_mm": "Drawer width", "drawer_height_mm": "Drawer height", "drawer_align": "Drawer position",
         "drawer_insert": "Drawer dividers", "compartments_mm": "Compartment heights",
         "tray": "Play top", "tray_compartments": "Tray compartments", "rim_height_mm": "Rim height",
+        "columns": "Columns", "inside": "Inside", "headboard": "Headboard", "finish": "Finish",
     }
     return t.labels.get(key, defaults.get(key, key))
 
@@ -281,8 +415,18 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
     if t.size_marks and spec.size_mark not in t.size_marks:
         errors.append(f"Size mark {spec.size_mark} is not offered for {option.id} (choose {t.size_marks})")
     shape = spec.top_shape or "rectangle"
-    keys = ["length_mm", "width_mm", "height_mm", "leg_inset_mm", "shelves", "drawers"]
-    if shape != "rectangle" and shape not in t.shapes:
+    if spec.legs is not None and not spec.legs.is_corners:
+        if t.generator not in LEG_LAYOUT_GENERATORS:
+            errors.append(f"The {t.name} style ({option.id}) stands on panels, not legs: its legs cannot be laid "
+                          "out differently (a style with legs can)")
+        elif t.generator == "ST-01" and (spec.drawers or (spec.tray or "none") != "none"):
+            errors.append("Drawers and the play tray need the four corner legs (their runners and rim hang on the "
+                          "square frame): choose one at each corner, or take the drawers and the tray off")
+    keys = ["length_mm", "width_mm", "height_mm", "leg_inset_mm", "shelves", "drawers", "columns"]
+    laid_out = spec.legs is not None and not spec.legs.is_corners and t.generator in LEG_LAYOUT_GENERATORS
+    # A style leaves a shape out when its corner legs tip under it; with the legs laid out otherwise (a ring
+    # under a round top) the tip checks decide instead.
+    if shape != "rectangle" and shape not in t.shapes and not (laid_out and t.shapes):
         offered = ", ".join(t.shapes) if t.shapes else "rectangle"
         errors.append(f"The {t.name} style ({option.id}) does not offer a {shape} {t.surface.label.lower()} "
                       f"(it offers: {offered})")
@@ -305,9 +449,17 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
         if lo is None or value is None:
             continue
         if not lo <= value <= hi:
-            unit = "" if key in ("shelves", "drawers") else " mm"
+            unit = "" if key in ("shelves", "drawers", "columns") else " mm"
             errors.append(f"{label(t, key)} {value}{unit} is outside {lo}-{hi}{unit}")
-    if spec.width_mm is not None and spec.length_mm is not None and spec.width_mm > spec.length_mm:
+    finishes = [f.id for f in cat.materials.finishes]
+    if spec.finish is not None and spec.finish not in finishes:
+        errors.append(f"Unknown finish {spec.finish} (choose from {', '.join(finishes)})")
+    if spec.columns not in (None, 1) and "columns" not in t.limits:
+        errors.append(f"The {t.name} style ({option.id}) has one column only")
+    errors += _inside_errors(spec, t, option.id)
+    carcass = t.height_from == "free" and "shelves" in t.limits  # its boards run their grain as they are cut
+    if (spec.width_mm is not None and spec.length_mm is not None and spec.width_mm > spec.length_mm
+            and not carcass):
         errors.append(
             f"{label(t, 'width_mm')} must not exceed {label(t, 'length_mm').lower()} "
             "(the grain runs along the length)"
@@ -354,6 +506,33 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
     elif shop.hardware_only:
         errors.append(f"{shop.shop} sells no wood; choose a main shop")
     return errors
+
+
+def _inside_errors(spec: DesignSpec, t: DesignTemplate, oid: str) -> list[str]:
+    """What the compartments hold: only where the style offers it, and only what goes with the front."""
+    if not spec.inside or all(v == "none" for v in spec.inside):
+        return []
+    if "inside" not in t.controls:
+        return [f"The {t.name} style ({oid}) has no shelves behind doors and no clothes rail"]
+    errors: list[str] = []
+    rows = (spec.shelves or 2) - 1
+    k = spec.columns or 1
+    for col, (ins, fronts) in enumerate(zip(per_column(spec.inside, rows, k, "none"),
+                                            per_column(spec.fronts, rows, k, "open")), 1):
+        for row, (v, f) in enumerate(zip(ins, fronts), 1):
+            where = f"compartment {row}" + (f" of column {col}" if k > 1 else "")
+            if v not in INSIDE:
+                errors.append(f"Unknown content {v} for {where} (choose from {', '.join(INSIDE)})")
+            elif not inside_fits(v, f):
+                errors.append(inside_error(v, f, where))
+    return errors
+
+
+def inside_error(what: str, front: str, where: str) -> str:
+    if what == "rail":
+        return f"A clothes rail needs an open compartment or one with doors; {where} has a {front.replace('_', ' ')}"
+    return (f"Loose shelves inside go behind doors; {where} is {front.replace('_', ' ')}. "
+            "For more open shelves raise the number of shelves instead.")
 
 
 def _drawer_errors(spec: DesignSpec, t: DesignTemplate, cat: Catalog, oid: str) -> list[str]:

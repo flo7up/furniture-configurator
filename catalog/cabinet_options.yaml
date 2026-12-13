@@ -1,0 +1,346 @@
+# CB - cabinets: the shelf's carcass (ST-04) with fronts, in the proportions of a sideboard, a dresser, a
+# nightstand and a wardrobe. Columns stand side by side between upright dividers; every compartment takes a
+# front (open, doors, drawer, flap) and, behind doors, loose shelves or a clothes rail. Always anchored to the
+# wall (SF-15): storage furniture in a home with children tips when a drawer is climbed.
+#
+# The four styles share their roles, joints and front kinds (the blocks under `shared`); they differ in
+# sizes, defaults and what they start with.
+shared:
+  fronts: &fronts
+    inner_setback_mm: 70      # loose shelves behind doors sit this far back, clear of the hinges
+    reveal_mm: 3              # gap around every front (SF-02: well under 8 mm)
+    max_door_width_mm: 600    # a wider opening gets two doors
+    knob_from_edge_mm: 50     # knob centre in from the free edge of a door or flap
+    kinds:
+      open:
+        label: Open
+        pros: Everything in sight and in reach; nothing to buy
+        cons: Dust gets in, and it always looks full
+      doors:
+        label: Doors
+        joint: door_hinge
+        pros: Hide the mess; shelves or a clothes rail go behind them
+        cons: Need room in front to swing; cup holes need a drill guide
+      drawer:
+        label: Drawer
+        joint: drawer_runner
+        pros: Pulls out, so even the back is easy to reach
+        cons: Costs the most (runners); a travel stop may limit how far it opens
+      flap_down:
+        label: Flap down
+        joint: flap_down
+        pros: Opens to a small desk or serving surface
+        cons: Heavy when it falls open; needs stays to hold it level
+      flap_up:
+        label: Flap up
+        joint: flap_up
+        pros: Stays open by itself on a spring stay
+        cons: Only above a child's reach, so it cannot drop on a head
+  drawers: &drawers
+    reveal_mm: 3
+    top_space_mm: 5
+    back_space_mm: 5
+  rail: &rail
+    min_hang_mm: 900          # room under a clothes rail for shirts and jackets (FR-10, a note below it)
+    min_depth_mm: 500         # a hanger is about 450 mm wide
+  roles: &roles
+    sides:
+      stock: [CP-01, CP-25]
+      thickness_mm: [18, 20]
+      kind: panel
+      tier_role: top
+    shelves:
+      stock: [CP-01, CP-25]
+      thickness_mm: [18, 20]
+      kind: shelf
+      tier_role: top
+    rails:
+      stock: [CP-01, CP-25]
+      thickness_mm: [18, 20]
+      kind: rail
+      tier_role: top
+    fronts:
+      stock: [CP-01, CP-25]
+      thickness_mm: [18, 20]
+      kind: front
+      tier_role: top
+    drawer_box:
+      stock: [CP-01, CP-25]
+      thickness_mm: [18, 20]
+      kind: drawer
+      tier_role: top
+    drawer_bottoms:
+      stock: [CP-32]
+      thickness_mm: [6, 6]
+      kind: drawer
+      species: [Buche]
+    runners:
+      stock: [CP-34]
+      kind: rail
+      species: [Buche]
+  joints: &joints
+    fixed_shelf:
+      connection: CN-02
+      keep_note: Dowels hold the fixed shelves square and strong; a dowel jig places the holes for you.
+    rail:
+      connection: CN-02
+      qty: {dowel-8x35: 2}
+      keep_note: Dowels hold the back rails; a dowel jig places the holes for you.
+    divider:
+      connection: CN-02
+      keep_note: Dowels hold the dividers upright between the top and the bottom shelf; a dowel jig places the holes for you.
+    loose_shelf:
+      connection: CN-20
+      keep_note: >-
+        Loose shelves sit on 5 mm steel pins, so spare rows of holes let you move them later. Wooden pins need
+        8 mm holes, and an empty 8 mm hole can trap a small finger (SF-01).
+    wall:
+      connection: CN-21
+      keep_note: >-
+        The wall anchor stops the piece tipping onto a child (SF-15), so it always stays. A masonry wall needs a
+        hammer drill for the plug hole: borrow one or ask a helper for that one step.
+    floor:
+      connection: CN-19
+    clothes_rail:
+      connection: CN-44
+      keep_note: A clothes rail carries a row of heavy coats; only a steel tube does that over this width.
+    drawer_runner:
+      connection: CN-22
+    drawer_box:
+      connection: CN-02
+      qty: {dowel-8x35: 2}
+      keep_note: Dowels keep the drawer box square and strong; a dowel jig places the holes for you.
+    drawer_bottom:
+      connection: CN-01
+      qty: {wood-screw-4x16: 6}
+    knob:
+      connection: CN-23
+    drawer_stop:
+      connection: CN-24
+    door_hinge:
+      connection: CN-26
+      keep_note: >-
+        Doors hang on cup hinges: no wooden hinge holds a door this well. The 35 mm cup holes need a drill with a
+        drill guide or drill stand; borrow one or ask a helper for those holes.
+    flap_down:
+      connection: CN-27
+      keep_note: >-
+        A flap that opens down needs a metal piano hinge and stays to hold it level; wood alone cannot carry it
+        open.
+    flap_up:
+      connection: CN-28
+      keep_note: >-
+        A flap that opens up hangs on cup hinges and a spring stay. The cup holes need a drill with a drill guide
+        or drill stand; borrow one or ask a helper for those holes.
+  alternatives: &alternatives
+    door_hinge:
+    - connection: CN-39
+    loose_shelf:
+    - connection: CN-38
+    - connection: CN-40
+    wall:
+    - connection: CN-42
+    knob:
+    - connection: CN-32
+    - connection: CN-33
+    - connection: CN-34
+    - connection: CN-35
+    - connection: CN-36
+    - connection: CN-37
+    drawer_runner:
+    - connection: CN-25
+    - connection: CN-41
+  connections: &connections [CN-01, CN-02, CN-19, CN-20, CN-21, CN-22, CN-23, CN-24, CN-25, CN-26, CN-27, CN-28, CN-32, CN-33, CN-34, CN-35, CN-36, CN-37, CN-38, CN-39, CN-40, CN-41, CN-42, CN-44]
+  stock_parts: &stock_parts [CP-01, CP-25, CP-31, CP-32, CP-33, CP-34, CP-35, CP-36, CP-37, CP-38, CP-39, CP-53, CP-54]
+  labels: &labels
+    length_mm: Width
+    width_mm: Depth
+    height_mm: Height
+    fronts: Fronts
+
+options:
+- id: CB-A
+  concept: 'Sideboard: a low, wide cabinet in two or three columns, doors with a shelf behind them'
+  structures: [ST-04]
+  connections: *connections
+  stock_parts: *stock_parts
+  size_mark: 4
+  tool_tier: T1
+  pros: A lot of closed storage at hand height; the top is a surface to put things on
+  cons: Many doors mean many cup holes; needs a free wall to stand against
+  design:
+    name: Sideboard
+    tagline: Low and wide, doors with shelves behind them
+    generator: ST-04
+    height_from: free
+    size_marks: []
+    controls: [length_mm, height_mm, width_mm, columns, shelves, fronts, inside, compartments_mm, drawer_insert]
+    labels: *labels
+    presets:
+    - {label: Three doors, length_mm: 1500, width_mm: 400, height_mm: 760, columns: 3, shelves: 2, fronts: [doors], inside: ['1']}
+    - {label: Two doors, length_mm: 1000, width_mm: 400, height_mm: 760, columns: 2, shelves: 2, fronts: [doors], inside: ['1']}
+    - {label: Drawers on top, length_mm: 1500, width_mm: 450, height_mm: 800, columns: 3, shelves: 3, fronts: [drawer, doors], inside: [none, '1'], compartments_mm: [160, 0]}
+    - {label: Open middle, length_mm: 1600, width_mm: 400, height_mm: 700, columns: 3, shelves: 2, fronts: [doors, open, doors], inside: ['1', none, '1']}
+    defaults:
+      length_mm: 1500
+      width_mm: 400
+      height_mm: 760
+      columns: 3
+      shelves: 2
+      fronts: [doors]
+      inside: ['1']
+      tier: select
+    limits:
+      length_mm: [600, 1800]
+      width_mm: [300, 500]
+      height_mm: [450, 1000]
+      shelves: [2, 4]
+      columns: [1, 3]
+    leg_inset_mm: 0
+    edge_radius_mm: 3
+    params: &params
+      bottom_clearance_mm: 100   # the bottom shelf sits on the back rail and the feet, clear of the floor
+      rail_height_mm: 100        # the cutting service's narrowest piece is 100 mm
+      pins_per_shelf: 4
+      min_gap_mm: 150
+      min_inner_gap_mm: 100      # between loose shelves behind doors
+      min_column_mm: 250         # clear width of a column
+      loose_clearance_mm: 1
+      anchor_from_side_mm: 120
+      plinth_setback_mm: 30      # the feet under the dividers start this far behind the front edge
+      dowel_stagger_mm: 32       # dowels into the two faces of a divider sit this far apart
+      hinge_stagger_mm: 48       # hinge plates on the two faces of a divider sit this far apart
+      rail: *rail
+      fronts: *fronts
+      drawers: *drawers
+    roles: *roles
+    joints: *joints
+    alternatives: *alternatives
+
+- id: CB-B
+  concept: 'Dresser: drawers one above the other, in one or two columns'
+  structures: [ST-04]
+  connections: *connections
+  stock_parts: *stock_parts
+  size_mark: 4
+  tool_tier: T1
+  pros: Everything folded and in reach; drawers pull out all the way
+  cons: The most runners to buy and fit; every drawer box is five parts
+  design:
+    name: Dresser
+    tagline: Drawers one above the other
+    generator: ST-04
+    height_from: free
+    size_marks: []
+    controls: [length_mm, height_mm, width_mm, columns, shelves, fronts, inside, compartments_mm, drawer_insert]
+    labels: *labels
+    presets:
+    - {label: Three drawers, length_mm: 800, width_mm: 450, height_mm: 700, columns: 1, shelves: 4, fronts: [drawer, drawer, drawer]}
+    - {label: Four drawers, length_mm: 800, width_mm: 450, height_mm: 900, columns: 1, shelves: 5, fronts: [drawer, drawer, drawer, drawer]}
+    - {label: Wide, length_mm: 1200, width_mm: 450, height_mm: 800, columns: 2, shelves: 4, fronts: [drawer, drawer, drawer]}
+    - {label: Changing table, length_mm: 900, width_mm: 500, height_mm: 900, columns: 1, shelves: 4, fronts: [open, drawer, drawer]}
+    defaults:
+      length_mm: 800
+      width_mm: 450
+      height_mm: 900
+      columns: 1
+      shelves: 5
+      fronts: [drawer, drawer, drawer, drawer]
+      tier: select
+    limits:
+      length_mm: [500, 1400]
+      width_mm: [350, 500]
+      height_mm: [500, 1200]
+      shelves: [2, 7]
+      columns: [1, 2]
+    leg_inset_mm: 0
+    edge_radius_mm: 3
+    params: *params
+    roles: *roles
+    joints: *joints
+    alternatives: *alternatives
+
+- id: CB-C
+  concept: 'Nightstand: a small cabinet beside the bed with a drawer and an open compartment'
+  structures: [ST-04]
+  connections: *connections
+  stock_parts: *stock_parts
+  size_mark: 4
+  tool_tier: T1
+  pros: Small, so it is a good first cabinet; a drawer for the small things, a shelf for the book
+  cons: Still needs the wall anchor, like every cabinet here
+  design:
+    name: Nightstand
+    tagline: A drawer and an open compartment beside the bed
+    generator: ST-04
+    height_from: free
+    size_marks: []
+    controls: [length_mm, height_mm, width_mm, shelves, fronts, inside, compartments_mm, drawer_insert]
+    labels: *labels
+    presets:
+    - {label: Drawer and shelf, length_mm: 450, width_mm: 400, height_mm: 550, shelves: 3, fronts: [drawer, open]}
+    - {label: Two drawers, length_mm: 450, width_mm: 400, height_mm: 550, shelves: 3, fronts: [drawer, drawer]}
+    - {label: With a door, length_mm: 450, width_mm: 400, height_mm: 600, shelves: 3, fronts: [open, doors]}
+    defaults:
+      length_mm: 450
+      width_mm: 400
+      height_mm: 550
+      shelves: 3
+      fronts: [drawer, open]
+      tier: select
+    limits:
+      length_mm: [350, 600]
+      width_mm: [300, 450]
+      height_mm: [400, 700]
+      shelves: [2, 4]
+    leg_inset_mm: 0
+    edge_radius_mm: 3
+    params: *params
+    roles: *roles
+    joints: *joints
+    alternatives: *alternatives
+
+- id: CB-D
+  concept: 'Wardrobe: a tall cabinet with a clothes rail behind doors and a shelf above it'
+  structures: [ST-04]
+  connections: *connections
+  stock_parts: *stock_parts
+  size_mark: 4
+  tool_tier: T1
+  pros: Hanging space and shelves behind doors; columns can be fitted out differently
+  cons: Large panels to carry and glue up; needs two people and a high ceiling to stand it up
+  design:
+    name: Wardrobe
+    tagline: A clothes rail behind doors, a shelf above
+    generator: ST-04
+    height_from: free
+    size_marks: []
+    controls: [length_mm, height_mm, width_mm, columns, shelves, fronts, inside, compartments_mm, drawer_insert]
+    labels: *labels
+    presets:
+    - {label: Two doors, length_mm: 1000, width_mm: 580, height_mm: 1900, columns: 2, shelves: 3, fronts: [doors, doors], inside: [none, rail], compartments_mm: [350, 0]}
+    - {label: One door, length_mm: 600, width_mm: 580, height_mm: 1900, columns: 1, shelves: 3, fronts: [doors, doors], inside: [none, rail], compartments_mm: [350, 0]}
+    - {label: Rail and shelves, length_mm: 1500, width_mm: 580, height_mm: 1900, columns: 3, shelves: 3, fronts: [doors, doors], inside: [none, rail, none, rail, none, '4'], compartments_mm: [350, 0]}
+    - {label: Child's wardrobe, length_mm: 900, width_mm: 500, height_mm: 1500, columns: 2, shelves: 3, fronts: [doors, doors, open, doors], inside: [none, rail, none, '3'], compartments_mm: [300, 0]}
+    defaults:
+      length_mm: 1000
+      width_mm: 580
+      height_mm: 1900
+      columns: 2
+      shelves: 3
+      fronts: [doors, doors]
+      inside: [none, rail]
+      compartments_mm: [350, 0]
+      tier: essential
+    limits:
+      length_mm: [500, 1800]
+      width_mm: [450, 600]
+      height_mm: [1200, 2100]
+      shelves: [2, 6]
+      columns: [1, 3]
+    leg_inset_mm: 0
+    edge_radius_mm: 3
+    params: *params
+    roles: *roles
+    joints: *joints
+    alternatives: *alternatives

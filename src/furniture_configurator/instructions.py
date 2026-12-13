@@ -165,9 +165,32 @@ class _Manual:
         ]
 
     def oil(self, extra: list[str] | None = None) -> Step:
-        fin = self.cat.materials.finish
+        fin = self.cat.materials.chosen_finish(self.ctx.spec.finish)
         oil = next((ln for ln in self.buy.lines if ln.kind == "finish"), None)
         product = oil.name if oil else self.cat.stock_parts[fin.stock].item
+        if getattr(fin, "colour", None):
+            return Step(
+                id="oil",
+                title="Prime and paint all parts",
+                summary="Painting before assembly reaches every face and keeps paint out of the joints.",
+                items=[
+                    *([("Prime the bare wood with a water-based wood primer and let it dry; on spruce or pine dab a knot "
+                        "primer on every knot first, or the resin shows through the paint later.")]
+                      if getattr(fin, "primer", False) else []),
+                    "Sand lightly with 240 grit and wipe off the dust.",
+                    (f"Roll or brush on {fin.coats} thin coats of {product}"
+                     + (", mixed to your tone at the colour centre" if getattr(fin, "mixed", False) else "")
+                     + "; sand lightly between coats."),
+                    "Mask the faces that get glue, and keep paint out of the dowel and bolt holes: glue does not hold on paint.",
+                    f"Use only a paint declared to EN 71-3 (SF-13) and let it cure fully, as the can says, before anyone uses the {self.noun}.",
+                    *(extra or []),
+                ],
+                tools=["Foam roller and brush", "Sandpaper 240 grit", "Masking tape", "Gloves"],
+                rules=["SF-13"],
+                show=self.every,
+                focus=self.every,
+                explode=1.0,
+            )
         return Step(
             id="oil",
             title="Oil all parts",
@@ -249,6 +272,8 @@ class _Manual:
     # ---- per structure -----------------------------------------------------------------------------
 
     def frame(self) -> list[Step]:
+        if "ring" in self.asm.analysis:
+            return self.ring_frame()
         asm, cat = self.asm, self.cat
         legs = asm.parts_by_role("legs")
         aprons = asm.parts_by_role("aprons")
@@ -798,6 +823,142 @@ class _Manual:
         )
         return step
 
+    def _leg_marks(self) -> str:
+        """Where each leg centre goes on the top's underside, from the two centre lines (laid-out legs)."""
+        out = []
+        for leg in sorted(self.asm.parts_by_role("legs"), key=lambda p: int(p.label[1:]) if p.label[1:].isdigit() else 0):
+            x, y = leg.center[0], leg.center[1]
+            # the top lies face down: its left and right swap, front and back stay
+            lr = "left" if x > 0 else "right"
+            fb = "back" if y > 0 else "front"
+            along = "on the long centre line" if abs(y) < 1 else f"{mm(abs(y))} to the {fb}"
+            across = "on the short centre line" if abs(x) < 1 else f"{mm(abs(x))} {lr}"
+            out.append(f"{leg.label} {across}, {along}")
+        return "; ".join(out)
+
+    def ring_frame(self) -> list[Step]:
+        """A frame whose legs stand in a ring (generators/st01_ring.py): aprons with ends sawn at an angle,
+        glued with dowels on a full-size layout drawn on the top's underside, closed with a strap."""
+        asm, cat = self.asm, self.cat
+        legs = asm.parts_by_role("legs")
+        aprons = asm.parts_by_role("aprons")
+        dowels = asm.joints_by_kind("leg_frame")
+        angles = asm.joints_by_kind("top_fixing")
+        glides = asm.joints_by_kind("floor")
+        ring = asm.analysis["ring"]
+        cn = cat.connections[dowels[0].connection]
+        dowel = next(h for h in dowels[0].hardware if not h.consumable)
+        hole = cn.params.get("holes", [{}])[0]
+        heights = dowels[0].params.get("dowels_from_top_mm", [])
+        n = len(legs)
+        angled = [r for r in ring if max(r["end_cuts_deg"]) > 0.5]
+        steps = self.start()
+        if angled:
+            cuts = []
+            for r in ring:
+                a = asm.part(r["apron"])
+                c1, c2 = r["end_cuts_deg"]
+                cuts.append(f"{a.label}: {mm(a.length_mm)} along its outside face, both ends sawn off square, "
+                            f"{c1:.0f} and {c2:.0f} degrees")
+            steps.append(Step(
+                id="end-cuts",
+                title="Saw the apron ends at their angle",
+                summary=(f"The {n} legs stand in a ring, so each apron meets its legs a little off square. Sawing the "
+                         "ends to that angle closes every joint."),
+                items=[
+                    ("Set a sliding bevel to the angle and draw it across the apron's top edge at each end, the long "
+                     "side of the apron on the outside of the ring."),
+                    *cuts,
+                    "Saw on the line in a mitre box or with a mitre saw; sand the end flat but keep the angle.",
+                ],
+                tools=["Mitre box or mitre saw", "Sliding bevel", "Tape measure", "Pencil"],
+                show=[a.id for a in aprons],
+                focus=[a.id for a in aprons],
+                explode=1.0,
+            ))
+        marks = self._leg_marks()
+        lines = []
+        for a in aprons:
+            mine = [j for j in angles if j.parts[0] == a.id]
+            if not mine:
+                continue
+            ux, uy = math.cos(math.radians(a.yaw_deg)), math.sin(math.radians(a.yaw_deg))
+            start = -a.size[0] / 2
+            marks_a = ", ".join(mm((j.position[0] - a.center[0]) * ux + (j.position[1] - a.center[1]) * uy - start)
+                                for j in mine)
+            lines.append(f"{a.label}: {marks_a}")
+        steps += [
+            Step(
+                id="layout",
+                title="Draw the legs on the top's underside",
+                summary="A full-size drawing on the top is the jig the frame is glued on, so every leg lands where it should.",
+                items=[
+                    f"Lay the {self.surface} face down on a blanket and draw both centre lines across its underside.",
+                    f"Mark each leg centre from the middle: {marks}.",
+                    (f"Draw each leg's {mm(legs[0].width_mm)} square around its mark, turned as in the 3D view, and "
+                     "join neighbouring squares with the aprons' outer lines."),
+                ],
+                tools=["Tape measure", "Long ruler or straight board", "Square", "Pencil"],
+                show=["top", *[p.id for p in legs]],
+                focus=[p.id for p in legs],
+                explode=0.0,
+            ),
+            Step(
+                id="dowel-holes",
+                title="Drill the dowel holes, mark the angles",
+                summary=f"Every apron end joins its leg with {dowel.qty} glued wooden dowels, drilled square into the leg face.",
+                items=[
+                    (f"On each apron end, mark {dowel.qty} hole centres on the middle of its thickness, "
+                     + " and ".join(mm(h) for h in heights) + " below its top edge, and drill square to the sawn end."),
+                    ("Stand each leg on its square of the drawing, hold the apron against it on its line and mark where "
+                     "the apron's middle meets the leg face; mark the same heights there from the leg's top end."),
+                    (f"Drill {hole.get('d_mm', 8)} mm holes {hole.get('depth_mm', 19)} mm deep with the dowel jig. "
+                     "A strip of tape on the drill marks the depth."),
+                    "Mark where the slotted angles go, on each apron's inside face at the top edge, from the end at "
+                    "the lower leg number: " + "; ".join(lines) + ".",
+                ],
+                tools=["Drill/driver", "Dowel jig", f"Wood drill {hole.get('d_mm', 8)} mm with depth stop", "Pencil"],
+                show=[p.id for p in legs + aprons],
+                focus=[p.id for p in legs + aprons],
+                joints=[j.id for j in dowels],
+                explode=0.6,
+            ),
+            self.oil(extra=["Keep oil off the apron ends and the leg faces they meet: glue needs bare wood."]),
+            Step(
+                id="frame",
+                title="Glue the ring of legs and aprons",
+                summary="All joints close at once with a strap around the legs; the drawing keeps the ring true.",
+                items=[
+                    ("Dry-fit first on the drawing: legs upside down on their squares, aprons between them, dowels "
+                     "in without glue. Every joint should close; then take it apart."),
+                    ("Glue all the holes and apron ends, put the ring together on the drawing and pull a ratchet strap "
+                     "around the legs at apron height until every joint is closed."),
+                    ("Check each leg centre sits on its mark: the legs stand "
+                     + ", ".join(f"{mm(r['leg_centres_mm'])}" for r in ring[:3])
+                     + (" ..." if len(ring) > 3 else "") + " apart, centre to centre, around the ring."),
+                    "Wipe off squeeze-out with a damp cloth and let the glue set as the bottle says.",
+                ],
+                tools=["Ratchet strap or band clamp", "Rubber mallet", "Damp cloth", "Tape measure"],
+                hardware=_hardware(dowels),
+                show=["top", *[p.id for p in legs + aprons]],
+                focus=[p.id for p in legs + aprons],
+                joints=[j.id for j in dowels],
+                explode=0.0,
+            ),
+        ]
+        step = self.angles_on(angles, [a.id for a in aprons],
+                              "The frame already stands on its drawing, so it is centred: leave it there.")
+        step.items = [i for i in step.items if not i.startswith("Lay the")]
+        step.items.insert(
+            0,
+            f"Screw a slotted angle to the inside face of each apron at the marks, its top flush with the apron's top "
+            f"edge, with one {_screw(cat, angles)} screw through the round hole.",
+        )
+        steps.append(step)
+        level = f"All {n} legs must touch a flat floor; a felt glide evens out a small gap."
+        steps.append(self.finish(glides, extra=[level], rules=[]))
+        return steps
+
     def direct_legs(self) -> list[Step]:
         asm, cat = self.asm, self.cat
         legs = asm.parts_by_role("legs")
@@ -836,6 +997,9 @@ class _Manual:
                 items=[
                     f"Lay the {self.surface} face down on a blanket.",
                     (
+                        f"Draw both centre lines across the {self.surface} and mark each leg centre from the middle: "
+                        f"{self._leg_marks()}."
+                    ) if "legs" in asm.analysis else (
                         f"Mark each leg centre {mm(p0['from_short_edge_mm'])} from the short edge and "
                         f"{mm(p0['from_long_edge_mm'])} from the long edge."
                     ) if top.outline is None or top.outline.shape == "rectangle" else (
@@ -843,7 +1007,10 @@ class _Manual:
                         f"{mm(p0['from_center_mm'][0])} along the long line and {mm(p0['from_center_mm'][1])} "
                         "across from the middle, one in each quarter."
                     ),
-                    f"Centre a plate on each mark with its long side ({mm(p0['plate_size_mm'][0])}) along the {self.noun}'s length.",
+                    f"Centre a plate on each mark with its long side ({mm(p0['plate_size_mm'][0])}) along the {self.noun}'s length."
+                    if "legs" not in asm.analysis else
+                    (f"Centre a plate on each mark with its long side ({mm(p0['plate_size_mm'][0])}) along the nearest "
+                     f"edge of the {self.surface}, so the plate stays well inside it."),
                     (
                         f"Pre-drill and fix each plate with 4 {_screw(cat, plates)} screws; the {mm(top.thickness_mm)} "
                         f"{self.surface} leaves wood above every screw tip (SF-12)."
@@ -863,7 +1030,9 @@ class _Manual:
                 summary="Hand-tight is enough; the leg end must sit flat on the plate.",
                 items=[
                     "Screw each leg into its plate by hand until the end sits flat.",
-                    f"Turn it back a little if needed so the leg faces run parallel to the {self.noun}'s edges.",
+                    f"Turn it back a little if needed so the leg faces run parallel to the {self.noun}'s edges."
+                    if "legs" not in asm.analysis else
+                    "Turn it back a little if needed so one face of each leg looks to the middle, as in the 3D view.",
                 ],
                 show=self.every,
                 focus=[p.id for p in legs],
@@ -977,6 +1146,173 @@ class _Manual:
         ]
         return steps
 
+    def bed(self) -> list[Step]:
+        """A panel bed: bolt holes, ledgers on the rails, oil, bolt the frame, centre beam, slats."""
+        asm, cat = self.asm, self.cat
+        b = asm.analysis["bed"]
+        head, foot = asm.part("end-1"), asm.part("end-2")
+        rails = asm.parts_by_role("rails")
+        ledgers = asm.parts_by_role("ledgers")
+        slats = asm.parts_by_role("slats")
+        bolts = asm.joints_by_kind("rail_end")
+        led = asm.joints_by_kind("ledger")
+        slat_j = asm.joints_by_kind("slat")
+        angles = asm.joints_by_kind("beam_end")
+        glides = asm.joints_by_kind("floor")
+        pp = cat.connections[bolts[0].connection].params
+        lp = cat.connections[led[0].connection].params
+        b0, l0, s0 = bolts[0].params, led[0].params, slat_j[0].params
+        te = head.thickness_mm
+        from_floor = " and ".join(mm(v) for v in b0["from_floor_mm"])
+        into_rail = pp.get("bolt_len_mm", 100) - te
+        frame_ids = [head.id, foot.id] + [r.id for r in rails]
+        rail_ids = [r.id for r in rails] + [x.id for x in ledgers]
+        beam = b.get("beam")
+        steps = self.start()
+        steps += [
+            Step(
+                id="drill",
+                title="Drill the connector bolt holes",
+                summary="Two bolts at each corner pull the side rails tight against the head and foot panels.",
+                items=[
+                    (
+                        f"On the inside face of the head and the foot panel, mark where the side rails meet them: "
+                        f"flush with the panels' side edges, the rails' top edge {mm(b0['from_floor_mm'][1] + b0['from_top_edge_mm'][0])} "
+                        f"above the floor (the foot panel's top edge)."
+                    ),
+                    (
+                        f"Drill two {pp.get('bolt_bore_mm', 7)} mm holes through each panel for each rail: "
+                        f"{mm(b0['from_panel_edge_mm'])} in from the side edge, {from_floor} above the floor."
+                    ),
+                    (
+                        f"Clamp a rail in place against the panel and drill on through the same holes, "
+                        f"{mm(into_rail)} deep into the rail's end. Do this at all four corners and number them."
+                    ),
+                    (
+                        f"From each rail's inside face, drill a {pp.get('cross_bore_mm', 10)} mm hole "
+                        f"{mm(pp.get('cross_from_end_mm', 55))} from the end so it meets each bolt hole. "
+                        "Follow the fitting's leaflet if its sizes differ."
+                    ),
+                ],
+                tools=["Drill/driver", f"Wood drills {pp.get('bolt_bore_mm', 7)} and {pp.get('cross_bore_mm', 10)} mm",
+                       "Square", "Clamps", "Depth stop or tape"],
+                show=frame_ids, focus=frame_ids, joints=[j.id for j in bolts], explode=0.6,
+            ),
+            Step(
+                id="ledgers",
+                title="Glue and screw the ledger strips to the side rails",
+                summary="The slats lie on these strips, so they carry everyone on the bed.",
+                items=[
+                    (
+                        f"Draw a line along the inside face of each side rail, {mm(l0['top_below_rail_mm'])} below its top edge. "
+                        f"The ledger's top edge goes on this line; it starts {mm(l0['from_rail_end_mm'])} from each end of the rail, "
+                        "clear of the cross holes."
+                    ),
+                    (
+                        f"Drill {l0['count']} {lp.get('clearance_hole_mm', 4.5)} mm holes through each ledger's wide face, "
+                        f"about every {mm((ledgers[0].length_mm - 2 * lp.get('end_distance_mm', 50)) / (l0['count'] - 1))}, "
+                        f"the first and last {mm(lp.get('end_distance_mm', 50))} from the ends, and countersink them."
+                    ),
+                    ("Spread glue on the ledger's back, clamp it on the line and screw it down with "
+                     f"{_screw(cat, led)} screws. Wipe off the glue that squeezes out."),
+                    "Both ledgers must sit at the same height: measure from the rails' top edges at both ends.",
+                ],
+                tools=["Drill/driver", f"Wood drill {lp.get('clearance_hole_mm', 4.5)} mm", "Countersink", "Clamps", "Tape measure"],
+                hardware=_hardware(led),
+                show=rail_ids, focus=[x.id for x in ledgers], joints=[j.id for j in led], explode=0.5,
+            ),
+            self.oil(["The slats need no oil; sand their edges so they cannot mark the mattress."]),
+            Step(
+                id="frame",
+                title="Bolt the side rails between the head and the foot panel",
+                summary="Do this in the room the bed will stand in. The bolts come out again for a move.",
+                items=[
+                    "Stand the head panel against a wall, with a helper holding it. The ledgers face inwards.",
+                    "Drop a cross dowel into each cross hole with its slot lined up with the bolt hole.",
+                    "Push the bolts through the panel into the cross dowels of both rails and tighten them by hand.",
+                    "Bolt the foot panel to the other ends the same way, then tighten all eight bolts with the Allen key.",
+                    (f"Check: the frame is {mm(b['inside_mm'][0])} long and {mm(b['inside_mm'][1])} wide inside, "
+                     "and both diagonals measure the same."),
+                ],
+                tools=["Allen key (comes with the bolts)", "Tape measure"],
+                hardware=_hardware(bolts),
+                show=frame_ids + [x.id for x in ledgers], focus=frame_ids, joints=[j.id for j in bolts], explode=0.0,
+            ),
+        ]
+        if beam:
+            a0 = next(j for j in angles if not j.params.get("foot"))
+            feet = [p for p in asm.parts if p.id.startswith("beam-foot")]
+            items = [
+                (
+                    f"The centre beam runs from the head to the foot panel in the middle of the bed, its top "
+                    f"{mm(a0.params['beam_top_from_floor_mm'])} above the floor: level with the ledgers' top edges."
+                ),
+                "Screw two steel angles to each end of the beam, one on each side, flush with the end.",
+            ]
+            if feet:
+                at = ", ".join(mm(f.center[0] + asm.part("beam").length_mm / 2) for f in feet)
+                items.append(
+                    f"Screw {'the foot' if len(feet) == 1 else f'the {len(feet)} feet'} ({mm(feet[0].length_mm)} long) under the "
+                    f"beam, {at} from its head end, each with a steel angle on two sides, and tap a felt glide under each."
+                )
+            items += [
+                ("Hold the beam between the panels, check its height with a slat laid across both ledgers, and screw "
+                 "the angles to the panels."),
+            ]
+            steps.append(
+                Step(
+                    id="beam",
+                    title="Fit the centre beam",
+                    summary="Under a wide mattress the slats would bend too far; the beam carries them in the middle.",
+                    items=items,
+                    tools=["Drill/driver", "Wood drill 3 mm", "Tape measure"],
+                    hardware=_hardware(angles),
+                    show=frame_ids + [x.id for x in ledgers] + [p.id for p in asm.parts_by_role("beam")],
+                    focus=[p.id for p in asm.parts_by_role("beam")], joints=[j.id for j in angles], explode=0.0,
+                )
+            )
+        steps += [
+            Step(
+                id="slats",
+                title=f"Lay and screw the {len(slats)} slats",
+                summary="One screw at each end keeps a slat in place; the gaps let the mattress breathe.",
+                items=[
+                    "Lay the first slat at the head end of the ledgers and the last at the foot end.",
+                    (
+                        f"Space the others evenly: {mm(s0['gap_mm'])} between two slats. A scrap of wood cut to that "
+                        "width makes a quick spacer."
+                    ),
+                    (
+                        f"Drill a {lp.get('clearance_hole_mm', 4.5)} mm hole through each end of each slat over the middle of "
+                        f"the ledger, countersink it, and screw the slat down with a {_screw(cat, slat_j)} screw. "
+                        "The screw heads must sit below the surface."
+                    ),
+                    *(["The slats lie on the centre beam without screws."] if beam else []),
+                ],
+                tools=["Drill/driver", f"Wood drill {lp.get('clearance_hole_mm', 4.5)} mm", "Countersink"],
+                hardware=_hardware(slat_j),
+                show=self.every, focus=[x.id for x in slats], joints=[j.id for j in slat_j], explode=0.0,
+            ),
+            Step(
+                id="finish",
+                title="Glides, mattress, final check",
+                summary="The glides go on before the frame is bolted if you cannot lift it afterwards.",
+                items=[
+                    "Tap felt glides under the head and the foot panel" + (" and under the beam's feet." if beam and beam.get("feet") else "."),
+                    "Sit down on the slats in the middle and at the edges: nothing should creak, crack or shift.",
+                    f"Lay the mattress in: it sits {mm(asm.part('rail-1').center[2] + rails[0].width_mm / 2 - b['slat_top_mm'])} deep between the rails, so it cannot slide.",
+                    "Re-tighten the connector bolts after two weeks and then every few months (SF-14).",
+                    "A bed for a child under six: add a guard rail on any side that is not against a wall. This design has none.",
+                    self.checked(),
+                ],
+                tools=["Hammer", "Allen key"],
+                rules=["SF-14"],
+                hardware=_hardware(glides),
+                show=self.every, joints=[j.id for j in glides], explode=0.0,
+            ),
+        ]
+        return steps
+
     def shelf(self) -> list[Step]:
         asm, cat = self.asm, self.cat
         a = asm.analysis
@@ -991,6 +1327,8 @@ class _Manual:
         cn_dowel = cat.connections[fixed_j[0].connection]
         cn_pin = cat.connections[pins[0].connection] if pins else None
         hole = cn_dowel.params.get("holes", [{}])[0]
+        inner = [p for p in shelves if p.id.startswith("inner-")]  # loose shelves behind doors
+        shelves = [p for p in shelves if p not in inner]
         top_shelf, bottom_shelf = shelves[0], shelves[-1]
         fixed_ids = a.get("fixed_shelves") or [top_shelf.id, bottom_shelf.id]
         fixed_shelves = [p for p in shelves if p.id in fixed_ids]
@@ -998,21 +1336,59 @@ class _Manual:
         fronts = a.get("fronts", [])
         tsh = top_shelf.thickness_mm
         h = asm.height_mm
+        dividers = [p for p in sides if p.id.startswith("divider-")]
+        feet = [p for p in rails if p.id.startswith("foot-")]
+        sides = [p for p in sides if p not in dividers]
+        rails = [p for p in rails if p not in feet]
+        div_j = asm.joints_by_kind("divider")
+        piece = self.noun
         foot = sides[0].center[2] - sides[0].length_mm / 2  # bottom end of the sides above the floor
         from_front = ", ".join(mm(v) for v in fixed_j[0].params["dowels_from_front_mm"])
         rail_from_top = ", ".join(mm(v) for v in rail_j[0].params["dowels_from_top_mm"])
-        carcass = [p.id for p in sides] + fixed_ids + [r.id for r in rails]
+        carcass = [p.id for p in sides + dividers + feet] + fixed_ids + [r.id for r in rails]
         diag = math.hypot(asm.length_mm - sides[0].thickness_mm, h - bottom_shelf.center[2])
         if fronts:
             self.around, self.gap_where = "the sides and shelves", "all round"
             self.over, self.carrier = "the shelf above", "side"
+        # fixed shelves between the top and the bottom one: one line per height (the columns share the heights)
+        by_height: dict[float, list] = {}
+        for p in middle:
+            by_height.setdefault(round(p.center[2], 1), []).append(p)
         mid_line = (
-            " " + ", ".join(f"{p.label} {mm(p.center[2] - foot)}" for p in middle) + " above the bottom end"
+            " " + ", ".join(f"{'/'.join(p.label for p in ps)} {mm(z - foot)}" for z, ps in
+                            sorted(by_height.items(), reverse=True)) + " above the bottom end"
             + (" (these hold the fronts)" if fronts else "") + ";"
             if middle else ""
         )
         names = [p.label for p in fixed_shelves]
         glue_list = ", ".join(names + [r.label for r in rails[:-1]]) + f" and {rails[-1].label}"
+        div_items: list[str] = []
+        if dividers:
+            stagger = self.t.params.get("dowel_stagger_mm", 32)
+            top_j = next(j for j in div_j if j.id.endswith("-top"))
+            foot_j = next(j for j in div_j if j.params.get("foot"))
+            at = ", ".join(mm(j.params["from_left_mm"]) for j in div_j if j.id.endswith("-top"))
+            d0 = dividers[0]
+            div_items = [
+                (f"The divider{'s' if len(dividers) > 1 else ''} ({', '.join(p.label for p in dividers)}) stand"
+                 f"{'' if len(dividers) > 1 else 's'} between {top_shelf.label} and {bottom_shelf.label}, front edges "
+                 f"flush: draw {'their' if len(dividers) > 1 else 'its'} centre line{'s' if len(dividers) > 1 else ''} "
+                 f"on the underside of {top_shelf.label} and the top face of {bottom_shelf.label}, {at} from the left "
+                 f"end, and drill {hole.get('d_mm', 8)} mm holes on {'them' if len(dividers) > 1 else 'it'} at "
+                 + ", ".join(mm(v) for v in top_j.params["dowels_from_front_mm"]) + " from the front edge. "
+                 "Mark and drill the ends of the dividers to match with dowel centre points."),
+                (f"Under each divider a foot ({', '.join(p.label for p in feet)}) carries it to the floor: on the "
+                 f"underside of {bottom_shelf.label}, on the same line, drill at "
+                 + ", ".join(mm(v) for v in foot_j.params["dowels_from_front_mm"])
+                 + " from the front edge, and the foot's top edge to match."),
+            ]
+            if middle:
+                div_items.append(
+                    f"Fixed shelves meet a divider on both faces. Draw their lines on the dividers measured from the "
+                    f"divider's bottom end ({', '.join(f'{chr(47).join(p.label for p in ps)} {mm(z - (d0.center[2] - d0.length_mm / 2))}' for z, ps in sorted(by_height.items(), reverse=True))}), "
+                    f"and drill the holes on a divider's right-hand face {mm(stagger)} further back than on its "
+                    "left-hand face, so the dowels from the two sides do not meet inside the board."
+                )
         steps = self.start()
         steps.append(
             Step(
@@ -1035,16 +1411,22 @@ class _Manual:
                         f"{rail_from_top} below the rail's top edge, at the middle of its thickness."
                     ),
                     "Put dowel centre points in the holes, press the shelf and rail ends on to mark them, and drill those holes too.",
+                    *div_items,
                 ],
                 tools=["Drill/driver", f"Wood drill {hole.get('d_mm', 8)} mm with depth stop", "Dowel centre points", "Square"],
                 show=carcass,
                 focus=carcass,
-                joints=[j.id for j in fixed_j + rail_j],
+                joints=[j.id for j in fixed_j + rail_j + div_j],
                 explode=0.7,
             )
         )
+        inner_ids = {p.id for p in inner}
         if pins and cn_pin:
-            heights = ", ".join(mm(v - foot) for v in a.get("pin_heights_mm", []))
+            open_z = sorted({j.params["height_mm"] for j in pins if j.parts[1] not in inner_ids}, reverse=True)
+            inner_z = sorted({j.params["height_mm"] for j in pins if j.parts[1] in inner_ids}, reverse=True)
+            heights = ", ".join(mm(v - foot) for v in open_z)
+            uprights = "each side" if not dividers else "the sides and dividers (the faces a loose shelf meets)"
+            setback = next((i["setback_mm"] for i in a.get("inside", []) if i["kind"] == "shelves"), 0)
             ph = cn_pin.params
             steps.append(
                 Step(
@@ -1052,11 +1434,21 @@ class _Manual:
                     title="Drill the shelf-pin holes",
                     summary="Loose shelves rest on four pins each, so you can move them later.",
                     items=[
-                        (
-                            f"On the inside face of each side, drill {ph.get('hole_d_mm', 5)} mm holes "
+                        *([(
+                            f"On the inside face of {uprights}, drill {ph.get('hole_d_mm', 5)} mm holes "
                             f"{ph.get('hole_depth_mm', 12)} mm deep, {mm(ph.get('from_front_mm', 40))} from the front and the "
-                            f"back edge, at these heights above the bottom end: {heights}."
-                        ),
+                            f"back edge" + (" of the shelf" if dividers else "") + f", at these heights above the "
+                            f"side's bottom end: {heights}."
+                        )] if open_z else []),
+                        *([(
+                            f"The shelves behind the doors ({', '.join(p.label for p in inner)}) sit {mm(setback)} back from "
+                            f"the front edge, so the hinges clear them: drill their {ph.get('hole_d_mm', 5)} mm holes "
+                            f"{ph.get('hole_depth_mm', 12)} mm deep, {mm(setback + ph.get('from_front_mm', 40))} from the "
+                            f"front edge and {mm(ph.get('from_front_mm', 40))} in from the shelf's back edge, at these "
+                            f"heights above the side's bottom end: {', '.join(mm(v - foot) for v in inner_z)}."
+                        )] if inner_z else []),
+                        *([(f"A divider starts {mm(dividers[0].center[2] - dividers[0].length_mm / 2 - foot)} above the "
+                            "side's bottom end: take that off when you measure on a divider.")] if dividers else []),
                         "Use a strip of wood with drilled holes as a template so the four holes of each shelf line up.",
                         (f"Drill extra rows every 32 mm if you want to move shelves later; {ph.get('hole_d_mm', 5)} mm holes are too small to trap a finger (SF-01)."
                          if ph.get("spare_rows", True) else
@@ -1065,8 +1457,8 @@ class _Manual:
                     ],
                     tools=["Drill/driver", f"Wood drill {ph.get('hole_d_mm', 5)} mm with depth stop", "Template strip"],
                     rules=["SF-01"],
-                    show=[p.id for p in sides],
-                    focus=[p.id for p in sides],
+                    show=[p.id for p in sides + dividers],
+                    focus=[p.id for p in sides + dividers],
                     joints=[j.id for j in pins],
                     explode=0.7,
                 )
@@ -1081,16 +1473,23 @@ class _Manual:
                 title="Glue the frame together",
                 summary="Work on the floor: one side flat, the rest stands up on it.",
                 items=[
+                    *([(f"Start with the middle: glue the divider{'s' if len(dividers) > 1 else ''} between "
+                        f"{top_shelf.label} and {bottom_shelf.label}, with the fixed shelves that sit between two "
+                        "dividers, and the feet under the bottom shelf. Clamp and check it is square."
+                        if len(dividers) > 1 else
+                        f"Start with the middle: glue the divider ({dividers[0].label}) between {top_shelf.label} and "
+                        f"{bottom_shelf.label} and the foot ({feet[0].label}) under the bottom shelf. Clamp and check "
+                        "it is square.")] if dividers else []),
                     "Lay one side flat, inside face up. Put glue in its holes and tap in the dowels.",
                     f"Glue and fit {glue_list}, then glue and press on the other side.",
                     f"Clamp across, check that both diagonals measure {mm(diag)} (from the top corners to the bottom shelf), and wipe off squeezed-out glue.",
                     "Let the glue dry overnight before you stand it up.",
                 ],
                 tools=["Clamps (2 long)", "Rubber mallet", "Damp cloth", "Tape measure"],
-                hardware=_hardware(fixed_j + rail_j),
+                hardware=_hardware(fixed_j + rail_j + div_j),
                 show=carcass,
                 focus=carcass,
-                joints=[j.id for j in fixed_j + rail_j],
+                joints=[j.id for j in fixed_j + rail_j + div_j],
                 explode=0.0,
             ),
             Step(
@@ -1098,7 +1497,8 @@ class _Manual:
                 title="Stand it up and anchor it to the wall",
                 summary="Fit the anchors before anything goes on the shelves or the fronts go on (SF-15).",
                 items=[
-                    "Tap a felt glide under each end of both sides, then stand the shelf in place against the wall.",
+                    f"Tap a felt glide under each end of both sides{' and of every foot' if feet else ''}, then stand "
+                    f"the {piece} in place against the wall" + (" (two people for a piece this size)." if h > 1400 or asm.length_mm > 1200 else "."),
                     *self._anchor_lines(anchors, rails[0]),
                     "These plugs suit solid walls. For plasterboard or hollow walls buy cavity anchors instead; ask in store.",
                 ],
@@ -1123,7 +1523,10 @@ class _Manual:
                 steps.append(self.flap_down_step(f) if f["kind"] == "flap_down" else self.flap_up_step(f))
         if a.get("drawers"):
             steps += self.drawer_steps()
-        loose = [p.id for p in shelves if p.id not in fixed_ids]
+        rods = asm.joints_by_kind("clothes_rail")
+        if rods:
+            steps.append(self._clothes_rail_step(rods, foot))
+        loose = [p.id for p in shelves + inner if p.id not in fixed_ids]
         steps.append(
             Step(
                 id="finish",
@@ -1131,7 +1534,7 @@ class _Manual:
                 summary="Heavy things go on the lowest shelves.",
                 items=[
                     *(["Push four pins into the holes for each loose shelf and lay the shelf on them."] if loose else []),
-                    "Push sideways on the top: the shelf must not move or creak.",
+                    f"Push sideways on the top: the {piece} must not move or creak.",
                     *(["Open and close every front: each must run freely with an even gap all round."] if fronts else []),
                     "Load the heaviest things on the lowest shelves.",
                     self.checked(),
@@ -1145,6 +1548,38 @@ class _Manual:
             )
         )
         return steps
+
+    def _clothes_rail_step(self, rods: list[Joint], foot: float) -> Step:
+        """Cut the steel tube, screw a socket to each upright, drop the tube in."""
+        asm, cat = self.asm, self.cat
+        cp = cat.connections[rods[0].connection].params
+        cuts = ", ".join(f"{mm(j.params['cut_mm'])}" for j in rods)
+        places = "; ".join(
+            f"between {asm.part(j.parts[0]).label} and {asm.part(j.parts[1]).label}: centre {mm(j.position[2] - foot)} "
+            f"above the sides' bottom end, {mm(j.params['from_front_mm'])} from the front edge"
+            for j in rods
+        )
+        many = len(rods) > 1
+        return Step(
+            id="clothes-rail",
+            title="Fit the clothes rail" + ("s" if many else ""),
+            summary="A steel tube in two sockets; it lifts out again.",
+            items=[
+                f"Cut the {cp.get('d_mm', 25)} mm tube to length with a hacksaw: {cuts}. File the cut ends smooth (SF-04).",
+                (f"Screw a socket to each upright, open side up, so the tube's centre sits "
+                 f"{mm(rods[0].params['below_shelf_mm'])} below the shelf above: {places}."),
+                *([("Rails in neighbouring columns sit a little apart front to back, so the socket screws on the two "
+                    "faces of a divider do not meet.")] if many else []),
+                "Pre-drill 2 mm; the screws must not come through the board (SF-12). Drop the tube into the sockets.",
+            ],
+            tools=["Hacksaw", "Metal file", "Drill/driver", "Tape measure", "Pencil"],
+            rules=["SF-04", "SF-12"],
+            hardware=_hardware(rods),
+            show=list(self.shown),
+            focus=[pid for j in rods for pid in j.parts],
+            joints=[j.id for j in rods],
+            explode=0.0,
+        )
 
     def chest(self) -> list[Step]:
         """Storage bench: hand holes, dowelled box, then the lid (lift-off strips or hinge and supports)."""
@@ -1357,14 +1792,34 @@ class _Manual:
             mine = [j for j in hinges if j.parts[1] == door.id]
             side = asm.part(mine[0].parts[0])
             plate = mine[0].params["plate_y"] - front_y
+            # a divider stands on the bottom shelf: measure on it from its own bottom end
+            base = side.center[2] - side.length_mm / 2 if side.id.startswith("divider-") else foot
             items.append(
-                f"{door.name} ({door.label}): screw a hinge mounting plate to the inside of {side.label} for each hinge, "
-                f"its centre line {mm(plate)} from the front edge, at " + ", ".join(mm(j.position[2] - foot) for j in mine)
-                + " above the bottom end."
+                f"{door.name} ({door.label}): screw a hinge mounting plate to "
+                + (f"{side.label}, on the face towards the door," if side.id.startswith("divider-") else f"the inside of {side.label}")
+                + f" for each hinge, its centre line {mm(plate)} from the front edge, at "
+                + ", ".join(mm(j.position[2] - base) for j in mine)
+                + (" above the divider's bottom end." if side.id.startswith("divider-") else " above the bottom end.")
             )
             joints += [j.id for j in mine]
         if not items:
             return None
+        dividers = [p for p in sides if p.id.startswith("divider-")]
+        if dividers:
+            items = [i.replace("to the inside of each side", "to the two uprights of its column") for i in items]
+            d0 = dividers[0]
+            if asm.analysis.get("drawers"):
+                items.append(f"Heights are from the sides' bottom end. A divider starts {mm(d0.center[2] - d0.length_mm / 2 - foot)} "
+                             "higher: take that off when you measure on a divider.")
+            runs = asm.joints_by_kind("drawer_runner")
+            both = [d for d in dividers if sum(1 for j in runs if d.id in j.parts[:2]) > 1
+                    and len({j.parts[:2].index(d.id) for j in runs if d.id in j.parts[:2]}) > 1]
+            if both:
+                items.append(
+                    f"{', '.join(d.label for d in both)} carr{'y' if len(both) > 1 else 'ies'} runners on both faces at "
+                    "the same height. Use different screw holes of the runner on each face (a runner has several), "
+                    "at least 20 mm apart, so the screws from the two sides do not meet inside the board."
+                )
         what = " and ".join(w for w, on in (("runners", asm.analysis.get("drawers")), ("hinge plates", hinges)) if on)
         return Step(
             id="fittings",
@@ -1500,7 +1955,8 @@ class _Manual:
 def manual(asm: Assembly, ctx: Context, buy: Purchase, results: list[CheckResult]) -> list[Step]:
     m = _Manual(asm, ctx, buy, results)
     box = m.chest if "chest" in asm.analysis else m.shelf
-    build = {"ST-01": m.frame, "ST-02": m.direct_legs, "ST-03": m.slab, "ST-04": box}.get(asm.structure)
+    slab = m.bed if "bed" in asm.analysis else m.slab
+    build = {"ST-01": m.frame, "ST-02": m.direct_legs, "ST-03": slab, "ST-04": box}.get(asm.structure)
     if build is None:
         raise ValueError(f"No manual for {asm.structure} yet")
     return _with_prefs(_with_custom(_with_tray(build(), m), m), asm, ctx)
@@ -1761,7 +2217,19 @@ def _own_part_steps(m: _Manual) -> list[Step]:
         kind = "board" if cat.stock_parts[p.stock].category == "Board" else "timber"
         size = f"{mm(p.length_mm)} x {mm(p.width_mm)} x {mm(p.thickness_mm)}"
         items = [f"{p.label} {p.name}: {size}, {p.material.species_name.lower()} {kind}."]
-        items += _where(asm, p, cp)
+        first = asm.part(f"x-{info['copy_of']}") if info.get("copy_of") else None
+        if first is not None:
+            rep = specs[info["copy_of"]].repeat if info["copy_of"] in specs else None
+            how = (f"turned {p.yaw_deg - first.yaw_deg:.0f} degrees further round the ring" if rep and rep.kind == "ring"
+                   else "moved along the row")
+            items.append(f"It is a copy of {first.label}, {how}: set it like {first.label}, as the 3D view shows.")
+        elif p.yaw_deg:
+            items.append(f"It stands turned {p.yaw_deg:.0f} degrees from the {m.noun}'s length, its middle "
+                         f"{mm(abs(p.center[0]))} {'right' if p.center[0] >= 0 else 'left'} and "
+                         f"{mm(abs(p.center[1]))} {'behind' if p.center[1] >= 0 else 'in front of'} the centre: draw "
+                         "its outline in place with a sliding bevel set to that angle.")
+        else:
+            items += _where(asm, p, cp)
         tools = ["Tape measure", "Pencil", "Square"]
         for j in fixings:
             other = asm.part(j.parts[1])

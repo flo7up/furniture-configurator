@@ -37,6 +37,25 @@ export function GuidePanel({
         <p className="fine">
           {steps.length} steps, written for this exact design. The 3D view follows the step you open.
         </p>
+        {good.effort && (
+          <>
+            <p className="effort">
+              <b>About {good.effort.work_h} h of work</b>, plus about {good.effort.drying_h} h for the finish to dry.
+              <small>{good.effort.note}</small>
+            </p>
+            <details className="disclose">
+              <summary>
+                Tools you need
+                <span className="disclose-value">{good.effort.tools.length}</span>
+              </summary>
+              <ul className="tool-list">
+                {good.effort.tools.map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
+              </ul>
+            </details>
+          </>
+        )}
       </section>
       <ol className="steps">
         {steps.map((s, i) => {

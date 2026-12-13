@@ -91,6 +91,8 @@ export interface GenerationItem {
   thumbs: { up: number; down: number };
   rated: boolean;
   comments: string[];
+  /** Reference images the person attached to the message. */
+  image_count: number;
 }
 
 export interface Generation {
@@ -115,6 +117,8 @@ export interface Generation {
   lesson: string;
   ratings: Rating[];
   earlier: string[];
+  /** Previews of the reference images the person attached (base64). */
+  images: { media_type: string; data: string }[];
 }
 
 export interface Period {

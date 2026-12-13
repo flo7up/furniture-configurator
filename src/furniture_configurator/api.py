@@ -5,7 +5,8 @@ POST /api/design     DesignSpec -> parts, joints, shopping list, cost tiers, bui
 POST /api/part       a clicked part: what can change, suggestions (part_edits.inspect)
 POST /api/part/preview  what one change to a part does, with every way to apply it (part_edits.preview)
 GET  /api/assistant  whether the chat design assistant can run here, its model and agents
-POST /api/chat       one chat turn with the design assistant, streamed as server-sent events
+POST /api/chat       one chat turn with the design assistant, streamed as server-sent events; the
+                     message can carry up to 4 reference images (see assistant/references.py)
 /api/quality/...     ratings, criteria, generations and eval runs (see quality_api)
 GET  /healthz        liveness probe
 The built web app (web/dist) is served at / when present.
@@ -23,13 +24,14 @@ import os
 from collections.abc import AsyncIterator
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .assistant import references
 from .catalog import Catalog
 from .design import build, to_json
 from .evals.store import Store, data_dir
@@ -37,9 +39,13 @@ from .guard import ChatGuard, install_access_gate
 from .part_edits import PartError, inspect, preview
 from .preferences import offered
 from .quality_api import quality_router
-from .spec import DesignSpec, label, round_limits
+from .spec import INSIDE, DesignSpec, label, round_limits
 
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
+
+
+INSIDE_LABELS = {"none": "Empty", "1": "1 shelf", "2": "2 shelves", "3": "3 shelves", "4": "4 shelves",
+                 "rail": "Clothes rail"}
 
 
 @lru_cache(maxsize=1)
@@ -65,7 +71,7 @@ def catalog_json(cat: Catalog) -> dict:
             }
         options.append(
             {
-                "id": o.id, "product": o.product, "name": d.name, "tagline": d.tagline, "concept": o.concept,
+                "id": o.id, "product": o.product, "family": cat.products[o.product].family, "name": d.name, "tagline": d.tagline, "concept": o.concept,
                 "pros": o.pros, "cons": o.cons, "tool_tier": o.tool_tier,
                 "structure": {"id": st.id, "pattern": st.pattern},
                 "defaults": {**d.defaults, "leg_inset_mm": d.leg_inset_mm},
@@ -80,7 +86,7 @@ def catalog_json(cat: Catalog) -> dict:
                            ("length_mm", "width_mm", "height_mm", "shelves", "leg_inset_mm", "leg_section_mm",
                             "top_shape", "corner_radius_mm", "drawer_width_mm", "drawer_height_mm",
                             "drawer_align", "drawer_insert", "compartments_mm", "tray", "tray_compartments",
-                            "rim_height_mm")},
+                            "rim_height_mm", "columns", "inside")},
                 # plan shapes the top may take; a round top's diameter range
                 "shapes": list(d.shapes),
                 "round_limits": list(round_limits(d) or []) if "round" in d.shapes else [],
@@ -89,6 +95,8 @@ def catalog_json(cat: Catalog) -> dict:
                 "fronts": [{"id": k, "label": v.get("label", k), "pros": v.get("pros", ""), "cons": v.get("cons", "")}
                            for k, v in d.params.get("fronts", {}).get("kinds", {}).items()]
                 if "fronts" in d.controls else [],
+                # what may sit behind a pair of doors: loose shelves or a clothes rail
+                "inside": [{"id": k, "label": INSIDE_LABELS[k]} for k in INSIDE] if "inside" in d.controls else [],
                 # a play tray on the top (generators/tray.py): its kinds in the order to offer them, the rim heights
                 "tray": {
                     "kinds": [{"id": k, "label": v.get("label", k), "pros": v.get("pros", ""), "cons": v.get("cons", "")}
@@ -102,7 +110,8 @@ def catalog_json(cat: Catalog) -> dict:
             }
         )
     products = [
-        {"id": p.id, "name": p.name, "noun": p.noun, "blurb": p.blurb,
+        {"id": p.id, "name": p.name, "noun": p.noun, "blurb": p.blurb, "family": p.family,
+         "pieces": p.pieces,
          "options": [o["id"] for o in options if o["product"] == p.id]}
         for p in cat.products.values()
     ]
@@ -115,6 +124,9 @@ def catalog_json(cat: Catalog) -> dict:
             {"id": p.id, "label": p.label, "short": p.short, "help": p.help} for p in cat.preferences.values()
         ],
         "species": [s.model_dump() for s in cat.materials.species],
+        # finishes to choose from; the first is the default
+        "finishes": [{"id": f.id, "label": f.label, "blurb": f.blurb, "pros": f.pros, "cons": f.cons,
+                      "colour": f.colour, "mixed": f.mixed} for f in cat.materials.finishes],
         "shops": [
             {"id": s.id, "shop": s.shop, "currency": s.currency, "retrieved": s.retrieved,
              "hardware_only": s.hardware_only}
@@ -137,11 +149,20 @@ def catalog_json(cat: Catalog) -> dict:
     }
 
 
+class ChatImage(BaseModel):
+    """A reference image, scaled down in the browser: base64 without the data: prefix."""
+
+    media_type: Literal["image/jpeg", "image/png", "image/webp", "image/gif"]
+    data: str = Field(max_length=references.b64_length(references.MAX_IMAGE_BYTES))
+    thumb: str | None = Field(default=None, max_length=references.b64_length(references.MAX_THUMB_BYTES))
+
+
 class ChatRequest(BaseModel):
     conversation_id: str | None = Field(default=None, max_length=64)
     message: str = Field(max_length=4000)
     spec: dict[str, Any] | None = None
     part: str | None = Field(default=None, max_length=64)  # the part selected in the 3D view
+    images: list[ChatImage] = Field(default_factory=list, max_length=references.MAX_PER_MESSAGE)
 
 
 class PartRequest(BaseModel):
@@ -170,6 +191,17 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
     state: dict[str, Any] = {"assistant": assistant, "store": store}
     guard = ChatGuard(data_dir())
     install_access_gate(app)
+
+    @app.middleware("http")
+    async def limit_chat_body(request: Request, call_next: Any) -> Any:
+        # Refuse an oversized chat message before reading it; the browser scales images down well below this.
+        if request.url.path == "/api/chat":
+            length = request.headers.get("content-length", "")
+            if length.isdigit() and int(length) > references.MAX_CHAT_BODY:
+                return JSONResponse({"detail": "The message is too large. Attach fewer or smaller images."},
+                                    status_code=413)
+        return await call_next(request)
+
     if assistant is not None and hasattr(assistant, "on_usage"):
         assistant.on_usage = guard.record
 
@@ -238,7 +270,12 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
 
     @app.post("/api/chat")
     async def post_chat(req: ChatRequest, request: Request) -> StreamingResponse:
-        refusal = guard.refuse(request)
+        images = [i.model_dump() for i in req.images]
+        try:
+            references.check(images)
+            refusal = guard.refuse(request)  # a refused image does not count against the visitor's hourly limit
+        except references.ImageError as e:
+            refusal = str(e)
 
         async def events() -> AsyncIterator[str]:
             if refusal:
@@ -252,7 +289,9 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
                     yield sse({"type": "error", "message": info["reason"]})
                     yield sse({"type": "done"})
                     return
-                async for event in get_assistant().chat(req.conversation_id, req.message, req.spec, part=req.part):
+                chat = get_assistant().chat(req.conversation_id, req.message, req.spec, part=req.part,
+                                            images=images)
+                async for event in chat:
                     yield sse(event)
             except ImportError:
                 yield sse({"type": "error", "message": "Install the api extra to use the design assistant."})

@@ -27,7 +27,7 @@ Openings are checked against the board's outline, the edge distance, each other 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ..assembly import AXES, Assembly, Cutout, Joint, Outline, Part, edge_distance
@@ -123,6 +123,9 @@ def _inside_outline(p: Part, point: tuple[float, float, float], margin: float = 
     """Whether a point in the plane of a shaped board lies inside its outline."""
     if p.outline is None:
         return True
+    if p.yaw_deg:  # a turned board: the point in the board's own unturned frame
+        lx, ly = p.to_local(point[0], point[1])
+        point = (p.center[0] + lx, p.center[1] + ly, point[2])
     la, wa, _ = (AXES.index(a) for a in p.axes)
     u, v = point[la] - p.center[la], point[wa] - p.center[wa]
     return edge_distance(p.outline, u, v, p.length_mm, p.width_mm) >= margin - 1e-6
@@ -640,6 +643,107 @@ def _corner(c: Contact, own: Box, other: Box, angle: list[float]):
     return best[1] if best else None
 
 
+# ---- turned parts and copies -----------------------------------------------------------------------------
+
+
+def turn_xy(x: float, y: float, cx: float, cy: float, deg: float) -> tuple[float, float]:
+    """(x, y) turned by `deg` (counter-clockwise seen from above) about (cx, cy)."""
+    a = math.radians(deg)
+    c, sn = math.cos(a), math.sin(a)
+    dx, dy = x - cx, y - cy
+    return cx + c * dx - sn * dy, cy + sn * dx + c * dy
+
+
+def turn_vec(v: Any, deg: float) -> tuple[float, float, float]:
+    x, y = turn_xy(float(v[0]), float(v[1]), 0.0, 0.0, deg)
+    return round(x, 6), round(y, 6), float(v[2])
+
+
+def turned(asm: Assembly, cx: float, cy: float, deg: float) -> Assembly:
+    """The parts and movers of `asm` turned by `deg` about the vertical line through (cx, cy).
+
+    An own part set at an angle is placed in its own frame: everything around it is turned the other way, so
+    the part lies square to the axes and the usual box logic finds what it touches, runs into and is fixed to.
+    A part square to the turned part (a multiple of 90 degrees between them) stays an exact box; one at another
+    angle counts by the box that holds it, which errs on the safe side (a near miss is reported as a collision).
+    """
+    parts = []
+    for p in asm.parts:
+        x, y = turn_xy(p.center[0], p.center[1], cx, cy, deg)
+        parts.append(replace(p, center=(x, y, p.center[2]), yaw_deg=p.yaw_deg + deg))
+    movers = []
+    for m in asm.movers:
+        ox, oy = turn_xy(m.origin[0], m.origin[1], cx, cy, deg)
+        movers.append(replace(m, axis=turn_vec(m.axis, deg), origin=(ox, oy, m.origin[2])))
+    return replace(asm, parts=parts, movers=movers, joints=list(asm.joints), analysis=dict(asm.analysis))
+
+
+def _turn_back(got: Placed, cx: float, cy: float, deg: float) -> Placed:
+    """A part placed in its own frame (see turned), turned back into the piece's frame."""
+    p = got.part
+    x, y = turn_xy(p.center[0], p.center[1], cx, cy, deg)
+    part = replace(p, center=(x, y, p.center[2]), yaw_deg=deg, explode=turn_vec(p.explode, deg))
+
+    def joint(j: Joint) -> Joint:
+        jx, jy = turn_xy(j.position[0], j.position[1], cx, cy, deg)
+        params = dict(j.params)
+        for key in ("normal", "flange_a", "flange_b"):
+            if key in params and params[key] is not None:
+                params[key] = list(turn_vec(params[key], deg))
+        if "points" in params:
+            params["points"] = [[round(v, 1) for v in (*turn_xy(q[0], q[1], cx, cy, deg), q[2])]
+                                for q in params["points"]]
+        return replace(j, position=(round(jx, 1), round(jy, 1), j.position[2]),
+                       direction=turn_vec(j.direction, deg), explode=turn_vec(j.explode, deg), params=params)
+
+    return Placed(part, [joint(j) for j in got.joints], got.notes, [joint(j) for j in got.floor])
+
+
+def fixed_span(lo: float, hi: float) -> AxisSpan:
+    return AxisSpan(min=Anchor(offset=round(lo, 1)), max=Anchor(offset=round(hi, 1)))
+
+
+def place_instance(ctx: Context, asm: Assembly, cp: CustomPart, k: int, index: int, frame: Box) -> Placed:
+    """Place copy `k` of an own part (0: the part itself): moved along a row or turned round a ring, and
+    turned by the part's own yaw_deg. Copies find what they are fixed to by what they touch."""
+    rep = cp.repeat
+    turn = cp.yaw_deg
+    if k == 0 and not turn:
+        return place(ctx, asm, cp, index, frame)
+    boxes = {p.id: _box(p) for p in asm.parts}
+    base = [resolve_span(sp, i, boxes, frame)[0] for i, sp in enumerate((cp.x, cp.y, cp.z))]
+    cx, cy = (base[0][0] + base[0][1]) / 2, (base[1][0] + base[1][1]) / 2
+    dz = 0.0
+    if rep is not None and k:
+        if rep.kind == "ring":
+            step = 360.0 / rep.count * k
+            cx, cy = turn_xy(cx, cy, rep.center_mm[0], rep.center_mm[1], step)
+            turn += step
+        else:
+            cx, cy, dz = cx + rep.step_mm[0] * k, cy + rep.step_mm[1] * k, rep.step_mm[2] * k
+    hx, hy = (base[0][1] - base[0][0]) / 2, (base[1][1] - base[1][0]) / 2
+    box = [[cx - hx, cx + hx], [cy - hy, cy + hy], [base[2][0] + dz, base[2][1] + dz]]
+    local = turned(asm, cx, cy, -turn) if turn else asm
+    pid = cp.id if k == 0 else f"{cp.id}-{k + 1}"
+    joints = cp.joints
+    if k:
+        # a copy is fixed to whatever it touches in its own place (not the parts the first one touches)
+        cfg = ctx.cat.custom_parts["contact"]
+        tol, least = float(cfg["tolerance_mm"]), float(cfg["min_overlap_mm"])
+        conn = cp.joints[0].connection if cp.joints and len({j.connection for j in cp.joints}) == 1 else "auto"
+        mine = {f"x-{cp.id}", *(f"x-{cp.id}-{n + 1}" for n in range(1, rep.count if rep else 1))}
+        joints = [CustomJoint(to=p.id, connection=conn) for p in local.parts
+                  if p.id not in mine and contact(box, _box(p), tol, least) is not None]
+    cp_here = cp.model_copy(update={
+        "id": pid, "name": cp.name if k == 0 else f"{cp.name} {k + 1}", "joints": joints,
+        "x": fixed_span(*box[0]), "y": fixed_span(*box[1]), "z": fixed_span(*box[2]), "yaw_deg": 0.0, "repeat": None,
+    })
+    if not turn:
+        return place(ctx, asm, cp_here, index, frame)
+    got = place(ctx, local, cp_here, index, frame_box(local))
+    return _turn_back(got, cx, cy, turn)
+
+
 # ---- the whole pass ------------------------------------------------------------------------------------
 
 
@@ -651,20 +755,26 @@ def apply(ctx: Context, asm: Assembly) -> None:
         return
     frame = frame_box(asm)
     placed_info: list[dict[str, Any]] = []
-    for i, cp in enumerate(spec.custom, start=1):
-        try:
-            got = place(ctx, asm, cp, i, frame)
-        except (PlaceError, MaterialError) as e:
-            asm.analysis["custom_dropped"].append({"id": cp.id, "kind": "part", "name": cp.name, "reason": str(e)})
-            continue
-        asm.parts.append(got.part)
-        asm.joints.extend(got.joints)
-        asm.joints.extend(got.floor)
-        for mv in asm.movers:  # a part fixed to a drawer or a door moves with it
-            if any(j.parts[1] in mv.parts for j in got.joints):
-                mv.parts.append(got.part.id)
-                mv.joints.extend(j.id for j in got.joints)
-        placed_info.append({"id": cp.id, "part": got.part.id, "notes": got.notes, "carries": cp.carries})
+    index = 0
+    for cp in spec.custom:
+        for k in range(cp.repeat.count if cp.repeat else 1):
+            index += 1
+            pid = cp.id if k == 0 else f"{cp.id}-{k + 1}"
+            name = cp.name if k == 0 else f"{cp.name} {k + 1}"
+            try:
+                got = place_instance(ctx, asm, cp, k, index, frame)
+            except (PlaceError, MaterialError) as e:
+                asm.analysis["custom_dropped"].append({"id": pid, "kind": "part", "name": name, "reason": str(e)})
+                continue
+            asm.parts.append(got.part)
+            asm.joints.extend(got.joints)
+            asm.joints.extend(got.floor)
+            for mv in asm.movers:  # a part fixed to a drawer or a door moves with it
+                if any(j.parts[1] in mv.parts for j in got.joints):
+                    mv.parts.append(got.part.id)
+                    mv.joints.extend(j.id for j in got.joints)
+            placed_info.append({"id": pid, "part": got.part.id, "notes": got.notes, "carries": cp.carries,
+                                **({"copy_of": cp.id} if k else {})})
     asm.analysis["custom_parts"] = placed_info
     _loads(ctx, asm)
     for cs in spec.cutouts:
@@ -696,12 +806,17 @@ def _loads(ctx: Context, asm: Assembly) -> None:
 
 
 def _supports(asm: Assembly, p: Part) -> list[dict[str, Any]]:
-    """Where a part is held: the centre and patch of each joint that fixes it to something else."""
+    """Where a part is held: the centre and patch of each joint that fixes it to something else. For a turned
+    part the points are given in its own unturned frame around its centre, as the beam checks read them."""
     out = []
     for j in asm.joints:
         if j.kind != "custom" or j.parts[0] != p.id:
             continue
-        out.append({"at": list(j.position), "normal": j.params.get("normal"), "to": j.parts[1]})
+        at = list(j.position)
+        if p.yaw_deg:
+            lx, ly = p.to_local(at[0], at[1])
+            at = [p.center[0] + lx, p.center[1] + ly, at[2]]
+        out.append({"at": at, "normal": j.params.get("normal"), "to": j.parts[1]})
     return out
 
 

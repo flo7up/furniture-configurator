@@ -279,7 +279,8 @@ def _hardware_sku(component: str, main: Shop, cat: Catalog, one_shop: bool = Fal
     return None
 
 
-def plan(asm: Assembly, cat: Catalog, shop: Shop, prefs: list[str] | None = None) -> Purchase:
+def plan(asm: Assembly, cat: Catalog, shop: Shop, prefs: list[str] | None = None,
+         finish: str | None = None) -> Purchase:
     assert shop.cut_service is not None
     one_shop = any(cat.preferences[p].avoid == "other_shop" for p in prefs or [] if p in cat.preferences)
     cut = shop.cut_service
@@ -342,7 +343,7 @@ def plan(asm: Assembly, cat: Catalog, shop: Shop, prefs: list[str] | None = None
             )
         )
 
-    fin = cat.materials.finish
+    fin = cat.materials.chosen_finish(finish)
     area = sum(p.surface_m2 for p in asm.parts)
     found = _hardware_sku(fin.component, shop, cat, one_shop)
     oil = found[1] if found else None
@@ -353,7 +354,10 @@ def plan(asm: Assembly, cat: Catalog, shop: Shop, prefs: list[str] | None = None
             BuyLine(
                 kind="finish", stock=fin.stock, name=oil.name, qty=cans, unit_price=oil.price,
                 total=None if oil.price is None else round(cans * oil.price, 2), sku=oil.sku, url=oil.url,
-                uses=f"{area:.2f} m2, {fin.coats} coats (about {litres * 1000:.0f} ml)", note=oil.note,
+                uses=f"{area:.2f} m2, {fin.coats} coats (about {litres * 1000:.0f} ml)",
+                note=" ".join(x for x in (
+                    "Have this tone mixed at the colour centre; the price is the ready-mixed can's."
+                    if getattr(fin, "mixed", False) else "", oil.note) if x),
                 shop=found[0].shop,
             )
         )

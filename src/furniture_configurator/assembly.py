@@ -123,6 +123,11 @@ class Part:
     kind: str = ""  # surface | leg | rail | panel | shelf, from the template role
     outline: Outline | None = None  # a board that is not a plain rectangle, or has openings
     custom: bool = False  # designed for this piece by the assistant, not by a generator
+    # Turned about the vertical axis through its centre, degrees counter-clockwise seen from above. `size` stays
+    # the extents before the turn; bounds() and footprint() give where it really is. A leg in a ring, an apron
+    # between two such legs or an own part set at an angle.
+    yaw_deg: float = 0.0
+    end_cuts_deg: tuple[float, float] = (0.0, 0.0)  # plan angle of the saw cut at each end (0: square)
 
     @property
     def axes(self) -> tuple[Axis, Axis, Axis]:
@@ -156,8 +161,26 @@ class Part:
         return self.face_mm2 * self.thickness_mm / 1e9
 
     def bounds(self) -> tuple[tuple[float, float], tuple[float, float], tuple[float, float]]:
-        """(min, max) along x, y and z."""
-        return tuple((c - s / 2, c + s / 2) for c, s in zip(self.center, self.size))  # type: ignore[return-value]
+        """(min, max) along x, y and z; for a turned part the box that holds it."""
+        if not self.yaw_deg:
+            return tuple((c - s / 2, c + s / 2) for c, s in zip(self.center, self.size))  # type: ignore[return-value]
+        pts = self.footprint()
+        z = (self.center[2] - self.size[2] / 2, self.center[2] + self.size[2] / 2)
+        return ((min(x for x, _ in pts), max(x for x, _ in pts)), (min(y for _, y in pts), max(y for _, y in pts)), z)
+
+    def footprint(self) -> list[tuple[float, float]]:
+        """The four corners of its box seen from above, turned by yaw_deg, counter-clockwise."""
+        a = math.radians(self.yaw_deg)
+        c, s = math.cos(a), math.sin(a)
+        hx, hy = self.size[0] / 2, self.size[1] / 2
+        cx, cy = self.center[0], self.center[1]
+        return [(cx + c * u - s * v, cy + s * u + c * v) for u, v in ((-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy))]
+
+    def to_local(self, x: float, y: float) -> tuple[float, float]:
+        """A plan point in the part's own unturned frame, from its centre."""
+        a = math.radians(-self.yaw_deg)
+        dx, dy = x - self.center[0], y - self.center[1]
+        return math.cos(a) * dx - math.sin(a) * dy, math.sin(a) * dx + math.cos(a) * dy
 
 
 @dataclass

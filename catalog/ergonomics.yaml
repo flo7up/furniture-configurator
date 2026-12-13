@@ -110,3 +110,11 @@ functional_rules:
   rule: Play tray
   description: With a lid on the rim, the play surface and the lid top both stay nearer the size mark's table height
     than a neighbouring size mark's, and a lid half is light enough for a child to lift off
+- id: FR-10
+  rule: Hanging space
+  description: Under a clothes rail there is room for the clothes to hang free, the compartment is deep enough for a
+    hanger, and the loaded rail does not sag more than the project limit
+- id: FR-11
+  rule: Bed slats and rails
+  description: The slats, the ledger screws, the side rails and the centre beam carry the sleepers sitting down
+    together in one spot, and the gaps between the slats are small enough for a mattress

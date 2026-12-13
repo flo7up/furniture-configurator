@@ -1123,9 +1123,27 @@ export function woodMaterials(
   species: string,
   form: WoodForm,
   gl: THREE.WebGLRenderer,
+  paint?: string | null,
 ): [THREE.MeshPhysicalMaterial, THREE.MeshPhysicalMaterial] {
   const m = woodMaps(species, form, gl);
   const look = lookFor(species);
+  if (paint) {
+    // Satin lacquer over the wood: the colour covers the grain, the wood's relief still shows faintly.
+    const painted = (normal: THREE.Texture) => {
+      const mat = new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(paint),
+        normalMap: normal,
+        normalScale: new THREE.Vector2(0.35, 0.35),
+        roughness: 0.58,
+        metalness: 0,
+        clearcoat: 0.22,
+        clearcoatRoughness: 0.42,
+        envMapIntensity: 0.85,
+      });
+      return mat;
+    };
+    return [painted(m.faceNormal), painted(m.endNormal)];
+  }
   const face = new THREE.MeshPhysicalMaterial({
     map: m.face,
     normalMap: m.faceNormal,
