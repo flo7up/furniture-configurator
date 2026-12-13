@@ -1,3 +1,9 @@
+"""Write the research Sheet (pattern library with sources) as .xlsx.
+
+Usage: python scripts/build_research_sheet.py [out.xlsx]
+"""
+import sys
+
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.worksheet.table import Table, TableStyleInfo
@@ -213,5 +219,5 @@ for i, row in enumerate(pt_raw):
 add_sheet("Play table v0", pt_headers, pt_rows, [8, 34, 16, 20, 40, 10, 16, 16, 8, 32, 32], "PlayTable",
           title="Play table - first composition options (change Size mark to update heights)")
 
-wb.save("/home/claude/furniture/Furniture pattern library.xlsx")
+wb.save(sys.argv[1] if len(sys.argv) > 1 else "pattern-library.xlsx")
 print("ok")

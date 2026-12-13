@@ -205,7 +205,7 @@ cases:
     buildable: true
     tray: lid
     tray_compartments: [1, 6]
-  note: Flo asked for options in the direction of 3-in-1 play tables (rim, compartments, lid); set_play_top.
+  note: asked for options in the direction of 3-in-1 play tables (rim, compartments, lid); set_play_top.
 - id: play-tray-from-slab
   brief: Kann der Tisch einen Rand bekommen, damit die Murmeln nicht runterrollen?
   start: {option: PT-B, size_mark: 2}

@@ -136,18 +136,18 @@ def test_the_claude_api_is_the_default() -> None:
 
 
 def test_foundry_is_used_when_its_resource_is_set(monkeypatch: Any) -> None:
-    monkeypatch.setenv("ANTHROPIC_FOUNDRY_RESOURCE", "fc-demo-ai")
+    monkeypatch.setenv("ANTHROPIC_FOUNDRY_RESOURCE", "my-foundry")
     monkeypatch.setenv("ANTHROPIC_FOUNDRY_API_KEY", "test-key")
     client = provider.make_client()
     assert isinstance(client, anthropic.AsyncAnthropicFoundry)
-    assert str(client.base_url) == "https://fc-demo-ai.services.ai.azure.com/anthropic/"
+    assert str(client.base_url) == "https://my-foundry.services.ai.azure.com/anthropic/"
     assert provider.fallback_args() == {}
     info = status()
     assert info["available"] is True and info["provider"] == "foundry"
 
 
 def test_foundry_requests_go_without_server_side_fallbacks(monkeypatch: Any) -> None:
-    monkeypatch.setenv("ANTHROPIC_FOUNDRY_RESOURCE", "fc-demo-ai")
+    monkeypatch.setenv("ANTHROPIC_FOUNDRY_RESOURCE", "my-foundry")
     api = MockAPI(lead=[sse_message([{"type": "text", "text": "Hi."}])])
     seen: list[str] = []
 
@@ -156,11 +156,11 @@ def test_foundry_requests_go_without_server_side_fallbacks(monkeypatch: Any) -> 
         return api.handler(request)
 
     client = anthropic.AsyncAnthropicFoundry(
-        api_key="test-key", resource="fc-demo-ai", max_retries=0,
+        api_key="test-key", resource="my-foundry", max_retries=0,
         http_client=DefaultAsyncHttpxClient(transport=HX.MockTransport(handler)))
     out = run_chat(Assistant(catalog(), client=client), "hi")
     assert "".join(e.get("text", "") for e in out) == "Hi."
-    assert seen[0].startswith("https://fc-demo-ai.services.ai.azure.com/anthropic/v1/messages")
+    assert seen[0].startswith("https://my-foundry.services.ai.azure.com/anthropic/v1/messages")
     assert "fallbacks" not in api.requests[0]
 
 

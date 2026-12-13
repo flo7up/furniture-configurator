@@ -1,6 +1,6 @@
 # Research
 
-Research Sheet (pattern library with sources): https://claude.ai/artifact/Ww8uxtm4brj2zir8jUeskp
+Research Sheet (pattern library with sources): [`docs/research/pattern-library-2026-12-12.xlsx`](research/pattern-library-2026-12-12.xlsx), written by `scripts/build_research_sheet.py`.
 
 The catalog in `catalog/` was generated from that Sheet on 2026-12-12 with `scripts/import_sheet.py`. From now on, edit the YAML; regenerate from the Sheet only on purpose. The import does not know the fields added since (`design` blocks, connection `hardware` and `params`, `solid_wood`, `materials.yaml`, `shops/`), so a regeneration would drop them.
 
