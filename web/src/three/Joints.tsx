@@ -282,25 +282,62 @@ function body(j: JointData, parts: Map<string, PartData>, params: Record<string,
       });
     }
     case "CN-07": {
-      // Corner bracket in the apron kerfs, hanger bolt into the leg, washer and cap nut inside.
+      // Corner bracket: a lip bent into a kerf on each apron, an arm screwed flat to each apron, the plate
+      // across the leg's corner; washer and cap nut on the hanger bolt (the bolt and kerfs: cornerAttached).
       const ends = (j.params.ends as number[][] | undefined) ?? [];
+      const tabs = (j.params.tab_ends as number[][] | undefined) ?? [];
       if (ends.length !== 2) return null;
-      const A = off(ends[0][0] - P[0], ends[0][1] - P[1], 0);
-      const B = off(ends[1][0] - P[0], ends[1][1] - P[1], 0);
-      const h = (pb ? pb.size[2] : 60) * 0.6 * M;
-      const span = A.distanceTo(B);
-      const q = basis(B.clone().sub(A));
-      const mid = A.clone().add(B).multiplyScalar(0.5);
-      const boltR = (metric(hw("hanger-bolt")?.component, 8) / 2) * M;
-      const reach = num(params.bracket_reach_mm, 50) * M;
+      const h = num(params.bracket_height_mm, 35);
+      const t = num(params.plate_thickness_mm, 1.5);
+      const lip = num(params.bracket_lip_mm, 6);
+      const [a, b] = ends;
+      const [ta, tb] = tabs.length === 2 ? tabs : [a, b];
+      const inY = -Math.sign(a[1]) || 1; // into the frame from the long apron's inside face
+      const inX = -Math.sign(b[0]) || 1;
+      const pts: [number, number][] = [
+        [a[0], a[1] - inY * lip], [a[0], a[1] + (inY * t) / 2], [ta[0], a[1] + (inY * t) / 2],
+        [b[0] + (inX * t) / 2, tb[1]], [b[0] + (inX * t) / 2, b[1]], [b[0] - inX * lip, b[1]],
+      ];
+      const P2 = (q: [number, number]) => off(q[0] - P[0], q[1] - P[1], 0);
+      const segs = pts.slice(1).map((q, i) => {
+        const A = P2(pts[i]);
+        const B = P2(q);
+        const len = A.distanceTo(B) + t * M; // a little longer, so the bends close
+        return (
+          <group key={i} position={A.clone().add(B).multiplyScalar(0.5)} quaternion={basis(B.clone().sub(A))}>
+            <Box at={[0, 0, 0]} size={[len, h * M, t * M]} mat={steel} />
+          </group>
+        );
+      });
+      // screws through each arm into its apron, staggered in height
+      const per = Math.max(1, Math.round(num(params.screws_per_tab, 2)));
+      const screws: ReactNode[] = [];
+      for (let k = 1; k <= per; k++) {
+        const f = k / (per + 1);
+        const dz = ((k % 2 ? 1 : -1) * h * 0.22) * M;
+        const ya = a[1] + inY * t;
+        const xa = a[0] + (ta[0] - a[0]) * f;
+        const xb = b[0] + inX * t;
+        const yb = b[1] + (tb[1] - b[1]) * f;
+        screws.push(<Head key={`a${k}`} at={P2([xa, ya]).setY(dz)} axis={off(0, inY, 0).normalize()} />);
+        screws.push(<Head key={`b${k}`} at={P2([xb, yb]).setY(dz)} axis={off(inX, 0, 0).normalize()} />);
+      }
+      // washer and cap nut where the bolt comes through the plate's middle
+      const mid = P2([(ta[0] + b[0] + (inX * t) / 2) / 2, (a[1] + (inY * t) / 2 + tb[1]) / 2]);
+      const outward = d3.clone().negate(); // away from the leg
+      const w0 = mid.clone().addScaledVector(outward, (t / 2) * M);
+      const w1 = w0.clone().addScaledVector(outward, num(params.washer_mm, 1.6) * M);
+      const n1 = w1.clone().addScaledVector(outward, 0.0075);
+      const nutQ = new THREE.Quaternion().setFromUnitVectors(UP, outward);
       return (
         <>
-          <group position={mid} quaternion={q}>
-            <Box at={[0, 0, 0]} size={[span, h, 0.0025]} mat={steel} />
-          </group>
-          <Rod a={mid.clone().addScaledVector(d3, -0.012)} b={mid.clone().addScaledVector(d3, reach * 1.4)} r={boltR} mat={steel} />
-          <Rod a={mid.clone().addScaledVector(d3, -0.003)} b={mid.clone().addScaledVector(d3, -0.0015)} r={boltR * 2.1} mat={steel} seg={18} />
-          <Rod a={mid.clone().addScaledVector(d3, -0.013)} b={mid.clone().addScaledVector(d3, -0.003)} r={boltR * 1.6} mat={darkSteel} seg={6} />
+          {segs}
+          {screws}
+          <Rod a={w0} b={w1} r={0.0085} mat={steel} seg={20} />
+          <Rod a={w1} b={n1} r={0.0075} mat={brushed} seg={6} />
+          <mesh material={brushed} position={n1} quaternion={nutQ} scale={[1, 0.85, 1]} castShadow>
+            <sphereGeometry args={[0.0064, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
+          </mesh>
         </>
       );
     }
@@ -496,6 +533,69 @@ function body(j: JointData, parts: Map<string, PartData>, params: Record<string,
   }
 }
 
+/** Something a fitting puts into a part (a saw kerf, a hanger bolt): drawn at `at` (API mm) and moving with the part. */
+interface Attached {
+  part: string;
+  at: [number, number, number];
+  node: ReactNode;
+}
+
+/** The kerfs in the two aprons and the hanger bolt in the leg, for a corner bracket (CN-07). */
+function cornerAttached(j: JointData, parts: Map<string, PartData>, params: Record<string, unknown>): Attached[] {
+  const ends = (j.params.ends as number[][] | undefined) ?? [];
+  const corner = nums(j.params.leg_corner);
+  if (ends.length !== 2) return [];
+  const out: Attached[] = [];
+  const kw = num(params.kerf_width_mm, 3);
+  const kd = num(params.kerf_depth_mm, 8);
+  const z = j.position[2];
+  ends.forEach((e, i) => {
+    const apron = parts.get(j.parts[1 + i]);
+    if (!apron) return;
+    const along = i === 0 ? 0 : 1; // the long apron runs along x, the short one along y
+    const inward = -Math.sign(e[along === 0 ? 1 : 0]) || 1;
+    // the kerf: from the inside face into the apron, standing a hair proud so it reads on the face
+    const depth = kd + 0.3;
+    const c: [number, number, number] =
+      along === 0 ? [e[0], e[1] + inward * (0.3 - kd) / 2, apron.center[2]] : [e[0] + inward * (0.3 - kd) / 2, e[1], apron.center[2]];
+    const size: [number, number, number] = along === 0 ? [kw, depth, apron.size[2] - 0.6] : [depth, kw, apron.size[2] - 0.6];
+    out.push({ part: apron.id, at: c, node: <mesh material={holeShade}><boxGeometry args={boxArgs(size)} /></mesh> });
+  });
+  const leg = parts.get(j.parts[0]);
+  if (leg && corner.length === 2) {
+    const len = num(params.bolt_len_mm, 50);
+    const outMm = num(j.params.bolt_out_mm, 23);
+    const dir = off(j.direction[0], j.direction[1], 0).normalize().negate(); // out of the leg's corner
+    const r = (metric(j.hardware.find((h) => h.component.startsWith("hanger-bolt"))?.component, 8) / 2) * M;
+    out.push({
+      part: leg.id,
+      at: [corner[0], corner[1], z],
+      node: <Rod a={dir.clone().multiplyScalar(-(len - outMm) * M)} b={dir.clone().multiplyScalar(outMm * M)} r={r} mat={steel} />,
+    });
+  }
+  return out;
+}
+
+/** Follows its part as the model explodes, so a kerf stays in its apron and a bolt in its leg. */
+function OnPart({ a, parts, live }: { a: Attached; parts: Map<string, PartData>; live: MutableRefObject<LiveState> }) {
+  const ref = useRef<THREE.Group>(null);
+  const part = parts.get(a.part);
+  const rel = useMemo(
+    () => (part ? toThree(a.at).sub(toThree(part.center)) : new THREE.Vector3()),
+    [a.at.join(","), part], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  useFrame(() => {
+    if (!ref.current || !part) return;
+    const p = live.current.position.get(part.id);
+    ref.current.position.copy(p ?? toThree(part.center)).add(rel);
+  });
+  return (
+    <group ref={ref} position={toThree(a.at)}>
+      {a.node}
+    </group>
+  );
+}
+
 export function JointGlyph({
   joint, parts, live, params,
 }: {
@@ -532,13 +632,22 @@ export function JointGlyph({
     } else ref.current.quaternion.identity();
   });
   const links = (joint.params.links as LinkData[] | undefined) ?? [];
+  const attached = useMemo(
+    () => (joint.connection === "CN-07" && !joint.params.custom ? cornerAttached(joint, parts, params) : []),
+    [joint, parts, params],
+  );
   return (
-    <group ref={ref} position={base}>
-      {content}
-      {links.map((l, i) => (
-        <Linkage key={i} link={l} base={base} live={live} />
+    <>
+      <group ref={ref} position={base}>
+        {content}
+        {links.map((l, i) => (
+          <Linkage key={i} link={l} base={base} live={live} />
+        ))}
+      </group>
+      {attached.map((a, i) => (
+        <OnPart key={i} a={a} parts={parts} live={live} />
       ))}
-    </group>
+    </>
   );
 }
 

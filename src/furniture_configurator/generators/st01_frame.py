@@ -9,6 +9,38 @@ from . import CORNERS, Context, DesignError, height_measurements, leg_corner
 from .fronts import Bay, Drawer, drawer, drawer_layout, drawer_measurements, drawer_widths, wooden
 
 
+def bracket_fit(p: dict, s: float, setback: float, at: float, corner: tuple[float, float],
+                ends: tuple[tuple[float, float], tuple[float, float]]) -> dict:
+    """Where a corner bracket's parts sit (CN-07 style, mm, plan view).
+
+    The bracket's lips sit in the kerfs at `ends` (on the aprons' inside faces); each arm runs flat along its
+    apron towards the leg, then the plate crosses the corner. The arms are shortened when needed so the plate
+    stays `min_gap_mm` clear of the leg's inside corner: that gap is what lets the nut pull the leg in. The
+    hanger bolt stands out of the corner just far enough for the cap nut to tighten without bottoming out.
+    """
+    reach = p.get("bracket_reach_mm", 50)
+    proud = s - setback - at  # how far the leg's inside faces stand past the aprons' inside faces
+    room = reach - proud - p.get("min_gap_mm", 5) * math.sqrt(2)
+    tab = max(8.0, min(p.get("bracket_tab_mm", 20), room))
+    gap = (reach - tab - proud) / math.sqrt(2)
+    bolt_out = (gap + p.get("plate_thickness_mm", 2) + p.get("washer_mm", 1.6)
+                + p.get("cap_nut_depth_mm", 11) - p.get("nut_clear_mm", 2))
+    bolt_in = p.get("bolt_len_mm", 50) - bolt_out
+    (ax, ay), (bx, by) = ends
+    cx, cy = corner
+    # the arm ends where the plate starts: from each kerf `tab` towards the leg, along the apron
+    a_in = (ax + math.copysign(tab, cx - ax), ay)
+    b_in = (bx, by + math.copysign(tab, cy - by))
+    return {
+        "leg_corner": [round(cx, 1), round(cy, 1)],
+        "tab_ends": [[round(v, 1) for v in a_in], [round(v, 1) for v in b_in]],
+        "tab_mm": round(tab, 1),
+        "gap_mm": round(gap, 1),
+        "bolt_out_mm": round(bolt_out),
+        "pilot_depth_mm": math.ceil(bolt_in) + 3,
+    }
+
+
 def generate(ctx: Context) -> Assembly:
     from . import legs, st01_ring
 
@@ -152,7 +184,8 @@ def generate(ctx: Context) -> Assembly:
                 position=((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z_apron),
                 hardware=ctx.hardware("leg_frame"), direction=(sx / math.sqrt(2), sy / math.sqrt(2), 0),
                 explode=(sx * 95, sy * 95, 30),
-                params={"kerf_from_leg_mm": reach, "ends": [a, b]},
+                params={"kerf_from_leg_mm": reach, "ends": [a, b],
+                        **bracket_fit(cn_frame.params, s, setback, at, (sx * (fx - s), sy * (fy - s)), (a, b))},
             )
         )
 

@@ -372,6 +372,36 @@ export interface Step {
   focus: string[];
   joints: string[];
   explode: number;
+  /** The holes and saw kerfs this step makes. */
+  drill?: DrillRow[];
+  /** Small dimensioned drawings (mm, x right, y down). */
+  sketches?: Sketch[];
+}
+
+export interface DrillRow {
+  what: string;
+  parts: string;
+  count: number;
+  d_mm: number;
+  depth_mm: number | null; // null: right through
+  at: string;
+  angle: string;
+  kind: "hole" | "kerf";
+}
+
+export type SketchShape =
+  | { t: "rect"; x: number; y: number; w: number; h: number; c: string }
+  | { t: "poly"; pts: number[][]; c: string }
+  | { t: "path"; pts: number[][]; c: string; w: number }
+  | { t: "circle"; x: number; y: number; r: number; c: string }
+  | { t: "dim"; a: number[]; b: number[]; off: number; text: string }
+  | { t: "text"; x: number; y: number; text: string; anchor: "start" | "middle" | "end" };
+
+export interface Sketch {
+  title: string;
+  box: number[];
+  shapes: SketchShape[];
+  note: string;
 }
 
 export interface Measurement {

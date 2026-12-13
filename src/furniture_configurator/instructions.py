@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from .assembly import Assembly, Joint
 from .catalog import Catalog
 from .checks import CheckResult
+from .drilling import Drill, Sketch, corner_sketch, dowel_sketch, hole, labels
 from .generators import Context
 from .preferences import used
 from .purchase import Purchase
@@ -30,10 +31,17 @@ class Step:
     focus: list[str] = field(default_factory=list)  # part ids highlighted
     joints: list[str] = field(default_factory=list)  # joint ids drawn
     explode: float = 0.0  # 0 assembled .. 1 fully exploded
+    drill: list[Drill] = field(default_factory=list)  # the holes and kerfs this step makes
+    sketches: list[Sketch] = field(default_factory=list)  # small dimensioned drawings
 
 
 def mm(v: float) -> str:
     return f"{round(v):,} mm".replace(",", "'")
+
+
+def _n(v: float) -> str:
+    """A size without its unit: 2.5, 8."""
+    return f"{v:g}" if abs(v - round(v)) > 0.05 else str(round(v))
 
 
 def handle_line(cat: Catalog, knob: Joint, where: str, extra: str = "") -> str:
@@ -209,6 +217,81 @@ class _Manual:
             explode=1.0,
         )
 
+    # ---- drill plans: holes from the joints and the catalog's `holes` ------------------------------
+
+    def dowel_drill(self, joints: list[Joint], at: dict[str, str] | None = None,
+                    what: str = "Dowel holes") -> list[Drill]:
+        """One row per kind of part: every dowel needs a hole in both parts it joins. `at` says where, by role."""
+        if not joints:
+            return []
+        cn = self.cat.connections[joints[0].connection]
+        h = hole(cn, "dowels") or (cn.params.get("holes") or [{}])[0]
+        groups: dict[str, tuple[dict, int]] = {}
+        for j in joints:
+            n = len(j.params.get("dowels_from_top_mm") or j.params.get("dowels_from_front_mm")
+                    or j.params.get("dowels_from_left_mm") or j.params.get("points") or [])
+            n = n or sum(x.qty for x in j.hardware if not x.consumable and x.component.startswith("dowel"))
+            for pid in j.parts[:2]:
+                part = self.asm.part(pid)
+                parts, c = groups.get(part.role, ({}, 0))
+                parts[part.id] = part
+                groups[part.role] = (parts, c + n)
+        return [
+            Drill(what=what, parts=labels(list(ps.values())), count=c, d_mm=h.get("d_mm", 8),
+                  depth_mm=h.get("depth_mm", 19), at=(at or {}).get(role, "on the marks, square to the face"))
+            for role, (ps, c) in groups.items()
+        ]
+
+    def screw_drill(self, joints: list[Joint], what: str, at: str, parts: list | None = None) -> list[Drill]:
+        """Pilot holes for the wood screws of these joints (the connection's `screws` hole)."""
+        if not joints:
+            return []
+        h = hole(self.cat.connections[joints[0].connection], "screws")
+        n = sum(x.qty for j in joints for x in j.hardware if x.length_mm is not None and not x.consumable)
+        if not h or not n:
+            return []
+        if parts is None:
+            parts = list({pid: self.asm.part(pid) for j in joints for pid in j.parts}.values())
+        return [Drill(what=what, parts=labels(parts), count=n, d_mm=h["d_mm"], depth_mm=h.get("depth_mm"), at=at)]
+
+    def bolt_drill(self, bolts: list[Joint], panels: list, rails: list, at: str) -> list[Drill]:
+        """Connector bolts (CN-05 style): a bore through the panel and on into the rail's end, and the cross bore
+        in the rail's inside face that meets it."""
+        cn = self.cat.connections[bolts[0].connection]
+        pp = cn.params
+        n = sum(len(j.params.get("bolts_z") or j.params.get("from_top_edge_mm") or j.params.get("from_floor_mm") or [])
+                or next((x.qty for x in j.hardware if x.component.startswith("connector-bolt")), 1) for j in bolts)
+        te = panels[0].thickness_mm
+        bore = hole(cn, "bolt").get("d_mm", pp.get("bolt_bore_mm", 7))
+        cross = hole(cn, "cross")
+        return [
+            Drill(what="Bolt holes through the panels", parts=labels(panels), count=n, d_mm=bore, depth_mm=None, at=at),
+            Drill(what="Bolt holes on into the rail ends", parts=labels(rails), count=n, d_mm=bore,
+                  depth_mm=pp.get("bolt_len_mm", 100) - te, at="through the panel's holes, the rail clamped in place"),
+            Drill(what="Cross holes for the cross dowels", parts=labels(rails), count=n,
+                  d_mm=cross.get("d_mm", pp.get("cross_bore_mm", 10)), depth_mm=cross.get("depth_mm"),
+                  at=f"rail's inside face, {mm(pp.get('cross_from_end_mm', 55))} from the end, on each bolt's line"),
+        ]
+
+    def handle_drill(self, knobs: list[Joint]) -> list[Drill]:
+        """The holes a handle style needs in the fronts: one or two screw holes, or a finger hole."""
+        if not knobs:
+            return []
+        cn = self.cat.connections[knobs[0].connection]
+        p = cn.params
+        fronts = list({j.parts[0]: self.asm.part(j.parts[0]) for j in knobs}.values())
+        shape = p.get("shape", "knob")
+        if shape == "hole":
+            return [Drill(what="Finger hole", parts=labels(fronts), count=len(knobs), d_mm=p.get("diameter_mm", 30),
+                          depth_mm=None, at="as marked; drill from the face until the spur shows, finish from the back")]
+        h = hole(cn, "handle") or {"d_mm": 4}
+        two = shape in ("bar", "pull")
+        name = (cn.short or cn.connection).lower()
+        return [Drill(what=f"Screw holes for the {name}", parts=labels(fronts), count=(2 if two else 1) * len(knobs),
+                      d_mm=h["d_mm"], depth_mm=None,
+                      at=(f"{mm(p['spacing_mm'])} apart, centred on the handle's place" if two
+                          else "the middle of the knob's place"))]
+
     def checked(self) -> str:
         passed = [r.title.lower() for r in self.results if r.status in ("pass", "warn")]
         return "Checked against project rules: " + ", ".join(passed) + "."
@@ -267,6 +350,9 @@ class _Manual:
             focus=["top"],
             joints=[j.id for j in joints],
             explode=0.0,
+            drill=self.screw_drill(joints, "Pilot holes for the angle screws",
+                                   f"through the angles' holes: the round hole into the frame, the middle of the slot "
+                                   f"into the {self.surface}"),
         )
 
     # ---- per structure -----------------------------------------------------------------------------
@@ -329,50 +415,75 @@ class _Manual:
 
     def _bracket_frame(self, legs, aprons, brackets, angles, angle_marks: str, diag: float, ladder: bool) -> list[Step]:
         cat = self.cat
-        cn_frame = cat.connections[brackets[0].connection]
-        reach = cn_frame.params.get("bracket_reach_mm", 50)
-        kerf = cn_frame.params.get("kerf_depth_mm")
-        pilot = cn_frame.params.get("pilot_bore_mm")
+        cn = cat.connections[brackets[0].connection]
+        p = cn.params
+        fit = brackets[0].params
+        reach = p.get("bracket_reach_mm", 50)
+        kerf, kerf_w = p.get("kerf_depth_mm", 8), p.get("kerf_width_mm", 3)
+        pilot = hole(cn, "hanger")
+        pilot_d = pilot.get("d_mm", p.get("pilot_bore_mm", 6))
+        depth = fit.get("pilot_depth_mm", pilot.get("depth_mm", 30))
+        out = fit.get("bolt_out_mm")
+        screws = hole(cn, "screws")
+        per = 2 * p.get("screws_per_tab", 2)
         ah = aprons[0].width_mm
+        at = aprons[0].thickness_mm
+        s = legs[0].width_mm
         setback = self.t.apron_setback_mm
+        bolt = next((h.display for h in brackets[0].hardware if h.component.startswith("hanger-bolt")), "Hanger bolt M8")
+        bolt_l = bolt[0].lower() + bolt[1:]
         names, ids = self._frame_parts(aprons, ladder)
         ids_frame = [p.id for p in legs] + ids
+        sketch = corner_sketch(cn, fit, s, setback, at, ah)
         steps = [
             Step(
                 id="kerfs",
                 title="Saw the bracket kerfs, mark the angles",
-                summary="The corner brackets hook into saw kerfs on the inside of the aprons.",
+                summary="Each corner bracket has a bent lip at both ends that hooks into a saw kerf on the inside of an apron.",
                 items=[
-                    f"On the inside face of every apron, mark a line {mm(reach)} from each end."
-                    + (f" Saw a kerf about {mm(kerf)} deep on each line." if kerf else ""),
-                    "Check the distance against the leaflet that comes with your brackets; it wins if it differs.",
+                    f"On the inside face of every apron, draw a square line {mm(reach)} from each end (the end that meets a leg).",
+                    (f"Saw a kerf about {_n(kerf_w)} mm wide and {mm(kerf)} deep on each line, across the apron's full "
+                     f"height. A strip of tape on the saw blade at {mm(kerf)} marks the depth."),
+                    ("Hold one bracket against an apron first, its plate across the corner: its lips must land on the lines. "
+                     "If yours differ, saw where its lips land: the bracket's own leaflet wins."),
                     angle_marks,
                 ],
-                tools=["Hand saw or jigsaw", "Square"],
+                tools=["Hand saw or jigsaw", "Square", "Masking tape"],
                 show=[a.id for a in aprons],
                 focus=[a.id for a in aprons],
                 joints=[j.id for j in brackets + angles],
                 explode=0.6,
+                drill=[Drill(what="Saw kerf for a bracket lip", parts=labels(aprons), count=2 * len(brackets),
+                             d_mm=kerf_w, depth_mm=kerf,
+                             at=f"inside face, {mm(reach)} from each end, across the full height", kind="kerf")],
+                sketches=[sketch],
             ),
             Step(
                 id="hanger-bolts",
                 title="Fit the hanger bolts in the legs",
-                summary="Each leg gets one M8 hanger bolt at its inside corner.",
+                summary=f"Each leg gets one {bolt_l} in its inside corner, at 45 degrees.",
                 items=[
-                    f"On each leg, mark the inside corner edge {mm(ah / 2)} below the top end (the end that meets the {self.surface}).",
-                    f"Drill a {pilot} mm pilot hole there, aimed at the centre of the leg at 45 degrees."
-                    if pilot else "Drill a pilot hole there, aimed at the centre of the leg at 45 degrees.",
-                    (
-                        "Lock two M8 nuts together on the hanger bolt and screw it in with a spanner, "
-                        "leaving enough thread for the bracket, washer and cap nut. Then remove the two nuts."
-                    ),
+                    (f"On each leg, mark the inside corner edge (between the two faces the aprons meet) {mm(ah / 2)} below "
+                     f"the top end (the end that meets the {self.surface}). Dent the mark with a nail punch so the bit "
+                     "cannot slide off the edge."),
+                    (f"Drill a {_n(pilot_d)} mm pilot hole {mm(depth)} deep there, at 45 degrees to both faces, aimed at the "
+                     "centre of the leg. A strip of tape on the drill marks the depth."),
+                    ("Lock two M8 nuts together on the hanger bolt and screw its wood thread in with a spanner"
+                     + (f" until {mm(out)} stands out of the corner" if out else "") + ". Then remove the two nuts."),
+                    *([(f"Not more: the cap nut is only {mm(p.get('cap_nut_depth_mm', 11))} deep inside. With more bolt "
+                        "standing out it stops on the bolt end before the leg is tight.")] if out else []),
                 ],
-                tools=["Drill/driver", f"Wood drill {pilot} mm" if pilot else "Wood drill", "13 mm spanner"],
-                hardware=[f"{len(legs)} x Hanger bolt M8"],
+                tools=["Drill/driver", f"Wood drill {_n(pilot_d)} mm", "Nail punch", "13 mm spanner", "Ruler"],
+                hardware=[f"{len(legs)} x {bolt}"],
                 show=[p.id for p in legs],
                 focus=[p.id for p in legs],
                 joints=[j.id for j in brackets],
                 explode=0.6,
+                drill=[Drill(what=f"Pilot hole for the {bolt_l}", parts=labels(legs), count=len(legs),
+                             d_mm=pilot_d, depth_mm=depth,
+                             at=f"inside corner edge, {mm(ah / 2)} below the top end",
+                             angle="45° to both faces, towards the leg's centre")],
+                sketches=[sketch],
             ),
             self.oil(),
         ]
@@ -385,21 +496,29 @@ class _Manual:
                 summary="Build the frame upside down on a blanket.",
                 items=[
                     f"Stand the four legs upside down and place the aprons between them: {names}.",
-                    f"Hook a corner bracket into the two kerfs at each corner and screw it to both aprons with {_screw(cat, brackets)} screws.",
+                    ("Put a bracket over each leg's hanger bolt and hook its two lips into the kerfs: the plate crosses "
+                     "the corner and both arms lie flat on the aprons."),
+                    (f"Drill {_n(screws.get('d_mm', 3))} mm pilot holes {mm(screws.get('depth_mm', 12))} deep through the "
+                     f"bracket's {per} screw holes and screw it to both aprons with {_screw(cat, brackets)} screws."),
                     (
-                        "Slide the bracket over the leg's hanger bolt, add a washer and a cap nut, and tighten until the leg "
+                        "Add a washer and a cap nut and tighten until the leg "
                         f"pulls tight against both aprons, with the apron faces {mm(setback)} back from the leg faces. "
                         "The cap nut covers the bolt end (SF-12)."
                     ),
                     f"Check the frame is square: both diagonals across the leg centres measure {mm(diag)}.",
                 ],
-                tools=["13 mm spanner", "Screwdriver", "Tape measure"],
+                tools=["Drill/driver", f"Wood drill {_n(screws.get('d_mm', 3))} mm", "13 mm spanner", "Screwdriver",
+                       "Tape measure"],
                 rules=["SF-12"],
                 hardware=_hardware(brackets),
                 show=ids_frame,
                 focus=ids_frame,
                 joints=[j.id for j in brackets],
                 explode=0.0,
+                drill=[Drill(what="Pilot holes for the bracket screws", parts=labels(aprons),
+                             count=per * len(brackets), d_mm=screws.get("d_mm", 3),
+                             depth_mm=screws.get("depth_mm", 12),
+                             at="through the bracket's screw holes, once its lips sit in the kerfs")],
             )
         )
         return steps
@@ -453,6 +572,13 @@ class _Manual:
                 focus=[p.id for p in legs + aprons],
                 joints=[j.id for j in dowels],
                 explode=0.6,
+                drill=self.dowel_drill(dowels, {
+                    "aprons": "apron ends, on the middle of the thickness, " + " and ".join(mm(h) for h in heights)
+                              + " below the top edge",
+                    "legs": (f"leg inside faces, {mm(setback + at / 2)} in from the outer face, the same heights from "
+                             "the top end"),
+                }),
+                sketches=[dowel_sketch(cn, at, aprons[0].width_mm, heights, (legs[0].width_mm, setback + at / 2))],
             ),
             self.oil(extra=["Keep oil off the apron ends and the leg faces they meet: glue needs bare wood."]),
         ]
@@ -535,6 +661,7 @@ class _Manual:
             focus=ids,
             joints=[j.id for j in ends],
             explode=0.0,
+            drill=self.screw_drill(ends, "Pilot holes for the angle screws", "through the angles' holes, once they sit in place"),
         )
 
     def ladder_step(self) -> Step:
@@ -566,6 +693,11 @@ class _Manual:
             focus=[b.id for b in bearers],
             joints=[j.id for j in ends],
             explode=0.4,
+            drill=self.dowel_drill(ends, {
+                "bearers": "bearer ends, on the middle of the thickness, " + " and ".join(mm(h) for h in heights)
+                           + " below the top edge",
+                "aprons": "inside faces of the long aprons, where each bearer meets them, the same heights",
+            }),
         )
 
     def runner_step(self) -> Step:
@@ -739,6 +871,7 @@ class _Manual:
                 focus=all_ids,
                 joints=[j.id for j in box_joints + bottom_joints + knobs],
                 explode=0.5,
+                drill=self.dowel_drill(box_joints) + self.handle_drill(knobs),
             ),
         ]
         zr_side = 0 if rp.get("mount") == "bottom" else (side.width_mm - rp.get("height_mm", 0)) / 2
@@ -922,6 +1055,12 @@ class _Manual:
                 focus=[p.id for p in legs + aprons],
                 joints=[j.id for j in dowels],
                 explode=0.6,
+                drill=self.dowel_drill(dowels, {
+                    "aprons": "apron ends, on the middle of the thickness, " + " and ".join(mm(h) for h in heights)
+                              + " below the top edge, square to the sawn end",
+                    "legs": "leg faces, where the apron's middle meets them, the same heights from the top end",
+                }),
+                sketches=[dowel_sketch(cn, aprons[0].thickness_mm, aprons[0].width_mm, heights)],
             ),
             self.oil(extra=["Keep oil off the apron ends and the leg faces they meet: glue needs bare wood."]),
             Step(
@@ -989,6 +1128,10 @@ class _Manual:
                 show=[p.id for p in legs],
                 focus=[p.id for p in legs],
                 explode=0.7,
+                drill=[Drill(what="Pilot hole for the hanger bolt", parts=labels(legs), count=len(legs),
+                             d_mm=hole(cn, "hanger").get("d_mm", pilot or 6),
+                             depth_mm=hole(cn, "hanger").get("depth_mm"),
+                             at="centre of the top end (where the diagonals cross)", angle="straight down the leg")],
             ),
             Step(
                 id="plates",
@@ -1023,6 +1166,8 @@ class _Manual:
                 focus=["top"],
                 joints=[j.id for j in plates],
                 explode=0.0,
+                drill=self.screw_drill(plates, "Pilot holes for the plate screws",
+                                       f"through the plate's holes into the {self.surface}'s underside", parts=[top]),
             ),
             Step(
                 id="legs",
@@ -1104,6 +1249,8 @@ class _Manual:
                 focus=ids_frame,
                 joints=[j.id for j in bolts],
                 explode=0.6,
+                drill=self.bolt_drill(bolts, ends, [rail],
+                                      f"{mm(rail_y_from_back)} from the back edge, {from_top} below the top edge"),
             ),
             self.oil(),
             Step(
@@ -1197,6 +1344,8 @@ class _Manual:
                 tools=["Drill/driver", f"Wood drills {pp.get('bolt_bore_mm', 7)} and {pp.get('cross_bore_mm', 10)} mm",
                        "Square", "Clamps", "Depth stop or tape"],
                 show=frame_ids, focus=frame_ids, joints=[j.id for j in bolts], explode=0.6,
+                drill=self.bolt_drill(bolts, [head, foot], rails,
+                                      f"{mm(b0['from_panel_edge_mm'])} in from the side edge, {from_floor} above the floor"),
             ),
             Step(
                 id="ledgers",
@@ -1220,6 +1369,12 @@ class _Manual:
                 tools=["Drill/driver", f"Wood drill {lp.get('clearance_hole_mm', 4.5)} mm", "Countersink", "Clamps", "Tape measure"],
                 hardware=_hardware(led),
                 show=rail_ids, focus=[x.id for x in ledgers], joints=[j.id for j in led], explode=0.5,
+                drill=[Drill(what="Clearance holes, countersunk", parts=labels(ledgers), count=l0["count"] * len(ledgers),
+                             d_mm=lp.get("clearance_hole_mm", 4.5), depth_mm=None,
+                             at=f"wide face, the first and last {mm(lp.get('end_distance_mm', 50))} from the ends"),
+                       Drill(what="Pilot holes behind them", parts=labels(rails), count=l0["count"] * len(ledgers),
+                             d_mm=lp.get("pilot_mm", 2.5), depth_mm=hole(cat.connections[led[0].connection], "screws").get("depth_mm"),
+                             at="through the ledger's holes, once it is clamped on its line")],
             ),
             self.oil(["The slats need no oil; sand their edges so they cannot mark the mattress."]),
             Step(
@@ -1292,6 +1447,9 @@ class _Manual:
                 tools=["Drill/driver", f"Wood drill {lp.get('clearance_hole_mm', 4.5)} mm", "Countersink"],
                 hardware=_hardware(slat_j),
                 show=self.every, focus=[x.id for x in slats], joints=[j.id for j in slat_j], explode=0.0,
+                drill=[Drill(what="Clearance holes, countersunk", parts=labels(slats), count=2 * len(slats),
+                             d_mm=lp.get("clearance_hole_mm", 4.5), depth_mm=None,
+                             at="each end of each slat, over the middle of the ledger")],
             ),
             Step(
                 id="finish",
@@ -1418,6 +1576,11 @@ class _Manual:
                 focus=carcass,
                 joints=[j.id for j in fixed_j + rail_j + div_j],
                 explode=0.7,
+                drill=self.dowel_drill(fixed_j + rail_j + div_j, {
+                    "sides": f"inside faces, on the shelf lines, {from_front} from the front edge",
+                    "shelves": "shelf ends, matched with dowel centre points",
+                    "rails": f"rail ends, {rail_from_top} below the top edge, matched with dowel centre points",
+                }),
             )
         )
         inner_ids = {p.id for p in inner}
@@ -1461,6 +1624,10 @@ class _Manual:
                     focus=[p.id for p in sides + dividers],
                     joints=[j.id for j in pins],
                     explode=0.7,
+                    drill=[Drill(what="Shelf-pin holes", parts=labels(sides + dividers), count=len(pins),
+                                 d_mm=ph.get("hole_d_mm", 5), depth_mm=ph.get("hole_depth_mm", 12),
+                                 at=f"inside faces, {mm(ph.get('from_front_mm', 40))} from the front and back edge, "
+                                    "at the heights above")],
                 )
             )
         steps.append(self.oil())
@@ -1631,6 +1798,9 @@ class _Manual:
                 focus=[p.id for p in ends],
                 joints=[j.id for j in holes],
                 explode=0.7,
+                drill=[Drill(what="Forstner holes at the slot ends", parts=labels(ends), count=2 * len(holes),
+                             d_mm=hp["holes"][0]["d_mm"], depth_mm=None,
+                             at=f"the two ends of the slot, centre {mm(hh['from_top_mm'])} below the top edge")],
             ),
             Step(
                 id="dowels",
@@ -1654,6 +1824,11 @@ class _Manual:
                 focus=box,
                 joints=[j.id for j in corners + bottoms],
                 explode=0.7,
+                drill=self.dowel_drill(corners + bottoms, {
+                    "ends": f"inside faces, {mm(tw / 2)} in from the front and back edge, and on the bottom's line",
+                    "walls": "wall ends and the bottom's line, matched with dowel centre points",
+                    "bottom": "bottom edges, matched with dowel centre points",
+                }),
             ),
             self.oil(),
             Step(
@@ -1877,6 +2052,10 @@ class _Manual:
             focus=[d.id for d in doors],
             joints=[j.id for j in hinges + knobs],
             explode=0.0,
+            drill=[Drill(what="Hinge cups (Forstner bit)", parts=labels(doors), count=len(hinges), d_mm=cp["cup_d_mm"],
+                         depth_mm=cp["cup_depth_mm"],
+                         at=f"back of the door, centre {mm(cp['cup_from_edge_mm'])} in from the hinge edge")]
+                  + self.handle_drill(knobs),
         )
 
     def flap_down_step(self, f: dict) -> Step:
@@ -1914,6 +2093,7 @@ class _Manual:
             focus=[flap.id],
             joints=[main.id, knob.id],
             explode=0.0,
+            drill=self.handle_drill([knob]),
         )
 
     def flap_up_step(self, f: dict) -> Step:
@@ -1949,6 +2129,10 @@ class _Manual:
             focus=[flap.id],
             joints=[main.id, knob.id],
             explode=0.0,
+            drill=[Drill(what="Hinge cups (Forstner bit)", parts=flap.label, count=2, d_mm=cp["cup_d_mm"],
+                         depth_mm=cp["cup_depth_mm"],
+                         at=(f"back of the flap, {mm(cp['cup_from_edge_mm'])} below the top edge, "
+                             f"{mm(cp['hinge_from_end_mm'])} in from each end"))] + self.handle_drill([knob]),
         )
 
 
@@ -2347,6 +2531,8 @@ def to_markdown(asm: Assembly, steps: list[Step], title: str, results: list[Chec
             out += ["", "Hardware: " + ", ".join(s.hardware)]
         if s.tools:
             out += ["", "Tools: " + ", ".join(s.tools)]
+        if s.drill:
+            out += ["", "Drill plan:"] + [f"- {d.text()}" for d in s.drill]
         out.append("")
     if results:
         out += ["## Checked against project rules", ""]

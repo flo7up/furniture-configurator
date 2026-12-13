@@ -1,6 +1,7 @@
 import { createPortal } from "react-dom";
 import { cutRows, money } from "../exporters";
 import type { CatalogInfo, GoodResult, OptionInfo } from "../types";
+import { PrintDrillPlan } from "./DrillPlan";
 import { roleLabel } from "./MaterialsPanel";
 
 const STATUS_TEXT = { pass: "Pass", warn: "Watch", fail: "Fails", info: "Note" } as const;
@@ -172,6 +173,7 @@ export function PrintManual({
                   <b>Tools:</b> {s.tools.join(", ")}
                 </p>
               )}
+              <PrintDrillPlan step={s} />
               {s.rules.length > 0 && (
                 <p className="print-fine">{s.rules.map((r) => `${r}: ${catalog.rules[r] ?? ""}`).join(" · ")}</p>
               )}

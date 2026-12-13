@@ -1,4 +1,5 @@
 import type { CatalogInfo, GoodResult } from "../types";
+import { DrillPlan } from "./DrillPlan";
 import { IconArrow, IconPrint } from "./icons";
 
 export function RuleChips({ rules, catalog }: { rules: string[]; catalog: CatalogInfo }) {
@@ -74,6 +75,7 @@ export function GuidePanel({
                       <li key={k}>{it}</li>
                     ))}
                   </ul>
+                  <DrillPlan step={s} />
                   {s.hardware.length > 0 && (
                     <div className="kv">
                       <span>Hardware</span>

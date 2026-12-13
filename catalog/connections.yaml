@@ -57,7 +57,7 @@ connections:
     dowel_len_mm: 35
     edge_margin_mm: 40
     holes:
-    - {d_mm: 8, depth_mm: 19, open: false}
+    - {for: dowels, d_mm: 8, depth_mm: 19, open: false}
     params_source: Dowel size from Hornbach CH listing 6827614; margins typical practice
 - id: CN-03
   connection: Pocket-hole screw
@@ -107,8 +107,8 @@ connections:
     bolt_edge_margin_mm: 30
     min_rail_thickness_mm: 20
     holes:
-    - {d_mm: 7, depth_mm: 100, open: false}
-    - {d_mm: 10, depth_mm: 20, open: false}
+    - {for: bolt, d_mm: 7, depth_mm: 100, open: false}
+    - {for: cross, d_mm: 10, depth_mm: 20, open: false}
     params_source: Bolt length from Hornbach CH listing 8673882; bore sizes typical practice, follow the fitting's leaflet
 - id: CN-06
   connection: Threaded insert + machine screw
@@ -143,8 +143,8 @@ connections:
     label: Corner bracket
     stock: CP-26
     qty: 1
-  - component: hanger-bolt-m8
-    label: Hanger bolt M8
+  - component: hanger-bolt-m8x50
+    label: Hanger bolt M8 x 50
     stock: CP-26
     qty: 1
   - component: cap-nut-m8
@@ -163,12 +163,30 @@ connections:
     through_mm: 1.5
     into: rail
   params:
+    # The bracket: a steel strip across the leg's inside corner. Its two arms lie flat on the aprons' inside
+    # faces, screwed on, and end in a lip bent into a saw kerf; the hanger bolt passes through the middle.
     bracket_reach_mm: 50
+    bracket_height_mm: 35
+    bracket_tab_mm: 20
+    bracket_lip_mm: 6
+    plate_thickness_mm: 1.5
+    min_gap_mm: 5
+    screws_per_tab: 2
     kerf_depth_mm: 8
+    kerf_width_mm: 3
     pilot_bore_mm: 6
+    bolt_len_mm: 50
+    washer_mm: 1.6
+    cap_nut_depth_mm: 11
+    nut_clear_mm: 2
     holes:
-    - {d_mm: 6, depth_mm: 40, open: false}
-    params_source: Typical practice, not verified; follow the bracket's own leaflet. Cap nut covers the bolt end (SF-12)
+    - {for: hanger, d_mm: 6, depth_mm: 30, open: false}
+    - {for: screws, d_mm: 3, depth_mm: 12, open: false}
+    params_source: >-
+      Bracket 50 x 35 x 50 mm (OBI CH 4245858, Hettich); arm, lip and plate sizes, kerf, pilot holes and gap typical
+      practice, not verified: follow the bracket's own leaflet. Cap nut DIN 1587 M8 thread depth about 11 mm. Hanger
+      bolt M8 x 50 (Hornbach CH 6460404): the cap nut covers the bolt end only if the bolt stands out no further than
+      gap + plate + washer + the nut's thread depth (SF-12)
 - id: CN-08
   connection: Leg mounting plate
   shop_term: Anschraubplatte (gerade / schräg)
@@ -203,7 +221,8 @@ connections:
     pilot_bore_mm: 6
     screw_margin_mm: 6
     holes:
-    - {d_mm: 6, depth_mm: 40, open: false}
+    - {for: hanger, d_mm: 6, depth_mm: 40, open: false}
+    - {for: screws, d_mm: 3, depth_mm: 12, open: false}
     params_source: Plate size from Hornbach CH listing 10711462; thickness and pilot bore typical practice, not verified
 - id: CN-09
   connection: Angle bracket
@@ -236,7 +255,7 @@ connections:
   params:
     angle_size_mm: [32, 32, 40]
     holes:
-    - {d_mm: 3, depth_mm: 12, open: false}
+    - {for: screws, d_mm: 3, depth_mm: 12, open: false}
     params_source: Angle size from Hornbach CH listing 6826230 (Hettich Verbindungswinkel)
 - id: CN-10
   connection: Flat plate connector
@@ -286,7 +305,7 @@ connections:
     screw_margin_mm: 6
     angle_size_mm: [32, 32, 40]
     holes:
-    - {d_mm: 3, depth_mm: 12, open: false}
+    - {for: screws, d_mm: 3, depth_mm: 12, open: false}
     params_source: Spacing typical practice, not verified; angle size from Hornbach CH listing 10712297
 - id: CN-12
   connection: Confirmat screw
@@ -417,7 +436,7 @@ connections:
     pin_len_mm: 24
     from_front_mm: 40
     holes:
-    - {d_mm: 5, depth_mm: 12, open: true}
+    - {for: pins, d_mm: 5, depth_mm: 12, open: true}
     params_source: Pin size from the listing; hole depth and set-back typical practice
 - id: CN-21
   connection: Wall anchor (anti-tip)
@@ -456,7 +475,7 @@ connections:
     per_unit: 2
     angle_size_mm: [32, 32, 40]
     holes:
-    - {d_mm: 3, depth_mm: 12, open: false}
+    - {for: screws, d_mm: 3, depth_mm: 12, open: false}
     params_source: Typical practice; angle size from Hornbach CH listing 8244917
 - id: CN-22
   connection: Drawer runner, ball-bearing, full extension, soft close
@@ -525,7 +544,7 @@ connections:
     projection_mm: 28
     max_drawer_width_for_one_mm: 600
     holes:
-    - {d_mm: 4, depth_mm: 0, open: false}
+    - {for: handle, d_mm: 4, depth_mm: 0, open: false}
     params_source: Knob size from the Hornbach CH listing
 - id: CN-24
   connection: Drawer travel stop
@@ -634,7 +653,7 @@ connections:
     door_thickness_mm: [15, 22]
     hinges_by_height: [[900, 2], [1600, 3], [2000, 4]]   # door height up to, hinges
     holes:
-    - {d_mm: 35, depth_mm: 13, open: false}
+    - {for: cup, d_mm: 35, depth_mm: 13, open: false}
     params_source: >-
       Cup, depth, door thickness and angle from the Hornbach CH listing; 4 mm boring distance, 37 mm plate line
       (System 32) and the hinge count per door height are hinge makers' usual figures: the hinge's own leaflet wins
@@ -722,7 +741,7 @@ connections:
     - {count: 1, max_width_mm: 500, max_height_mm: 300, max_kg: 1.6}
     - {count: 2, max_width_mm: 600, max_height_mm: 400, max_kg: 3.2}
     holes:
-    - {d_mm: 35, depth_mm: 13, open: false}
+    - {for: cup, d_mm: 35, depth_mm: 13, open: false}
     params_source: >-
       Stay limits from the Hornbach CH listing (one or two stays) and Hettich (400 mm high, 600 mm wide at most);
       opening angle from the Hettich page
@@ -818,7 +837,7 @@ connections:
     from_top_mm: 45             # centre of the slot below the end panel's top edge, moved up on low boxes
     min_wood_mm: 18             # wood left above the slot
     holes:
-    - {d_mm: 35, depth_mm: 18, open: true}
+    - {for: hand-hole, d_mm: 35, depth_mm: 18, open: true}
     params_source: Typical practice; sized to clear the SF-16 vent area with one slot per end
 # Handles (added 2026-12-12): a design picks one style for all its fronts (spec.hardware.knob). shape tells the
 # generator and the 3D view what to draw: knob, bar (two screws), pull (a leather loop on two screws) or hole.
@@ -853,7 +872,7 @@ connections:
     margin_mm: 12
     max_drawer_width_for_one_mm: 900
     holes:
-    - {d_mm: 4, depth_mm: 0, open: false}
+    - {for: handle, d_mm: 4, depth_mm: 0, open: false}
     params_source: Size and hole spacing from the listing (141 x 19 x 38 mm, 128 mm)
 - id: CN-33
   connection: Leather pull
@@ -885,7 +904,7 @@ connections:
     margin_mm: 12
     max_drawer_width_for_one_mm: 900
     holes:
-    - {d_mm: 4, depth_mm: 0, open: false}
+    - {for: handle, d_mm: 4, depth_mm: 0, open: false}
     params_source: >-
       Length, width and spacing from the listing (140 x 25 x 10 mm, 128 mm); how far the loop stands out is not
       given, 22 mm is drawn
@@ -920,7 +939,7 @@ connections:
     margin_mm: 12
     max_drawer_width_for_one_mm: 900
     holes:
-    - {d_mm: 4, depth_mm: 0, open: false}
+    - {for: handle, d_mm: 4, depth_mm: 0, open: false}
     params_source: Size and hole spacing from the listing (149 x 20 x 25 mm, 128 mm); the bar is drawn 10 mm thick
 - id: CN-35
   connection: Steel bar handle
@@ -953,7 +972,7 @@ connections:
     margin_mm: 12
     max_drawer_width_for_one_mm: 700
     holes:
-    - {d_mm: 4, depth_mm: 0, open: false}
+    - {for: handle, d_mm: 4, depth_mm: 0, open: false}
     params_source: Size and hole spacing from the listing (136 x 12 x 35 mm, 96 mm)
 - id: CN-36
   connection: Black knob
@@ -984,7 +1003,7 @@ connections:
     margin_mm: 12
     max_drawer_width_for_one_mm: 600
     holes:
-    - {d_mm: 4, depth_mm: 0, open: false}
+    - {for: handle, d_mm: 4, depth_mm: 0, open: false}
     params_source: Size from the listing (Ø 30 x 19 mm)
 - id: CN-37
   connection: Finger hole
@@ -1010,7 +1029,7 @@ connections:
     margin_mm: 15
     max_drawer_width_for_one_mm: 600
     holes:
-    - {d_mm: 30, depth_mm: 20, open: true}
+    - {for: finger-hole, d_mm: 30, depth_mm: 20, open: true}
     params_source: Typical practice; 30 mm takes two fingers of an adult hand and keeps clear of the SF-01 band
 # Shelf supports and hinges with a choice (added 2026-12-12)
 - id: CN-38
@@ -1043,7 +1062,7 @@ connections:
     from_front_mm: 40
     spare_rows: false
     holes:
-    - {d_mm: 8, depth_mm: 17, open: false}
+    - {for: pins, d_mm: 8, depth_mm: 17, open: false}
     params_source: Dowel size from the listing; depth half the dowel, set-back as for steel pins
 - id: CN-39
   connection: Cup hinge with soft close, inset door
@@ -1086,7 +1105,7 @@ connections:
     door_thickness_mm: [15, 22]
     hinges_by_height: [[900, 2], [1600, 3], [2000, 4]]
     holes:
-    - {d_mm: 35, depth_mm: 13, open: false}
+    - {for: cup, d_mm: 35, depth_mm: 13, open: false}
     params_source: >-
       Cup, depth, door thickness and angle from the Hornbach CH listing; boring distance, plate line and hinge count
       as for CN-26. The hinge listing does not say whether a plate comes with it, so the list adds Hettich cross
@@ -1120,7 +1139,7 @@ connections:
     pin_len_mm: 26
     from_front_mm: 40
     holes:
-    - {d_mm: 5, depth_mm: 12, open: true}
+    - {for: pins, d_mm: 5, depth_mm: 12, open: true}
     params_source: >-
       Pin diameter and size (26 mm high, 10 x 10 mm) from the listing; hole depth and set-back as for CN-20.
       The listing says the catch stops the shelf slipping; check in store how far it reaches under the shelf
@@ -1199,7 +1218,7 @@ connections:
   params:
     per_unit: 2
     holes:
-    - {d_mm: 3, depth_mm: 12, open: false}
+    - {for: screws, d_mm: 3, depth_mm: 12, open: false}
     params_source: >-
       Two straps per pack from the listing; the listing does not say whether wall plugs come with it, so one plug
       per strap is bought: check in store
@@ -1318,5 +1337,5 @@ connections:
     pilot_mm: 2.5
     screw_shear_n: 500          # allowed load on one 4 mm screw across its length, without the glue (project value)
     holes:
-    - {d_mm: 2.5, depth_mm: 20, open: false}
+    - {for: screws, d_mm: 2.5, depth_mm: 20, open: false}
     params_source: Typical practice; the allowed load per screw is a conservative project value
