@@ -208,6 +208,26 @@ a.btn {
   inset: 0;
   transition: filter 0.25s, opacity 0.25s;
 }
+/* the piece shown is the one before the last change while the new one is built */
+.stage.updating .viewer {
+  opacity: 0.7;
+  transition: opacity 0.2s;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.summary-busy {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--muted);
+}
 .viewer.stale {
   filter: grayscale(0.85);
   opacity: 0.45;
@@ -2373,6 +2393,15 @@ input[type="range"]::-moz-range-thumb {
   .summary-dims + .sep,
   .summary-wood,
   .summary-wood + .sep,
+  /* a phone's summary has no room for the words: the spinner says it, the words stay for screen readers */
+  .summary-busy .busy-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
   .stage-summary .dot {
     display: none;
   }
@@ -5478,8 +5507,18 @@ input[type="range"]::-moz-range-thumb {
   font-size: 13px;
   color: var(--muted);
 }
-.pstep-other {
-  margin-bottom: 14px;
+/* the cards of the design before the last change, until the ones for the new design arrive */
+.pstep-body.stale .choice:not(.on) {
+  opacity: 0.5;
+  transition: opacity 0.2s 0.25s;
+}
+.pstep-failed {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: var(--warn);
+}
+.pstep-failed .link {
+  margin: 0;
 }
 .pstep-loading {
   display: grid;

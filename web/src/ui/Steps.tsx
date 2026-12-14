@@ -139,7 +139,8 @@ function BuildStep({ b }: { b: BuildFacts }) {
  * to the step before and after. A tap on a card changes the design at once; nothing has to be confirmed.
  */
 export function StepPanel({
-  data, title, number, count, spec, busy, prev, next, build, onPick, onGo, onGallery, onAll, onHide,
+  data, title, number, count, spec, busy, stale = false, failed = false, onRetry, prev, next, build, onPick, onGo,
+  onGallery, onAll, onHide,
 }: {
   /** The step's cards; null while they are fetched. */
   data: StepData | null;
@@ -148,13 +149,18 @@ export function StepPanel({
   count: number;
   spec: DesignSpec;
   busy: boolean;
+  /** The cards belong to the design before the last change: their prices and "now" are being worked out again. */
+  stale?: boolean;
+  /** The cards for the design as it is could not be fetched. */
+  failed?: boolean;
+  onRetry?: () => void;
   prev: { id: string; title: string } | null;
   next: { id: string; title: string } | null;
   /** Set on the last step. */
   build: BuildFacts | null;
   onPick: (choice: Choice) => void;
   onGo: (id: string) => void;
-  /** The first step: back to the kinds of furniture. */
+  /** The first step: its way back is the gallery of pieces. */
   onGallery?: () => void;
   onAll: () => void;
   onHide: () => void;
@@ -175,26 +181,35 @@ export function StepPanel({
           <span />
         </div>
       ) : (
-        <>
+        <div className={"pstep-body" + (stale ? " stale" : "")} aria-busy={stale && !failed}>
           {data.sets.map((set) => (
-            <ChoiceCards key={set.key} set={set} spec={spec} disabled={busy} onPick={onPick} pick />
+            <ChoiceCards key={set.key} set={set} spec={spec} disabled={busy || stale} onPick={onPick} pick />
           ))}
           {!build && data.sets.length === 0 && (
             <p className="pstep-none">There is nothing to choose here for the piece as it stands now.</p>
           )}
           {data.hint && <p className="pstep-hint">{data.hint}</p>}
-          {onGallery && (
-            <button className="btn small pstep-other" onClick={onGallery}>
-              Choose another piece
+          {build && <BuildStep b={build} />}
+        </div>
+      )}
+      {failed && (
+        <p className="pstep-failed" role="alert">
+          The choices could not be updated for your design.{" "}
+          {onRetry && (
+            <button className="link" onClick={onRetry}>
+              Try again
             </button>
           )}
-          {build && <BuildStep b={build} />}
-        </>
+        </p>
       )}
       <div className="pstep-foot">
         {prev ? (
           <button className="btn ghost" onClick={() => onGo(prev.id)}>
             ← Back
+          </button>
+        ) : onGallery ? (
+          <button className="btn ghost" onClick={onGallery} title="Pick another kind of furniture">
+            ← Other pieces
           </button>
         ) : (
           <span />
