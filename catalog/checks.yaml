@@ -59,6 +59,14 @@ top_sag:
   basis: project
   source: Simple beam model; span/300 and the strength factor are project values
 
+# FR-04 A table or seat sized by age at a height of its own (height_mm set on a style sized by size mark): it
+# should stay nearer its age group's table (or seat) height than a neighbouring age group's, half a size step
+# either side; beside the first or last size mark the band is as wide on both sides.
+own_height:
+  rule: FR-04
+  basis: secondary
+  source: Size-mark table and seat heights from ergonomics.yaml (EN 1729-1 as commonly quoted); half a size step is a project value
+
 # FR-09 Play tray with a lid (generators/tray.py). The table is built lower by half the rim and lid, so the
 # play surface and the lid top straddle the size mark's table height; it stays as low as the knee room allows.
 # Each surface should stay nearer its own size mark's table height than a neighbouring mark's (half a step);

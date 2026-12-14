@@ -22,7 +22,7 @@ from ..generators import custom as own
 from ..models import FRONT_KINDS
 from ..preferences import offered
 from ..room import RoomSettings, piece_box, resolve, room_fit
-from ..spec import LEG_LAYOUT_GENERATORS, SHAPES, CutoutSpec, DesignSpec, LegLayout, Repeat
+from ..spec import LEG_LAYOUT_GENERATORS, SHAPES, CutoutSpec, DesignSpec, LegLayout, Repeat, free_height
 
 
 # Fields Claude may set. Most are nullable in the tool schema (null keeps the current value); fields added
@@ -333,6 +333,9 @@ class DesignSession:
             notes.append("Switched style; sizes the new style does not allow went back to its defaults.")
         picks = given.pop("hardware", None)
         data.update(given)
+        tpl = self.cat.options[option_id].design
+        if "size_mark" in given and "height_mm" not in given and tpl is not None and free_height(tpl):
+            data["height_mm"] = None  # another age group brings its own height back
         if picks:
             hardware = dict(data.get("hardware") or {})
             for p in picks:
@@ -843,12 +846,16 @@ def play_top_schema(cat: Catalog) -> dict[str, Any]:
     t = next((o.design for o in cat.options.values() if o.design and "tray" in o.design.controls), None)
     p = t.params.get("tray", {}) if t else {}
     lo, hi = t.limits.get("tray_compartments", (0, 6)) if t else (0, 6)
+    presets = list(p.get("rim_heights_mm") or (40, 55))
+    rim = t.limits.get("rim_height_mm", (min(presets), max(presets))) if t else (min(presets), max(presets))
     return strict_object({
         "tray": {"type": "string", "enum": ["keep", *(p.get("kinds") or ("none", "rim", "lid"))]},
         "compartments": {"type": "integer",
                          "description": f"{lo}-{hi} at the ends of the tray, left end first; 0 for none, -1 keeps."},
-        "rim_height_mm": {"type": "integer", "enum": [0, *(p.get("rim_heights_mm") or (40, 55))],
-                          "description": "0 keeps."},
+        "rim_height_mm": {"type": "integer", "minimum": 0, "maximum": rim[1],
+                          "description": f"{rim[0]}-{rim[1]} mm, 0 keeps. The shop's strips are "
+                                         f"{' and '.join(str(h) for h in presets)} mm high; any height between is "
+                                         "sawn down from the next higher strip."},
         "note": {"type": "string", "description": "Under 8 words, shown on the 3D view."},
     })
 

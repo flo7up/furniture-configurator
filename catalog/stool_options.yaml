@@ -35,6 +35,7 @@ options:
       width_mm: 320
       tier: select
     limits:
+      height_mm: [220, 500]  # a seat height of its own instead of the age's (FR-04 checks it)
       length_mm: [280, 480]
       width_mm: [260, 400]
       corner_radius_mm: [20, 200]

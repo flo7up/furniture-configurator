@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { money } from "../exporters";
 import { SPECIES_SWATCH } from "../three/wood";
 import type { ChangeSummary, PartEdit, PartInfo, PartOption, PartPreview, Verdict } from "../types";
@@ -11,6 +11,8 @@ export interface PartChange {
   edit?: string;
   value?: string | number | null;
   patch?: PartOption["patch"];
+  /** The value is one of its own (the edit's `free` range), not one of its choices. */
+  free?: boolean;
 }
 
 function signed(delta: number | null, currency: string): string {
@@ -110,80 +112,171 @@ function Confirm({
   );
 }
 
-function NumberEdit({ edit, onCommit }: { edit: PartEdit; onCommit: (v: number) => void }) {
-  const value = Number(edit.value ?? 0);
+/** A number in a field with − and + beside it; with `slider`, a slider under it as well. A change counts once it
+ * is typed (Enter or leaving the field), stepped, or the slider is let go. */
+function NumberField({
+  label, value, min, max, step, unit, slider = false, onCommit,
+}: {
+  label: string;
+  value: number;
+  min?: number;
+  max?: number;
+  step: number;
+  unit?: string;
+  slider?: boolean;
+  onCommit: (v: number) => void;
+}) {
   const [draft, setDraft] = useState(String(value));
+  const latest = useRef(draft);
+  latest.current = draft;
   useEffect(() => setDraft(String(value)), [value]);
-  const step = edit.measure ? 10 : (edit.step ?? 5);
-  const lo = edit.min ?? -Infinity;
-  const hi = edit.max ?? Infinity;
+  const lo = min ?? -Infinity;
+  const hi = max ?? Infinity;
   const commit = (v: number) => {
     if (!Number.isFinite(v)) return setDraft(String(value));
     const c = Math.min(hi, Math.max(lo, Math.round(v)));
     setDraft(String(c));
     if (c !== value) onCommit(c);
   };
+  const shown = Number(draft);
   return (
-    <div className="part-number">
-      <button className="step" onClick={() => commit(value - step)} disabled={value - step < lo} aria-label={`${edit.label} −${step}`}>
-        −
-      </button>
-      <input
-        type="number"
-        value={draft}
-        min={edit.min}
-        max={edit.max}
-        aria-label={edit.label}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => commit(Number(draft))}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") commit(Number(draft));
-        }}
-      />
-      <span className="unit">{edit.unit}</span>
-      <button className="step" onClick={() => commit(value + step)} disabled={value + step > hi} aria-label={`${edit.label} +${step}`}>
-        +
-      </button>
-      {edit.min !== undefined && edit.max !== undefined && (
-        <span className="range">
-          {edit.min}–{edit.max} {edit.unit}
-        </span>
+    <div className={"part-number" + (slider ? " with-slider" : "")}>
+      <div className="part-number-row">
+        <button className="step" onClick={() => commit(value - step)} disabled={value - step < lo} aria-label={`${label} −${step}`}>
+          −
+        </button>
+        <input
+          type="number"
+          value={draft}
+          min={min}
+          max={max}
+          aria-label={label}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => commit(Number(draft))}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commit(Number(draft));
+          }}
+        />
+        <span className="unit">{unit}</span>
+        <button className="step" onClick={() => commit(value + step)} disabled={value + step > hi} aria-label={`${label} +${step}`}>
+          +
+        </button>
+        {min !== undefined && max !== undefined && (
+          <span className="range">
+            {min}–{max} {unit}
+          </span>
+        )}
+      </div>
+      {slider && min !== undefined && max !== undefined && max > min && (
+        <input
+          type="range"
+          className="part-slider"
+          min={min}
+          max={max}
+          step={1}
+          value={Number.isFinite(shown) ? Math.min(max, Math.max(min, shown)) : value}
+          aria-label={`${label} slider`}
+          style={{ ["--p" as string]: `${(((Number.isFinite(shown) ? shown : value) - min) / (max - min)) * 100}%` }}
+          onChange={(e) => setDraft(e.target.value)}
+          onPointerUp={() => commit(Number(latest.current))}
+          onKeyUp={(e) => {
+            if (e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End" || e.key.startsWith("Page")) {
+              commit(Number(latest.current));
+            }
+          }}
+        />
       )}
     </div>
   );
 }
 
-function ChoiceEdit({ edit, currency, onPick }: { edit: PartEdit; currency: string; onPick: (v: string | number) => void }) {
+function NumberEdit({ edit, onCommit }: { edit: PartEdit; onCommit: (v: number) => void }) {
+  return (
+    <NumberField
+      label={edit.label}
+      value={Number(edit.value ?? 0)}
+      min={edit.min}
+      max={edit.max}
+      step={edit.measure ? 10 : (edit.step ?? 5)}
+      unit={edit.unit}
+      onCommit={onCommit}
+    />
+  );
+}
+
+function ChoiceEdit({
+  edit, currency, onPick, onFree,
+}: {
+  edit: PartEdit;
+  currency: string;
+  onPick: (v: string | number) => void;
+  onFree: (v: number) => void;
+}) {
   const wood = edit.id === "species";
   const hw = edit.control === "hardware";
+  const free = edit.free;
+  // a value of its own holds: none of the choices is the one in use
+  const custom = !!free && free.value !== null;
+  const [open, setOpen] = useState(custom);
+  useEffect(() => {
+    if (custom) setOpen(true);
+  }, [custom]);
   return (
-    <div className={"part-choices" + (wood ? " wood" : "")}>
-      {(edit.choices ?? []).map((c) => {
-        const active = String(c.value) === String(edit.value);
-        const sub = active
-          ? "now"
-          : !c.ok
-            ? hw ? "doesn't fit" : "not stocked"
-            : c.note && !wood ? c.note : signed(c.delta, currency) || c.note || (hw ? "same price" : "");
-        return (
+    <>
+      <div className={"part-choices" + (wood ? " wood" : "")}>
+        {(edit.choices ?? []).map((c) => {
+          const active = !custom && String(c.value) === String(edit.value);
+          const sub = active
+            ? "now"
+            : !c.ok
+              ? hw ? "doesn't fit" : "not stocked"
+              : c.note && !wood ? c.note : signed(c.delta, currency) || c.note || (hw ? "same price" : "");
+          return (
+            <button
+              key={String(c.value)}
+              className={"part-choice" + (active ? " active" : "") + (c.verdict === "fail" ? " fails" : "")}
+              disabled={!c.ok}
+              title={c.ok ? (c.verdict === "fail" ? "Fails a check" : c.blurb || c.note) : c.reason}
+              aria-pressed={active}
+              onClick={() => !active && onPick(c.value)}
+            >
+              <span className="choice-main">
+                {wood && <span className="swatch" style={{ background: SPECIES_SWATCH[String(c.value)] ?? "#ccc" }} />}
+                {c.shape && <HandleGlyph shape={c.shape} finish={c.finish ?? "wood"} />}
+                {c.label}
+              </span>
+              <span className="choice-sub">{sub}</span>
+            </button>
+          );
+        })}
+        {free && (
           <button
-            key={String(c.value)}
-            className={"part-choice" + (active ? " active" : "") + (c.verdict === "fail" ? " fails" : "")}
-            disabled={!c.ok}
-            title={c.ok ? (c.verdict === "fail" ? "Fails a check" : c.blurb || c.note) : c.reason}
-            aria-pressed={active}
-            onClick={() => !active && onPick(c.value)}
+            className={"part-choice free" + (custom ? " active" : "") + (open ? " open" : "")}
+            aria-pressed={custom}
+            aria-expanded={open}
+            title={`Any value from ${free.min} to ${free.max} ${free.unit}`}
+            onClick={() => setOpen((o) => !o)}
           >
-            <span className="choice-main">
-              {wood && <span className="swatch" style={{ background: SPECIES_SWATCH[String(c.value)] ?? "#ccc" }} />}
-              {c.shape && <HandleGlyph shape={c.shape} finish={c.finish ?? "wood"} />}
-              {c.label}
-            </span>
-            <span className="choice-sub">{sub}</span>
+            <span className="choice-main">{custom ? `${free.value} ${free.unit}` : "Custom"}</span>
+            <span className="choice-sub">{custom ? "now" : `${free.min}–${free.max} ${free.unit}`}</span>
           </button>
-        );
-      })}
-    </div>
+        )}
+      </div>
+      {free && open && (
+        <div className="part-free">
+          <NumberField
+            label={`${edit.label}, your own`}
+            value={free.value ?? free.now}
+            min={free.min}
+            max={free.max}
+            step={5}
+            unit={free.unit}
+            slider
+            onCommit={onFree}
+          />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -308,7 +401,12 @@ export function PartPanel({
                   {e.kind === "number" ? (
                     <NumberEdit edit={e} onCommit={(v) => onPreview({ edit: e.id, value: v })} />
                   ) : (
-                    <ChoiceEdit edit={e} currency={currency} onPick={(v) => onPreview({ edit: e.id, value: v })} />
+                    <ChoiceEdit
+                      edit={e}
+                      currency={currency}
+                      onPick={(v) => onPreview({ edit: e.id, value: v })}
+                      onFree={(v) => onPreview({ edit: e.id, value: v, free: true })}
+                    />
                   )}
                   {e.kind === "choice" && <ChoicePros edit={e} />}
                   {e.note && <p className="field-note">{e.note}</p>}

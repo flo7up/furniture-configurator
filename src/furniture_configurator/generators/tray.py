@@ -45,25 +45,47 @@ def _params(ctx: Context) -> dict:
     return ctx.template.params.get("tray", {})
 
 
+def rim_height(ctx: Context) -> int:
+    """The rim's height above the play surface: the one chosen, else the catalog's first."""
+    return int(ctx.spec.rim_height_mm or _params(ctx).get("rim_heights_mm", [40])[0])
+
+
+def _rim_longest(ctx: Context) -> int:
+    """The longest strip of the rim, which has to come from one piece of stock."""
+    thick = (ctx.template.roles["rim"].thickness_mm or (20, 20))[0]
+    return int(max(ctx.spec.length_mm - 2 * thick, ctx.spec.width_mm))
+
+
 def rim_material(ctx: Context) -> Material:
-    """Strips for the rim and the dividers: the section nearest the chosen rim height, long enough for the longest
-    strip in one piece."""
-    t, spec = ctx.template, ctx.spec
-    role = t.roles["rim"]
-    thick = (role.thickness_mm or (20, 20))[0]
-    longest = max(spec.length_mm - 2 * thick, spec.width_mm)
-    want = spec.rim_height_mm or _params(ctx).get("rim_heights_mm", [40])[0]
+    """Strips for the rim and the dividers: the lowest the shop has at least as high as the rim (a higher one is
+    sawn down to it), long enough for the longest strip in one piece."""
+    role = ctx.template.roles["rim"]
+    longest = _rim_longest(ctx)
+    want = rim_height(ctx)
     try:
         return resolve_timber(ctx.cat, ctx.shop, "rim", role, ctx.species("rim"), min_length=longest,
-                              square=False, preferred=want)
+                              square=False, preferred=want, min_width=want)
     except MaterialError as e:
         species = ctx.species("rim")
         names = " or ".join(ctx.cat.species_name(s).lower() for s in species)
-        stocked = any(i.stock in role.stock and i.species in species for i in ctx.shop.items)
+        stocked = [i for i in ctx.shop.items if i.stock in role.stock and i.species in species and i.size_mm]
         if not stocked:
             raise DesignError(f"{ctx.shop.shop} sells no {names} strips for the rim; choose another wood for it") from e
-        raise DesignError(f"{ctx.shop.shop} has no {names} strips {longest} mm long for the rim; choose a shorter "
-                          "table or another wood for the rim") from e
+        long_enough = [i for i in stocked if i.size_mm[0] >= longest]  # type: ignore[index]
+        if not long_enough:
+            raise DesignError(f"{ctx.shop.shop} has no {names} strips {longest} mm long for the rim; choose a shorter "
+                              "table or another wood for the rim") from e
+        top = max(i.size_mm[1] for i in long_enough)  # type: ignore[index]
+        raise DesignError(f"{ctx.shop.shop} has no {names} strips {want} mm high or higher for the rim ({top} mm at "
+                          f"most); choose a rim up to {top} mm or another wood for it") from e
+
+
+def rim_heights(ctx: Context, rim: Material) -> list[int]:
+    """The heights the shop has strips of in the rim's wood, long enough for this top: no sawing needed."""
+    role = ctx.template.roles["rim"]
+    longest = _rim_longest(ctx)
+    return sorted({int(i.size_mm[1]) for i in ctx.shop.items
+                   if i.stock in role.stock and i.species == rim.species and i.size_mm and i.size_mm[0] >= longest})
 
 
 def lid_material(ctx: Context) -> Material:
@@ -79,7 +101,8 @@ def drop(ctx: Context) -> int:
     so the play surface sits as far below the table height as the lid top sits above it."""
     if kind(ctx) != "lid" or ctx.template.height_from != "table":
         return 0
-    return round((rim_material(ctx).width_mm + lid_material(ctx).thickness_mm) / 2)
+    rim_material(ctx)  # says so when the shop has no strip for it
+    return round((rim_height(ctx) + lid_material(ctx).thickness_mm) / 2)
 
 
 def settle(ctx: Context, asm: Assembly) -> bool:
@@ -135,7 +158,7 @@ def apply(ctx: Context, asm: Assembly) -> None:
     L, W, tt = top.length_mm, top.width_mm, top.thickness_mm
     z0 = top.center[2] + tt / 2  # the play surface
     rim = rim_material(ctx)
-    rh, rt = rim.width_mm, rim.thickness_mm
+    rh, rt = rim_height(ctx), rim.thickness_mm  # a strip higher than the rim is sawn down to it
 
     fix = ctx.joint("tray_fixing")
     cp = cat.connections[fix.connection].params
@@ -144,8 +167,16 @@ def apply(ctx: Context, asm: Assembly) -> None:
     if bite < cp.get("min_bite_mm", 15):
         raise DesignError(f"Through a {tt:g} mm top the {screw.length_mm:g} mm screws hold only {bite:g} mm in the "
                           f"rim (at least {cp.get('min_bite_mm', 15)} mm); choose a thinner top")
-    if rh - bite < cp.get("min_cover_mm", 10):
-        raise DesignError(f"A {rh} mm rim is too low for the {screw.length_mm:g} mm screws through a {tt:g} mm top")
+    lowest = math.ceil(bite + cp.get("min_cover_mm", 10))
+    if rh < lowest:
+        raise DesignError(f"A {rh} mm rim is too low for the {screw.length_mm:g} mm screws through a {tt:g} mm top "
+                          f"(at least {lowest} mm)")
+    # the rim heights the part pane may offer on this top and in this wood: from what the screws need to the
+    # highest strip the shop has
+    lim = t.limits.get("rim_height_mm", (lowest, rim.width_mm))
+    stocked = rim_heights(ctx, rim)
+    asm.analysis.setdefault("layout", {})["rim_height_mm"] = [max(int(lim[0]), lowest),
+                                                              min(int(lim[1]), max(stocked, default=rim.width_mm))]
 
     xi, yi = L / 2 - rt, W / 2 - rt  # inside the rim, from the middle
     strips = [
@@ -221,6 +252,7 @@ def apply(ctx: Context, asm: Assembly) -> None:
 
     info: dict = {
         "kind": k, "rim_height_mm": rh, "rim_thickness_mm": rt, "surface_mm": round(z0, 1),
+        "rim_stock_mm": rim.width_mm, "rim_stocked_mm": stocked,  # the strip it is cut from; the shop's heights
         "play_mm": [round(play), round(2 * yi)], "rows": rows, "drop_mm": ctx.top_drop_mm,
         "drop_wanted_mm": ctx.auto.get("top_drop_wanted_mm", ctx.top_drop_mm),
         "strips": [s.id for s in strips],

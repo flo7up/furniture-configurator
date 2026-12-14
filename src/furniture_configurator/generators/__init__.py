@@ -10,7 +10,7 @@ from ..catalog import Catalog
 from ..materials import species_order
 from ..models import DesignOption, DesignTemplate, HardwareReq, JointSpec, Shop, Tier
 from ..preferences import Choices
-from ..spec import DesignSpec
+from ..spec import DesignSpec, free_height
 
 
 class DesignError(ValueError):
@@ -181,20 +181,27 @@ def height_measurements(ctx: Context, knee_room: float | None, knee_label: str) 
 
     t = ctx.template
     noun = ctx.cat.products[ctx.option.product].noun if ctx.option.product in ctx.cat.products else "table"
+    own = ctx.spec.height_mm is not None and free_height(t)  # a height of its own instead of the age group's
+
+    def note(k: int) -> str:
+        if not own or ctx.spec.size_mark is None:
+            return size_note(ctx)
+        return f"own height; {ctx.cat.heights(ctx.spec.size_mark, t)[k]} mm {size_note(ctx)}".rstrip()
+
     if t.height_from == "seat":
         return [
-            Measurement("seat_height", "Seat height", ctx.seat_height_mm, size_note(ctx)),
+            Measurement("seat_height", "Seat height", ctx.seat_height_mm, note(0)),
             Measurement("table_height", "Matching table height", ctx.table_height_mm, "for the same age group"),
         ]
     if t.height_from == "free":
         return [Measurement("height", "Height", ctx.height_mm)]
-    if "height_mm" in t.limits:  # a table at a height the person chose
+    if "height_mm" in t.controls:  # a table at a height the person chose
         out = [Measurement("table_height", f"{noun.capitalize()} height", ctx.table_height_mm)]
         if ctx.seat_height_mm:
             out.append(Measurement("seat_height", "Matching seat height", ctx.seat_height_mm))
     else:
         out = [
-            Measurement("table_height", f"{noun.capitalize()} height", ctx.table_height_mm, size_note(ctx)),
+            Measurement("table_height", f"{noun.capitalize()} height", ctx.table_height_mm, note(1)),
             Measurement("seat_height", "Matching seat height", ctx.seat_height_mm, "for the same age group"),
         ]
     if knee_room is not None:

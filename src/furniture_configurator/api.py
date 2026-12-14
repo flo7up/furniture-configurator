@@ -251,6 +251,7 @@ class PartPreviewRequest(PartRequest):
     edit: str | None = Field(default=None, max_length=32)
     value: int | float | str | None = None
     patch: dict[str, Any] | None = None  # a suggestion's change, checked against DesignSpec
+    free: bool = False  # the value is one of its own for a setting offered as a few values (the edit's `free`)
 
 
 def sse(event: dict) -> str:
@@ -358,7 +359,8 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
     @app.post("/api/part/preview")
     def post_part_preview(req: PartPreviewRequest) -> dict:
         try:
-            return preview(req.spec, req.part, catalog(), edit=req.edit, value=req.value, patch=req.patch)
+            return preview(req.spec, req.part, catalog(), edit=req.edit, value=req.value, patch=req.patch,
+                           free=req.free)
         except PartError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
 

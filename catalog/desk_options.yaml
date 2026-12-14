@@ -35,6 +35,7 @@ options:
       tier: premium
       drawers: 0
     limits:
+      height_mm: [580, 820]  # a desk height of its own instead of the age's (FR-04 checks it)
       length_mm: [800, 1800]
       width_mm: [500, 800]
       corner_radius_mm: [20, 300]
@@ -176,6 +177,7 @@ options:
       width_mm: 650
       tier: premium
     limits:
+      height_mm: [580, 820]  # a desk height of its own instead of the age's (FR-04 checks it)
       length_mm: [800, 1600]
       width_mm: [500, 800]
       corner_radius_mm: [20, 300]
