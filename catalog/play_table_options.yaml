@@ -66,13 +66,14 @@ options:
       tray_compartments: 0
       rim_height_mm: 40
     limits:
+      height_mm: [400, 700]  # a table height of its own instead of the age's (FR-04 checks it)
       length_mm: [600, 1400]
       width_mm: [450, 800]
       corner_radius_mm: [20, 300]
       leg_inset_mm: [0, 60]
       drawers: [0, 3]
       tray_compartments: [0, 6]
-      rim_height_mm: [40, 60]
+      rim_height_mm: [25, 60]     # any height between: sawn down from the next higher strip the shop has
       drawer_width_mm: [194, 494]   # drawer front: the openings below less a 3 mm reveal each side
       drawer_height_mm: [60, 140]   # from the aprons' height down to this; deeper fronts hang below the aprons
     leg_inset_mm: 15
@@ -104,7 +105,7 @@ options:
             label: Rim and lid
             pros: Lift the lid off to play, put it back for a flat table; an unfinished puzzle or a drawing stays where it is
             cons: The lid stands higher than the play surface, so the table is built a little lower; two lid halves to stow while playing
-        rim_heights_mm: [40, 55]  # the choices; the strip the shop stocks nearest to it is used
+        rim_heights_mm: [40, 55]  # offered first (the shop's strips); limits allow any height in between
         compartment_width_mm: 150 # inside width of the compartments at each end
         min_play_mm: 300          # play surface left between the compartments
         min_compartment_mm: 80    # smallest compartment front to back
@@ -251,6 +252,7 @@ options:
       width_mm: 600
       tier: select
     limits:
+      height_mm: [400, 700]  # a table height of its own instead of the age's (FR-04 checks it)
       length_mm: [600, 1200]
       width_mm: [450, 700]
       corner_radius_mm: [20, 300]

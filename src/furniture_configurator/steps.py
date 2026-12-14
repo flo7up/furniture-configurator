@@ -18,7 +18,7 @@ from .catalog import Catalog
 from .design import build, to_json
 from .models import DesignOption, DesignTemplate
 from .preferences import offered
-from .spec import DesignSpec
+from .spec import DesignSpec, free_height
 
 LAYOUT_FIELDS = {"fronts", "columns", "shelves", "inside"}  # a preset that sets one is a layout, not only a size
 
@@ -90,7 +90,9 @@ def _choices(s: dict[str, Any], cat: Catalog, option: DesignOption, t: DesignTem
             sm = cat.size_marks.get(mark)
             label = over.label if over and over.label else (sm.age_indication if sm else "")
             if label:
-                out.append({"label": label, "changes": {"size_mark": mark}, "show": "height"})
+                # an age group's card brings its own height back (a height of one's own is left behind)
+                changes = {"size_mark": mark, **({"height_mm": None} if free_height(t) else {})}
+                out.append({"label": label, "changes": changes, "show": "height"})
     elif kind == "presets":
         for p in t.presets:
             changes = {k: v for k, v in p.items() if k != "label"}

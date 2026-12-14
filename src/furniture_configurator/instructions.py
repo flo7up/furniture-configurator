@@ -2337,7 +2337,14 @@ def _tray_step(m: _Manual, tray: dict) -> Step:
     bite = screw.length_mm - top.thickness_mm
     ends = [p for p in rim if p.grain == "y"]
     sides = [p for p in rim if p.grain == "x"]
-    items = [
+    items = []
+    stock, rh = tray.get("rim_stock_mm", tray["rim_height_mm"]), tray["rim_height_mm"]
+    if stock > rh:  # a rim between the shop's strip heights: sawn down from the next higher strip
+        items.append(f"Saw every strip ({_labels(strips)}) down from {mm(stock)} to {mm(rh)} high before cutting them "
+                     "to length: ask the shop to rip them when you buy them, or clamp a straight batten on as a guide "
+                     f"and saw along it with the jigsaw. Sand the sawn edge flat; it goes down against the "
+                     f"{m.surface}, the shop's smooth edge stays on top.")
+    items += [
         (f"Lay the {m.surface} face up on two trestles or a table, its edges free. The strips go on now, before the "
          f"{m.surface} goes on the frame, because they are screwed from below."),
         (f"Rim: the end strips {_labels(ends)} ({mm(ends[0].length_mm)}) go flush with the ends of the {m.surface}; "
@@ -2398,7 +2405,8 @@ def _tray_step(m: _Manual, tray: dict) -> Step:
                     if across else "")),
         items=items,
         tools=["Drill/driver", f"Wood drill {pilot:g}, {hole:g}" + (f" and {wide:g} mm" if across else " mm"),
-               "Countersink bit", "Clamps", "Pencil", "Tape measure", "Damp cloth"],
+               "Countersink bit", "Clamps", "Pencil", "Tape measure", "Damp cloth",
+               *(["Jigsaw", "Straight batten as a saw guide", "Sanding block"] if stock > rh else [])],
         hardware=_hardware(joints),
         show=["top", *[p.id for p in strips]],
         focus=[p.id for p in strips],

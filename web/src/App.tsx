@@ -14,7 +14,7 @@ import { PRESETS, type CameraPreset } from "./three/camera";
 import type { ViewState } from "./three/Model";
 import { Viewer, type CameraCommand, type Pin, type ViewerHandle } from "./three/Viewer";
 import {
-  hasModel, isGood, type CatalogInfo, type DesignResult, type DesignSpec, type HardwareChoice, type ModelResult,
+  freeHeight, hasModel, isGood, type CatalogInfo, type DesignResult, type DesignSpec, type HardwareChoice, type ModelResult,
   type OptionInfo, type PartInfo, type PartOption, type PartPreview, type RoomFit, type RoomSettings,
 } from "./types";
 import { AgentAvatar, ChatPanel, FALLBACK_AGENT } from "./ui/ChatPanel";
@@ -307,7 +307,8 @@ export default function App() {
               sub: `${h?.height_mm ?? m.table_height_mm ?? ""} mm`,
             };
           }),
-          apply: (v) => update({ size_mark: v }),
+          // an age group brings its own height back (a height of its own is left behind)
+          apply: (v) => update({ size_mark: v, ...(freeHeight(option) ? { height_mm: null } : {}) }),
         };
       }
     }
@@ -661,7 +662,8 @@ export default function App() {
         size_mark: values.size_mark !== null && o.size_marks.includes(values.size_mark) ? values.size_mark : null,
         length_mm: within(o, "length_mm", values.length_mm) ? values.length_mm : null,
         width_mm: within(o, "width_mm", values.width_mm) ? values.width_mm : null,
-        height_mm: o.controls.includes("height_mm") && within(o, "height_mm", values.height_mm) ? values.height_mm : null,
+        height_mm: (o.controls.includes("height_mm") || (freeHeight(o) && freeHeight(option!)))
+          && within(o, "height_mm", values.height_mm) ? values.height_mm : null,
         shelves: o.controls.includes("shelves") && within(o, "shelves", values.shelves) ? values.shelves : null,
         sit_on: o.controls.includes("sit_on") && option?.controls.includes("sit_on") ? values.sit_on : undefined,
         drawers: o.controls.includes("drawers") && within(o, "drawers", values.drawers) ? values.drawers : null,
