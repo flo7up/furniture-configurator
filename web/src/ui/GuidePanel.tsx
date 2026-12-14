@@ -2,6 +2,12 @@ import type { CatalogInfo, GoodResult } from "../types";
 import { DrillPlan, type RowFocus } from "./DrillPlan";
 import { IconArrow, IconPrint } from "./icons";
 
+/** The PDF manual button's words while its pictures are drawn. */
+export function manualLabel(m: { done: number; total: number } | null, idle = "PDF manual") {
+  if (!m) return idle;
+  return m.done >= m.total ? "Laying out…" : `Drawing ${Math.min(m.done + 1, m.total)} of ${m.total}…`;
+}
+
 export function RuleChips({ rules, catalog }: { rules: string[]; catalog: CatalogInfo }) {
   if (!rules.length) return null;
   return (
@@ -16,14 +22,16 @@ export function RuleChips({ rules, catalog }: { rules: string[]; catalog: Catalo
 }
 
 export function GuidePanel({
-  catalog, good, step, setStep, onPrint, printing, onReview, reviewBusy, drillFocus,
+  catalog, good, step, setStep, onManual, manual, onReview, reviewBusy, drillFocus,
 }: {
   catalog: CatalogInfo;
   good: GoodResult;
   step: number;
   setStep: (n: number) => void;
-  onPrint: () => void;
-  printing: boolean;
+  /** Make and download the PDF build manual with a drawing of every step. */
+  onManual: () => void;
+  /** Pictures drawn so far while the PDF is being made; null when idle. */
+  manual: { done: number; total: number } | null;
   /** Ask the design team for a review before building (given where the chat is set up). */
   onReview?: () => void;
   reviewBusy?: boolean;
@@ -36,8 +44,8 @@ export function GuidePanel({
       <section>
         <div className="section-head">
           <h3>Build guide</h3>
-          <button className="btn small" onClick={onPrint} disabled={printing}>
-            <IconPrint width={15} height={15} /> {printing ? "Preparing…" : "Print / PDF"}
+          <button className="btn small" onClick={onManual} disabled={!!manual} title="A PDF with a drawing of every step">
+            <IconPrint width={15} height={15} /> {manualLabel(manual)}
           </button>
         </div>
         <p className="fine">

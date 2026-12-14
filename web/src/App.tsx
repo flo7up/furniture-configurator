@@ -4,6 +4,7 @@ import { useAssistant, type AgentInfo, type ChatEvent } from "./assistant";
 import { applyPatch, patchIsIn, type Choice, type ChoiceSet } from "./choices";
 import { cutListText, money, shoppingCsv } from "./exporters";
 import { useSpecHistory } from "./history";
+import { drawManualPictures, fetchManualPdf } from "./manual";
 import { fetchStep, loadGuide, saveGuide, stepFor, type Guide, type StepData } from "./steps";
 import {
   clearDraft, compactSpec, decodeHash, deleteDesign, designFile, download, encodeHash, listDesigns, loadDraft, newId,
@@ -26,7 +27,7 @@ import { Gallery } from "./ui/Gallery";
 import { StepPanel, StepRail, type BuildFacts } from "./ui/Steps";
 import { TeamNotes } from "./ui/TeamNotes";
 import { figureSpecs, FiguresMenu, loadFigureChoice, type FigureChoice } from "./ui/FiguresMenu";
-import { GuidePanel } from "./ui/GuidePanel";
+import { GuidePanel, manualLabel } from "./ui/GuidePanel";
 import {
   IconChair, IconChart, IconCheck, IconClose, IconCube, IconDrawer, IconExplode, IconFolder, IconPause, IconPlay, IconReset,
   IconEye, IconHoles, IconMore, IconPlan, IconRedo, IconRuler, IconSave, IconShare, IconUndo, IconWarn,
@@ -35,7 +36,6 @@ import { quality } from "./quality";
 import { loadViewMode, storeViewMode, VIEW_MODES, type ViewMode } from "./viewmode";
 import { MaterialsPanel } from "./ui/MaterialsPanel";
 import { PartPanel, type PartChange } from "./ui/PartPanel";
-import { PrintManual } from "./ui/PrintManual";
 import { cleanRoom, loadRoom, RoomMenu, roomLook, storeRoom } from "./ui/RoomMenu";
 
 type Tab = "design" | "checks" | "materials" | "guide";
@@ -50,11 +50,6 @@ interface Presence {
 const PRESET_OF: Record<string, CameraPreset> = { "3d": "persp", front: "front", side: "side", top: "top" };
 const DETAILS_KEY = "fc.details.v1";
 const PHONE = "(max-width: 760px)";
-
-const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
-const frames = async (n: number) => {
-  for (let i = 0; i < n; i++) await nextFrame();
-};
 
 function initialState(): { spec: DesignSpec; name: string; savedId: string | null; started: boolean } {
   const fromLink = decodeHash(location.hash);
@@ -121,9 +116,8 @@ export default function App() {
   const [designs, setDesigns] = useState<SavedDesign[]>(() => listDesigns());
   const [toast, setToast] = useState<string | null>(null);
   const [cam, setCam] = useState<CameraCommand>({ preset: "persp", n: 0 });
-  const [printing, setPrinting] = useState(false);
-  const [capture, setCapture] = useState<{ step: number | null; instant: boolean } | null>(null);
-  const [printData, setPrintData] = useState<{ cover: string; images: string[] } | null>(null);
+  /** The PDF manual being made: pictures drawn so far of all. */
+  const [manual, setManual] = useState<{ done: number; total: number } | null>(null);
   const viewer = useRef<ViewerHandle>(null);
   const alertRef = useRef<HTMLDivElement>(null);
   const [inset, setInset] = useState(0);
@@ -900,30 +894,20 @@ export default function App() {
     flash("Cut list copied");
   };
 
-  const printManual = async () => {
-    if (!good || printing) return;
-    setPrinting(true);
-    setCapture({ step: null, instant: true });
-    reframe("persp");
-    await frames(6);
-    const cover = viewer.current?.snapshot(1400, 900) ?? "";
-    const images: string[] = [];
-    for (let i = 0; i < good.steps.length; i++) {
-      setCapture({ step: i, instant: true });
-      await frames(6);
-      images.push(viewer.current?.snapshot(1000, 700) ?? "");
+  const makeManual = async () => {
+    if (!good || manual) return;
+    setManual({ done: 0, total: 1 });
+    try {
+      const pictures = await drawManualPictures(good, (done, total) => setManual({ done, total }));
+      const pdf = await fetchManualPdf(good, name, pictures);
+      download(`${slug(name || good.title)}-build-manual.pdf`, pdf);
+      flash("Build manual downloaded");
+    } catch (e) {
+      flash(e instanceof Error ? e.message : "The PDF could not be made");
+    } finally {
+      setManual(null);
     }
-    setCapture(null);
-    setPrintData({ cover, images });
-    await frames(3);
-    window.print();
-    setPrinting(false);
   };
-  useEffect(() => {
-    const after = () => setPrintData(null);
-    window.addEventListener("afterprint", after);
-    return () => window.removeEventListener("afterprint", after);
-  }, []);
 
   // ---- checks ----------------------------------------------------------------------------------
   const checks = useMemo(() => result?.checks ?? [], [result]);
@@ -933,14 +917,13 @@ export default function App() {
   const focusedCheck = tab === "checks" && checkFocus ? checks.find((c) => c.rule + c.title === checkFocus) : undefined;
 
   // ---- 3D view state --------------------------------------------------------------------------
-  const guideStep = capture ? capture.step : tab === "guide" && detailsOpen && good ? step : null;
+  const guideStep = tab === "guide" && detailsOpen && good ? step : null;
   const view: ViewState = useMemo(() => {
     const st = good && guideStep !== null ? good.steps[guideStep] : null;
-    const instant = !!capture?.instant;
     if (st) {
       return {
         explode: st.explode,
-        instant,
+        instant: false,
         show: new Set(st.show),
         focus: new Set(st.focus),
         fail: new Set<string>(),
@@ -948,26 +931,26 @@ export default function App() {
         labels: true,
       };
     }
-    const fail = new Set(capture ? [] : failing.flatMap((c) => c.focus));
+    const fail = new Set(failing.flatMap((c) => c.focus));
     // the parts a change in the part pane would touch: the whole group, and what else follows
     const touched = hoverFocus ?? partPreview?.options[0]?.summary.focus ?? [];
     return {
-      explode: capture ? 0 : exploded ? 1 : 0,
-      instant,
+      explode: exploded ? 1 : 0,
+      instant: false,
       show: null,
       focus: selected ? new Set([selected]) : new Set(focusedCheck?.focus ?? agentFocus),
       group: selected ? new Set(touched) : undefined,
       fail,
       joints: null,
       labels: focusedCheck ? focusedCheck.focus.length > 0 : !selected && agentFocus.length > 0,
-      open: capture || exploded ? 0 : opened ? 1 : 0,
-      openOne: capture || exploded ? undefined : openOne,
-      play: playing && opened && !capture && !exploded,
+      open: exploded ? 0 : opened ? 1 : 0,
+      openOne: exploded ? undefined : openOne,
+      play: playing && opened && !exploded,
     };
-  }, [good, guideStep, exploded, selected, capture, failing, focusedCheck, agentFocus, opened, playing, hoverFocus,
+  }, [good, guideStep, exploded, selected, failing, focusedCheck, agentFocus, opened, playing, hoverFocus,
       partPreview, openOne]);
 
-  // Drill holes in 3D: every hole in Holes, or the holes of the build step shown (in print too)
+  // Drill holes in 3D: every hole in Holes, or the holes of the build step shown
   const holes = useMemo(() => {
     if (!good) return [];
     if (guideStep !== null) {
@@ -976,12 +959,12 @@ export default function App() {
       const show = st.show ? new Set(st.show) : null;
       return holeMarks([st]).filter((h) => !show || !h.spot.part || show.has(h.spot.part));
     }
-    return mode === "holes" && !capture ? holeMarks(good.steps) : [];
-  }, [good, guideStep, mode, capture]);
+    return mode === "holes" ? holeMarks(good.steps) : [];
+  }, [good, guideStep, mode]);
   const holeFocus = useMemo(() => {
-    const k = guideStep !== null && !capture ? (drillHover ?? drillPin) : null;
+    const k = guideStep !== null ? (drillHover ?? drillPin) : null;
     return k ? new Set([k]) : null;
-  }, [guideStep, capture, drillHover, drillPin]);
+  }, [guideStep, drillHover, drillPin]);
   useEffect(() => {
     setDrillPin(null);
     setDrillHover(null);
@@ -1009,16 +992,16 @@ export default function App() {
   );
   const viewerPins: Pin[] = useMemo(
     () =>
-      notesOpen && !capture && guideStep === null
+      notesOpen && guideStep === null
         ? pins.map((p) => ({
             key: p.key, part: p.part, text: p.text, open: p.key === pinOpen,
             agent: agentById.get(p.agent) ?? FALLBACK_AGENT,
           }))
         : [],
-    [pins, notesOpen, capture, guideStep, agentById, pinOpen],
+    [pins, notesOpen, guideStep, agentById, pinOpen],
   );
   // A part clicked in the 3D view opens its own pane (not while a build step or a print is shown).
-  const partOpen = !!selected && guideStep === null && !capture;
+  const partOpen = !!selected && guideStep === null;
   // re-frame (keeping the direction) when the side panel narrows or widens the stage
   const frameKey = `${guideStep ?? "-"}|${view.explode}|${detailsOpen || partOpen ? "side" : "full"}`;
 
@@ -1026,8 +1009,8 @@ export default function App() {
   const roomFamily = model?.family ?? option?.family ?? "table";
   const roomProduct = option?.product ?? "";
   const look = useMemo(
-    () => (capture ? null : roomLook(room, catalog?.room, roomFamily, roomProduct)),
-    [capture, room, catalog, roomFamily, roomProduct],
+    () => roomLook(room, catalog?.room, roomFamily, roomProduct),
+    [room, catalog, roomFamily, roomProduct],
   );
   const pieceBox = useMemo(() => {
     if (!model) return null;
@@ -1094,6 +1077,9 @@ export default function App() {
           work: good?.effort ? `${good.effort.work_h} h` : null,
           saved: !!savedId && !dirty,
           onGuide: () => openDetails("guide"),
+          onManual: makeManual,
+          manual: manualLabel(manual, "PDF manual"),
+          making: !!manual,
           onList: () => openDetails("materials"),
           onChecks: () => openDetails("checks"),
           onSave: save,
@@ -1112,7 +1098,7 @@ export default function App() {
   const openWhat = movers.some(isLid)
     ? movers.every(isLid) ? "lid" : "lid and drawers"
     : movers.some((m) => m.kind === "hinge") ? "doors, flaps and drawers" : "drawers";
-  const figureSpecsFor = capture || mode !== "plan" ? [] : figureSpecs(figures, catalog.size_marks, values.size_mark);
+  const figureSpecsFor = mode !== "plan" ? [] : figureSpecs(figures, catalog.size_marks, values.size_mark);
   const pairTitle = option.family === "seat" ? "Matching table height" : "Matching seat height";
   const tabs: [Tab, string][] = [
     ["design", "Adjust"],
@@ -1315,9 +1301,9 @@ export default function App() {
               product={model.family ?? option.family}
               connections={catalog.connections}
               view={view}
-              dims={dims && !capture}
-              pair={pair && mode === "plan" && !capture}
-              tips={mode === "plan" && !capture}
+              dims={dims}
+              pair={pair && mode === "plan"}
+              tips={mode === "plan"}
               hovered={hovered}
               selected={selected}
               onHover={setHovered}
@@ -1334,7 +1320,7 @@ export default function App() {
               onDimEdit={openDimEdit}
               holes={holes}
               holeFocus={holeFocus}
-              onToggleOpen={guideStep === null && !capture ? toggleOpen : undefined}
+              onToggleOpen={guideStep === null ? toggleOpen : undefined}
             />
           ) : (
             <div className="stage-empty">{blocked ? "" : `Building your ${product?.noun ?? "design"}…`}</div>
@@ -1541,7 +1527,7 @@ export default function App() {
             </div>
           )}
 
-          {good && guideStep !== null && !capture && (
+          {good && guideStep !== null && (
             <div className="stage-step">
               <span className="step-n">{step + 1}</span>
               <div>
@@ -1702,7 +1688,7 @@ export default function App() {
             {tab === "guide" &&
               (good ? (
                 <GuidePanel
-                  catalog={catalog} good={good} step={step} setStep={setStep} onPrint={printManual} printing={printing}
+                  catalog={catalog} good={good} step={step} setStep={setStep} onManual={makeManual} manual={manual}
                   onReview={chat.status?.available
                     ? review : undefined}
                   reviewBusy={chat.busy}
@@ -1756,9 +1742,6 @@ export default function App() {
         />
       )}
       {toast && <div className="toast">{toast}</div>}
-      {printData && good && (
-        <PrintManual catalog={catalog} option={option} good={good} name={name} cover={printData.cover} images={printData.images} />
-      )}
     </div>
   );
 }

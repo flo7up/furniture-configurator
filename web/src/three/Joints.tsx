@@ -629,7 +629,9 @@ function cornerAttached(j: JointData, parts: Map<string, PartData>, params: Reco
 }
 
 /** Follows its part as the model explodes, so a kerf stays in its apron and a bolt in its leg. */
-function OnPart({ a, parts, live }: { a: Attached; parts: Map<string, PartData>; live: MutableRefObject<LiveState> }) {
+function OnPart({ a, joint, parts, live }: {
+  a: Attached; joint: string; parts: Map<string, PartData>; live: MutableRefObject<LiveState>;
+}) {
   const ref = useRef<THREE.Group>(null);
   const part = parts.get(a.part);
   const rel = useMemo(
@@ -642,7 +644,7 @@ function OnPart({ a, parts, live }: { a: Attached; parts: Map<string, PartData>;
     ref.current.position.copy(p ?? toThree(part.center)).add(rel);
   });
   return (
-    <group ref={ref} position={toThree(a.at)}>
+    <group ref={ref} position={toThree(a.at)} userData={{ onPart: a.part, joint }}>
       {a.node}
     </group>
   );
@@ -690,14 +692,14 @@ export function JointGlyph({
   );
   return (
     <>
-      <group ref={ref} position={base}>
+      <group ref={ref} position={base} userData={{ joint: joint.id }}>
         {content}
         {links.map((l, i) => (
           <Linkage key={i} link={l} base={base} live={live} />
         ))}
       </group>
       {attached.map((a, i) => (
-        <OnPart key={i} a={a} parts={parts} live={live} />
+        <OnPart key={i} a={a} joint={joint.id} parts={parts} live={live} />
       ))}
     </>
   );
