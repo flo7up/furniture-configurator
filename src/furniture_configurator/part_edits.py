@@ -6,6 +6,10 @@ change does before it is applied: which parts change (and whether that is the wh
 all four legs), the overall size, the price and the checks, with the other ways to apply it (only
 this compartment or all of them, only the legs or the whole table).
 
+A setting offered as a few values (the shop's rim strips, a height by age group) can also take a value of its own
+within what can be built (`free` on the edit): a rim between the shop's strips is sawn down from the next higher
+one, a table at a height of its own is checked against its age group.
+
 Both work by building the design again with one input moved (a build takes a few milliseconds), so
 they need no knowledge of the generators: a control drives a part's length when moving the control
 changes that length. Which controls may stand in for a size, the order to prefer them and the names
@@ -14,6 +18,7 @@ and texts for groups are catalog data (catalog/part_edits.yaml).
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass
 from functools import cached_property
@@ -27,6 +32,7 @@ from .design import DesignResult, build
 from .preferences import offered
 from .spec import (
     DesignSpec,
+    free_height,
     label,
     label_joint,
     option_and_template,
@@ -41,6 +47,8 @@ EPS = 0.5  # mm: smaller differences are rounding
 DISCRETE = {"size_mark", "leg_section_mm", "shelves", "drawers"}
 # drawer sizes at a table or desk, unset until changed: the value they came out as (st01_frame layout)
 DRAWER_SIZES = {"drawer_width_mm": "front_width_mm", "drawer_height_mm": "front_height_mm"}
+# ranges the generator works out for this piece (its layout analysis), narrower than the style's limits
+PIECE_RANGES = {*DRAWER_SIZES, "rim_height_mm"}
 MAX_CHANGES = 6  # change lines in one summary; the rest are counted
 _NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
 
@@ -130,10 +138,13 @@ class Session:
             return legs.width_mm if legs else None
         if control in DRAWER_SIZES and getattr(self.spec, control) is None:
             return self.layout.get(DRAWER_SIZES[control])  # as wide as fits; as high as the aprons
+        if control == "height_mm" and self.spec.height_mm is None and self.spec.size_mark is not None:
+            seat, table = self.cat.heights(self.spec.size_mark, self.t)  # the age group's height
+            return seat if self.t.height_from == "seat" else table
         return getattr(self.spec, control)
 
     def limits(self, control: str) -> tuple[int, int] | None:
-        if control in DRAWER_SIZES:  # what fits this piece, not the style's widest
+        if control in PIECE_RANGES:  # what fits this piece, not the style's widest
             r = self.layout.get(control)
             return (int(r[0]), int(r[1])) if r and r[1] else None
         lim = self.t.limits.get(control)
@@ -155,12 +166,38 @@ class Session:
         probe = max(5, min(int(self.cfg.get("probe_mm", 50)), (hi - lo) // 4))
         return [v + probe if v + probe <= hi else v - probe]
 
-    @staticmethod
-    def patch(control: str, value: Any) -> dict[str, Any]:
+    def patch(self, control: str, value: Any) -> dict[str, Any]:
         patch: dict[str, Any] = {control: value}
         if control == "drawers":
             patch["drawer_travel_mm"] = None
+        if control == "size_mark" and self.spec.height_mm is not None and free_height(self.t):
+            patch["height_mm"] = None  # an age group brings its own height back
         return patch
+
+    def free_measure(self, control: str, m: str) -> dict[str, Any] | None:
+        """A part size set through a control that takes any value (a leg's length through the table's height):
+        the range the part can take, its size now, the size when it is one of its own (`value`, else None), and
+        how to get there (kept on the edit as `_free`)."""
+        lim = self.t.limits.get(control)
+        now = self.current(control)
+        if not lim or now is None:
+            return None
+        lo, hi = int(lim[0]), int(lim[1])
+        probe = now + 50 if now + 50 <= hi else now - 50
+        v = self.variant({control: probe})
+        p = v.parts.get(self.part.id)
+        if p is None or probe == now:
+            return None
+        size = _size(self.part, m)
+        slope = (_size(p, m) - size) / (probe - now)
+        if abs(slope) < 1e-6:
+            return None
+        ends = sorted((size + (lo - now) * slope, size + (hi - now) * slope))
+        return {
+            "min": math.ceil(ends[0] - EPS), "max": math.floor(ends[1] + EPS), "step": 1, "unit": "mm",
+            "value": _mm(size) if getattr(self.spec, control) is not None else None, "now": _mm(size),
+            "_free": {"control": control, "measure": m, "slope": slope, "limits": (lo, hi)},
+        }
 
     def effect(self, v: Variant) -> dict[str, Any]:
         """How the clicked part differs in a variant: new sizes, and whether it moved or went."""
@@ -334,14 +371,23 @@ class Session:
         else:
             value_label = f"{_mm(_size(self.part, m))} mm"
         note = ""
+        free = None
         if c == "size_mark":
             what = "seat" if self.t.height_from == "seat" else "table"
             note = f"Follows the {what} height for the age."
-        return {
+            if free_height(self.t) and not section:
+                free = self.free_measure("height_mm", m)
+                if free and free["value"] is not None:
+                    note = f"A {what} height of its own; checked against the age group."
+        edit = {
             "id": "section" if section else m, "label": "Section" if section else self.measure_label(m),
             "kind": "choice", "control": c, "measure": None if section else m, "value": now,
             "value_label": value_label, "choices": choices, "note": note, "group": len(self.siblings) > 1,
         }
+        if free:
+            edit["_free"] = free.pop("_free")
+            edit["free"] = free
+        return edit
 
     def _linear(self, c: str, m: str, probe: Any, v: Variant) -> bool:
         """Whether the part follows the control in a straight line: the same slope at a second probe."""
@@ -555,14 +601,26 @@ class Session:
             "note": "At the ends of the tray, the left end first.", "group": False,
         })
         heights = list(tp.get("rim_heights_mm", []))
-        if len(heights) > 1:
+        if heights:
             rh = self.spec.rim_height_mm or heights[0]
-            out.append({
+            tray = self.base.result.assembly.analysis.get("tray", {}) if self.base.result.assembly else {}
+            stocked = tray.get("rim_stocked_mm") or []
+            rim = self.base.result.assembly.materials.get("rim") if self.base.result.assembly else None
+            wood = f"{rim.species_name.lower()} " if rim else ""
+            note = (f"The shop's {wood}strips are {' and '.join(str(h) for h in stocked)} mm high; any other height "
+                    "is sawn down from the next higher one." if stocked else "")
+            edit: dict[str, Any] = {
                 "id": "rim_height_mm", "label": label(self.t, "rim_height_mm"), "kind": "choice",
                 "control": "rim_height_mm", "measure": None, "value": rh, "value_label": f"{rh} mm",
                 "choices": [self._choice(h, f"{h} mm", {"rim_height_mm": h}) for h in heights],
-                "note": "The shop's strips come in a few heights; the nearest is used.", "group": False,
-            })
+                "note": note, "group": False,
+            }
+            lim = self.limits("rim_height_mm")
+            if lim and lim[1] > lim[0]:
+                edit["free"] = {"min": lim[0], "max": lim[1], "step": 1, "unit": "mm",
+                                "value": None if rh in heights else rh, "now": rh}
+                edit["_free"] = {"control": "rim_height_mm", "measure": None, "slope": None, "limits": lim}
+            out.append(edit)
         return out
 
     # ---- fittings ------------------------------------------------------------------------------------
@@ -673,14 +731,21 @@ class Session:
 
     # ---- a change, from an edit -----------------------------------------------------------------------
 
-    def patch_for(self, edit_id: str, value: Any) -> dict[str, Any]:
+    def patch_for(self, edit_id: str, value: Any, free: bool = False) -> dict[str, Any]:
+        """The change an edit's value makes. `free`: a value of its own for a setting offered as a few values
+        (a rim height between the shop's strips), never one of its choices."""
         e = self.edit(edit_id)
         if e["kind"] == "choice":
-            if edit_id == "species" and value == "" and e.get("reset"):
-                return e["reset"]["patch"]
-            for ch in e["choices"]:
-                if ch["value"] == value or str(ch["value"]) == str(value):
-                    return ch["patch"]
+            if not free:
+                if edit_id == "species" and value == "" and e.get("reset"):
+                    return e["reset"]["patch"]
+                for ch in e["choices"]:
+                    if ch["value"] == value or str(ch["value"]) == str(value):
+                        return ch["patch"]
+            if free and e.get("free"):
+                return self._free_patch(e, value)
+            if free:
+                raise PartError(f"{e['label']} takes only its choices")
             raise PartError(f"{value} is not a choice for {e['label'].lower()}")
         try:
             target = float(value)
@@ -698,6 +763,23 @@ class Session:
         if not e["measure"]:
             return {c: snap(target)}
         return {c: self._solve(c, e["measure"], e["slope"], target, snap)}
+
+    def _free_patch(self, e: dict[str, Any], value: Any) -> dict[str, Any]:
+        """A value of its own for a setting offered as a few values, kept within what can be built."""
+        try:
+            target = float(value)
+        except (TypeError, ValueError) as err:
+            raise PartError(f"{e['label']} needs a number") from err
+        f, x = e["free"], e["_free"]
+        target = min(f["max"], max(f["min"], target))
+        c, (lo, hi) = x["control"], x["limits"]
+
+        def snap(v: float) -> int:
+            return int(min(hi, max(lo, round(v))))
+
+        if x["measure"]:  # a part size: the control value that gives it
+            return {c: self._solve(c, x["measure"], x["slope"], target, snap)}
+        return {c: snap(target)}
 
     def _solve(self, c: str, m: str, slope: float, target: float, snap: Any) -> int:
         """The control value that gives the part `target` mm, refined once with the slope measured there."""
@@ -1012,7 +1094,7 @@ def inspect(spec: DesignSpec | dict[str, Any], part: str, cat: Catalog) -> dict[
     base = s.base
     return {
         "part": _part_info(s),
-        "edits": [{k: v for k, v in e.items() if k != "slope"} for e in s.edits],
+        "edits": [{k: v for k, v in e.items() if k != "slope" and not k.startswith("_")} for e in s.edits],
         "suggestions": s.suggestions(),
         "price": base.price,
         "currency": base.result.purchase.currency if base.result.purchase else "CHF",
@@ -1021,13 +1103,14 @@ def inspect(spec: DesignSpec | dict[str, Any], part: str, cat: Catalog) -> dict[
 
 
 def preview(spec: DesignSpec | dict[str, Any], part: str, cat: Catalog, *, edit: str | None = None,
-            value: Any = None, patch: dict[str, Any] | None = None) -> dict[str, Any]:
-    """What one change does, with every way to apply it. Give an edit and a value, or a patch."""
+            value: Any = None, patch: dict[str, Any] | None = None, free: bool = False) -> dict[str, Any]:
+    """What one change does, with every way to apply it. Give an edit and a value, or a patch. `free`: the value
+    is one of its own for a setting offered as a few values (the edit's `free` range), not one of its choices."""
     s = Session(spec, part, cat)
     if patch is None:
         if edit is None:
             raise PartError("Say what to change: an edit and a value, or a patch")
-        patch = s.patch_for(edit, value)
+        patch = s.patch_for(edit, value, free=free)
     options = s.options(patch, edit, value)
     first = options[0]["summary"]
     title, why = first["title"], first["why"]

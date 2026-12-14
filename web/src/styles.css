@@ -576,6 +576,13 @@ h3 {
   color: var(--muted);
   margin: 8px 0 0;
 }
+.own-height {
+  font-size: 12.5px;
+  margin: 10px 0 0;
+}
+.own-height .link {
+  margin-left: 2px;
+}
 .fine.warn {
   color: var(--warn);
   display: flex;
@@ -3662,10 +3669,33 @@ input[type="range"]::-moz-range-thumb {
 }
 .part-number {
   display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.part-number-row {
+  display: flex;
   align-items: center;
   gap: 6px;
 }
-.part-number input {
+/* A value of its own beside a setting's choices: opened from the "Custom" chip, under the choices. */
+.part-free {
+  margin-top: 8px;
+  padding: 10px 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fbfaf7;
+}
+.part-slider {
+  margin: 2px 0;
+  width: 100%;
+}
+.part-choice.free:not(.active) .choice-main {
+  font-weight: 500;
+}
+.part-choice.free.open:not(.active) {
+  border-color: var(--line-2);
+}
+.part-number input[type="number"] {
   width: 84px;
   height: 34px;
   padding: 0 8px;
