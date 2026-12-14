@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from .catalog import Catalog
 
@@ -41,6 +42,9 @@ def main(argv: list[str] | None = None) -> int:
         d.add_argument("--leg-inset", type=int)
         if name == "design":
             d.add_argument("--json", action="store_true", help="Print the full result as JSON")
+        else:
+            d.add_argument("--pdf", metavar="FILE",
+                           help="Write a PDF instead (no 3D drawings, those come from the web app; needs the api extra)")
     srv = sub.add_parser("serve", help="Run the web configurator (needs the api extra)")
     srv.add_argument("--host", default="127.0.0.1")
     srv.add_argument("--port", type=int, default=8000)
@@ -140,6 +144,12 @@ def _design(args, cat: Catalog) -> int:
         return 1
     a, b = result.assembly, result.purchase
     name = title(result, cat)
+    if args.cmd == "manual" and args.pdf:
+        from .manual_pdf import manual_pdf
+
+        Path(args.pdf).write_bytes(manual_pdf(to_json(result, cat), name))
+        print(f"Wrote {args.pdf}")
+        return 0
     if args.cmd == "manual":
         print(to_markdown(a, result.steps, f"{name}, {int(a.length_mm)} x {int(a.width_mm)} mm", result.checks))
         return 0
