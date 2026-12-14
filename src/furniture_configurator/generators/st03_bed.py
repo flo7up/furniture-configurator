@@ -26,7 +26,7 @@ def generate(ctx: Context) -> Assembly:
     if H - rh < 40:
         raise DesignError(f"The side rails are {rh} mm high; the frame must be at least {rh + 40} mm high.")
 
-    rails_m = resolve_board(cat, ctx.shop, "rails", t.roles["rails"], ctx.species("rails"), Lr, rh)
+    rails_m = resolve_board(cat, ctx.shop, "rails", ctx.board("rails"), ctx.species("rails"), Lr, rh)
     tr = rails_m.thickness_mm
     cn_bolt = cat.connections[ctx.joint("rail_end").connection]
     if tr < cn_bolt.params.get("min_rail_thickness_mm", 0):
@@ -34,7 +34,7 @@ def generate(ctx: Context) -> Assembly:
     panel_w = Wi + 2 * tr
     head_top = max(p.get("headboard_top_mm", 800), H + 250) if spec.headboard else H
     foot_h, head_h = H - glide, head_top - glide
-    ends_m = resolve_board(cat, ctx.shop, "ends", t.roles["ends"], ctx.species("ends"),
+    ends_m = resolve_board(cat, ctx.shop, "ends", ctx.board("ends"), ctx.species("ends"),
                            math.ceil(panel_w), math.ceil(head_h))
     te = ends_m.thickness_mm
 

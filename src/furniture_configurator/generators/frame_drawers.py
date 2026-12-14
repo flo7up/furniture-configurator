@@ -376,7 +376,7 @@ def build(ctx: Context, fr: Frame) -> FrameDrawers | None:
     # their fronts and bearers are cut from the drawer-box board, so the bearers carry the runners all the way down.
     # The board must be long enough for the longest drawer side: plan with the shortest, then with what came out.
     def box(length: int) -> Material:
-        return resolve_board(cat, ctx.shop, "drawer_box", t.roles["drawer_box"], ctx.species("drawer_box"),
+        return resolve_board(cat, ctx.shop, "drawer_box", ctx.board("drawer_box"), ctx.species("drawer_box"),
                              length, math.ceil(dh))
 
     box_m = box(need)
@@ -395,11 +395,11 @@ def build(ctx: Context, fr: Frame) -> FrameDrawers | None:
     front_m, bearer_m = fr.aprons_m, fr.aprons_m
     if hanging:
         widest = max(b - a for o in p.openings.values() for a, b in o)
-        front_m = resolve_board(cat, ctx.shop, "fronts", t.roles["drawer_box"], ctx.species("fronts"),
+        front_m = resolve_board(cat, ctx.shop, "fronts", ctx.board("fronts", "drawer_box"), ctx.species("fronts"),
                                 math.ceil(widest), math.ceil(dh))
         bearer_m = box_m
     ft = front_m.thickness_mm
-    bottom_m = resolve_board(cat, ctx.shop, "drawer_bottoms", t.roles["drawer_bottoms"], ctx.species("drawer_bottoms"),
+    bottom_m = resolve_board(cat, ctx.shop, "drawer_bottoms", ctx.board("drawer_bottoms"), ctx.species("drawer_bottoms"),
                              100, 100)
     travel = spec.drawer_travel_mm if spec.drawer_travel_mm is not None else ctx.auto.get("drawer_travel_mm")
     strip_m = None

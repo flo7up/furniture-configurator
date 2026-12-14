@@ -191,6 +191,10 @@ class DesignSpec(BaseModel):
     sit_on: bool = Field(default=False, description="Children may sit on the top (checked as a seat, SF-10)")
     tier: str | None = Field(default=None, description="Material tier id from materials.yaml")
     species: dict[str, str] = Field(default_factory=dict, description="Per-role species override")
+    thickness: dict[str, int] = Field(
+        default_factory=dict,
+        description="Per-role board thickness in mm, e.g. {'top': 40}: the shop's board of that wood nearest to it",
+    )
     leg_section_mm: int | None = None
     leg_inset_mm: int | None = None
     legs: LegLayout | None = Field(
@@ -575,6 +579,15 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
             errors.append(f"{option.id} has no part role '{role}'")
         if sp not in known:
             errors.append(f"Unknown species {sp}")
+    for role, mm in spec.thickness.items():
+        base = t.roles.get(thickness_base(t, role))
+        if base is None:
+            errors.append(f"{option.id} has no part role '{role}'")
+        elif base.thickness_choice_mm is None:
+            errors.append(f"The thickness of the {role.replace('_', ' ')} of {option.id} cannot be chosen")
+        elif not base.thickness_choice_mm[0] <= mm <= base.thickness_choice_mm[1]:
+            lo, hi = base.thickness_choice_mm
+            errors.append(f"Thickness {mm} mm for the {role.replace('_', ' ')} is outside {lo}-{hi} mm")
     for joint, cn in spec.hardware.items():
         if joint not in t.joints:
             errors.append(f"{option.id} has no joint '{joint}' to pick hardware for")
@@ -594,6 +607,22 @@ def validate(spec: DesignSpec, cat: Catalog) -> list[str]:
     elif shop.hardware_only:
         errors.append(f"{shop.shop} sells no wood; choose a main shop")
     return errors
+
+
+# Parts cut from another role's board: a front of a drawer that hangs below a table's aprons is cut from the
+# drawer-box board, so its thickness is chosen within that role's range.
+BORROWED_BOARDS = {"fronts": "drawer_box"}
+
+
+def thickness_base(t: DesignTemplate, role: str) -> str:
+    """The role whose range a part role's chosen thickness keeps to: its own, or the board it is cut from."""
+    r = t.roles.get(role)
+    if r is not None and r.thickness_choice_mm is not None:
+        return role
+    other = BORROWED_BOARDS.get(role)
+    if other and other in t.roles and t.roles[other].thickness_choice_mm is not None:
+        return other
+    return role
 
 
 def _wall_errors(spec: DesignSpec, t: DesignTemplate, cat: Catalog, oid: str) -> list[str]:

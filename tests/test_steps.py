@@ -23,7 +23,7 @@ def with_patch(spec: dict, patch: dict) -> dict:
     """What the browser does with a card's change: fittings and species key by key, null removes a key."""
     out = dict(spec)
     for k, v in patch.items():
-        if k in ("hardware", "species") and isinstance(v, dict):
+        if k in ("hardware", "species", "thickness") and isinstance(v, dict):
             merged = dict(out.get(k) or {})
             for sub, value in v.items():
                 if value is None:
@@ -155,7 +155,7 @@ def test_the_api_serves_steps_and_the_catalog_names_them(cat: Catalog) -> None:
     assert r.status_code == 200
     data = r.json()
     assert data["step"] == "wood" and data["title"] == "Wood"
-    assert [s["key"] for s in data["sets"]] == ["tiers", "finishes"]
+    assert [s["key"] for s in data["sets"]] == ["tiers", "thickness", "finishes"]
     assert json.dumps(data)  # plain JSON all the way down
     assert client.post("/api/design/steps", json={"option": "DK-A"}).json()["step"] == "piece"
     assert client.post("/api/design/steps?step=size", json={"option": "nope"}).status_code == 404

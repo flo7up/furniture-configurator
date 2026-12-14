@@ -214,6 +214,8 @@ function ChoiceEdit({
 }) {
   const wood = edit.id === "species";
   const hw = edit.control === "hardware";
+  const thick = edit.id === "thickness";
+  const most = thick ? Math.max(...(edit.choices ?? []).map((c) => Number(c.value) || 0), 1) : 1;
   const free = edit.free;
   // a value of its own holds: none of the choices is the one in use
   const custom = !!free && free.value !== null;
@@ -229,7 +231,7 @@ function ChoiceEdit({
           const sub = active
             ? "now"
             : !c.ok
-              ? hw ? "doesn't fit" : "not stocked"
+              ? hw || thick ? "doesn't fit" : "not stocked"
               : c.note && !wood ? c.note : signed(c.delta, currency) || c.note || (hw ? "same price" : "");
           return (
             <button
@@ -242,6 +244,9 @@ function ChoiceEdit({
             >
               <span className="choice-main">
                 {wood && <span className="swatch" style={{ background: SPECIES_SWATCH[String(c.value)] ?? "#ccc" }} />}
+                {thick && (
+                  <span className="thk-glyph" aria-hidden style={{ height: `${Math.max(3, (12 * Number(c.value)) / most)}px` }} />
+                )}
                 {c.shape && <HandleGlyph shape={c.shape} finish={c.finish ?? "wood"} />}
                 {c.label}
               </span>

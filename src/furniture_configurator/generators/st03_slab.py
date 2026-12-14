@@ -18,7 +18,7 @@ def generate(ctx: Context) -> Assembly:
     rail_back = p.get("rail_position", "back") == "back"
     rail_setback = p.get("rail_setback_mm", 0)
 
-    top_m = resolve_board(cat, ctx.shop, "top", t.roles["top"], ctx.species("top"), L, W)
+    top_m = resolve_board(cat, ctx.shop, "top", ctx.board("top"), ctx.species("top"), L, W)
     tt = top_m.thickness_mm
     floor_p = ctx.connection_params("floor")
     glide = floor_p.get("glide_height_mm", 0)
@@ -33,12 +33,12 @@ def generate(ctx: Context) -> Assembly:
         )
     if end_h <= rh:
         raise DesignError(f"The {t.surface.label.lower()} is too low for a {rh} mm rail under it")
-    ends_m = resolve_board(cat, ctx.shop, "ends", t.roles["ends"], ctx.species("ends"), end_h, end_d)
+    ends_m = resolve_board(cat, ctx.shop, "ends", ctx.board("ends"), ctx.species("ends"), end_h, end_d)
     te = ends_m.thickness_mm
     rail_len = L - 2 * inset - 2 * te
     if rail_len <= 0:
         raise DesignError("The end panels are set in too far for this length")
-    rail_m = resolve_board(cat, ctx.shop, "rail", t.roles["rail"], ctx.species("rail"), rail_len, rh)
+    rail_m = resolve_board(cat, ctx.shop, "rail", ctx.board("rail"), ctx.species("rail"), rail_len, rh)
     tr = rail_m.thickness_mm
     cn_bolt = cat.connections[ctx.joint("rail_end").connection]
     min_rail = cn_bolt.params.get("min_rail_thickness_mm", 0)

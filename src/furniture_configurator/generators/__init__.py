@@ -7,10 +7,10 @@ from dataclasses import dataclass, field
 
 from ..assembly import Assembly, Outline, edge_distance
 from ..catalog import Catalog
-from ..materials import species_order
-from ..models import DesignOption, DesignTemplate, HardwareReq, JointSpec, Shop, Tier
+from ..materials import solid_boards, species_order
+from ..models import DesignOption, DesignTemplate, HardwareReq, JointSpec, RoleSpec, Shop, Tier
 from ..preferences import Choices
-from ..spec import DesignSpec, free_height
+from ..spec import DesignSpec, free_height, thickness_base
 
 
 class DesignError(ValueError):
@@ -30,6 +30,8 @@ class Context:
     auto: dict = field(default_factory=dict)  # values the pipeline settles after a first check run
     choices: Choices | None = None  # joints after the build preferences (None: the template's own)
     top_drop_mm: int = 0  # a table with a lidded play tray is built this much lower (generators/tray.py)
+    # why a role's chosen board thickness could not be used (a fitting that needs a thicker board), for FR-13
+    thickness_why: dict[str, str] = field(default_factory=dict)
 
     def joint(self, name: str) -> JointSpec:
         """The joint as built: the template's, or the alternative a build preference chose."""
@@ -60,6 +62,21 @@ class Context:
         if r.species and role not in self.spec.species:
             return list(r.species)
         return species_order(role, self.tier, self.spec.species, r.tier_role)
+
+    def board(self, role: str, base: str | None = None) -> RoleSpec:
+        """The stock a board role is cut from (`base`: the role whose board it shares, e.g. hanging drawer fronts
+        cut from the drawer-box board). With a thickness the person chose for the role, every solid board in the
+        role's choice range counts and the one nearest that thickness wins."""
+        r = self.template.roles[base or role]
+        want = self.spec.thickness.get(role)
+        if want is None:
+            return r
+        b = self.template.roles[thickness_base(self.template, role)]
+        if b.thickness_choice_mm is None:
+            return r
+        stock = list(dict.fromkeys([*r.stock, *solid_boards(self.cat)]))
+        return r.model_copy(update={"stock": stock, "thickness_mm": b.thickness_choice_mm,
+                                    "preferred_thickness_mm": want})
 
     def hardware(self, joint: str) -> list[HardwareReq]:
         """The connection's hardware for one joint, with the template's quantity overrides applied."""

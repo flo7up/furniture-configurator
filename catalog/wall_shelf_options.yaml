@@ -56,6 +56,7 @@ options:
       boards:
         stock: [CP-01, CP-02, CP-25]
         thickness_mm: [18, 28]
+        thickness_choice_mm: [18, 40]
         kind: shelf
         tier_role: top
     joints:
@@ -118,16 +119,19 @@ options:
       sides:
         stock: [CP-01, CP-25]
         thickness_mm: [18, 20]
+        thickness_choice_mm: [18, 28]
         kind: panel
         tier_role: top
       shelves:
         stock: [CP-01, CP-25]
         thickness_mm: [18, 20]
+        thickness_choice_mm: [18, 28]
         kind: shelf
         tier_role: top
       rails:
         stock: [CP-01, CP-25]
         thickness_mm: [18, 20]
+        thickness_choice_mm: [18, 28]
         kind: rail
         tier_role: top
       wall_strips:

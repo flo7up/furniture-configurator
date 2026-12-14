@@ -29,19 +29,19 @@ def generate(ctx: Context) -> Assembly:
     glide = floor_p.get("glide_height_mm", 0)
     glide_in = floor_p.get("panel_edge_inset_mm", 40)
 
-    lid_m = resolve_board(cat, ctx.shop, "top", t.roles["top"], ctx.species("top"), L, W)
+    lid_m = resolve_board(cat, ctx.shop, "top", ctx.board("top"), ctx.species("top"), L, W)
     tt = lid_m.thickness_mm
     Lb, Wb = L - 2 * over, W - over - over_back  # the box under the lid
     y_box = (over - over_back) / 2  # box centre: shifted back when the lid is flush at the back
     hb = H - tt - glide  # box height: the lid rests on the walls
-    ends_m = resolve_board(cat, ctx.shop, "ends", t.roles["ends"], ctx.species("ends"), math.ceil(hb), math.ceil(Wb))
+    ends_m = resolve_board(cat, ctx.shop, "ends", ctx.board("ends"), ctx.species("ends"), math.ceil(hb), math.ceil(Wb))
     te = ends_m.thickness_mm
     inner_l = Lb - 2 * te
-    walls_m = resolve_board(cat, ctx.shop, "walls", t.roles["walls"], ctx.species("walls"),
+    walls_m = resolve_board(cat, ctx.shop, "walls", ctx.board("walls"), ctx.species("walls"),
                             math.ceil(inner_l), math.ceil(hb))
     tw = walls_m.thickness_mm
     inner_w = Wb - 2 * tw
-    bottom_m = resolve_board(cat, ctx.shop, "bottom", t.roles["bottom"], ctx.species("bottom"),
+    bottom_m = resolve_board(cat, ctx.shop, "bottom", ctx.board("bottom"), ctx.species("bottom"),
                              math.ceil(inner_l), math.ceil(inner_w))
     tb = bottom_m.thickness_mm
     inner_h = hb - tb

@@ -142,7 +142,9 @@ def catalog_json(cat: Catalog) -> dict:
                 # plan shapes the top may take; a round top's diameter range
                 "shapes": list(d.shapes),
                 "round_limits": list(round_limits(d) or []) if "round" in d.shapes else [],
-                "roles": {k: {"kind": r.kind, "tier_role": r.tier_role or k} for k, r in d.roles.items()},
+                "roles": {k: {"kind": r.kind, "tier_role": r.tier_role or k,
+                              "thickness": list(r.thickness_choice_mm) if r.thickness_choice_mm else None}
+                          for k, r in d.roles.items()},
                 # what each compartment can have in front of it (SH-B), in the order to offer them
                 "fronts": [{"id": k, "label": v.get("label", k), "pros": v.get("pros", ""), "cons": v.get("cons", "")}
                            for k, v in d.params.get("fronts", {}).get("kinds", {}).items()]

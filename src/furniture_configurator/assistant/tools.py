@@ -19,10 +19,19 @@ from ..catalog import Catalog
 from ..design import build, to_json
 from ..drilling import Drill
 from ..generators import custom as own
-from ..models import FRONT_KINDS
+from ..models import FRONT_KINDS, DesignTemplate
 from ..preferences import offered
 from ..room import RoomSettings, piece_box, resolve, room_fit
-from ..spec import LEG_LAYOUT_GENERATORS, SHAPES, CutoutSpec, DesignSpec, LegLayout, Repeat, free_height
+from ..spec import (
+    LEG_LAYOUT_GENERATORS,
+    SHAPES,
+    CutoutSpec,
+    DesignSpec,
+    LegLayout,
+    Repeat,
+    free_height,
+    thickness_base,
+)
 
 
 # Fields Claude may set. Most are nullable in the tool schema (null keeps the current value); fields added
@@ -204,6 +213,7 @@ class SpecChanges(BaseModel):
     supports: int | None = None  # -1: the fewest that pass
     shelf_load: str | None = None
     hardware: list[HardwarePick] | None = None
+    thickness: dict[str, int | None] | None = None  # set_thickness (not strict): per role, None = the style's own
     tier: str | None = None
     prefs: list[str] | None = None
 
@@ -329,10 +339,21 @@ class DesignSession:
             # fittings the new style offers too (the same handle on a desk as on the table)
             offers = choosable(self.cat).get(option_id, {})
             keep["hardware"] = {k: v for k, v in (data.get("hardware") or {}).items() if v in offers.get(k, [])}
+            # chosen board thicknesses for the roles the new style lets a person choose too, inside its range
+            keep["thickness"] = {k: v for k, v in (data.get("thickness") or {}).items() if within_choice(t, k, v)}
             data = keep
             notes.append("Switched style; sizes the new style does not allow went back to its defaults.")
         picks = given.pop("hardware", None)
+        boards = given.pop("thickness", None)
         data.update(given)
+        if boards:
+            thickness = dict(data.get("thickness") or {})
+            for role, mm in boards.items():
+                if mm is None:
+                    thickness.pop(role, None)
+                else:
+                    thickness[role] = mm
+            data["thickness"] = thickness
         tpl = self.cat.options[option_id].design
         if "size_mark" in given and "height_mm" not in given and tpl is not None and free_height(tpl):
             data["height_mm"] = None  # another age group brings its own height back
@@ -628,6 +649,13 @@ def summary(r: dict[str, Any]) -> dict[str, Any]:
              "count": h["count"], "picked_by_person": h["picked"]}
             for h in r["hardware"]
         ]
+    if r.get("thickness"):
+        # boards whose thickness can be chosen (set_thickness): as built, as chosen, and what the shop sells
+        out["board_thickness"] = {
+            role: {"now_mm": o["now"], **({"chosen_mm": o["chosen"]} if o.get("chosen") else {}),
+                   "sold_mm": o["offered"], "range_mm": o["range"]}
+            for role, o in r["thickness"].items()
+        }
     if r.get("purchase"):
         p = r["purchase"]
         out["price"] = {"currency": p["currency"], **{k: money(v) for k, v in p["totals"].items()}}
@@ -726,6 +754,7 @@ def options_overview(cat: Catalog, option: str | None = None) -> dict[str, Any]:
     for p in c["products"]:
         opts = []
         for o in (x for x in c["options"] if x["product"] == p["id"] and option in (None, x["id"])):
+            thick = {k: v["thickness"] for k, v in o["roles"].items() if v.get("thickness")}
             opts.append({
                 "id": o["id"], "name": o["name"], "tagline": o["tagline"], "pros": o["pros"], "cons": o["cons"],
                 "tools_needed": o["tool_tier"],
@@ -740,6 +769,8 @@ def options_overview(cat: Catalog, option: str | None = None) -> dict[str, Any]:
                 # drawers on the back and the ends: set with set_drawers
                 **({"drawer_sides": {x["id"]: _pc(x) for x in c["drawers"]["sides"]}}
                    if "drawer_banks" in o["controls"] else {}),
+                # boards whose thickness a person may choose, with the range: set with set_thickness
+                **({"board_thickness_mm": thick} if thick else {}),
                 **({"shapes": o["shapes"]} if o.get("shapes") else {}),
                 **({"round_diameter_mm": o["round_limits"]} if o.get("round_limits") else {}),
                 **({"lid": o["lid"]} if o.get("lid") else {}),
@@ -1114,13 +1145,76 @@ def bed_changes(session: DesignSession, args: dict[str, Any]) -> SpecChanges:
     return SpecChanges(headboard=args["headboard"])
 
 
+def within_choice(t: DesignTemplate, role: str, mm: Any) -> bool:
+    """Whether a style lets a person choose the role's board thickness, and `mm` is inside that range."""
+    base = t.roles.get(thickness_base(t, role))
+    rng = base.thickness_choice_mm if base is not None else None
+    return rng is not None and isinstance(mm, int) and rng[0] <= mm <= rng[1]
+
+
+def thickness_roles(cat: Catalog) -> list[str]:
+    """Every part role whose board thickness some style lets a person choose (fronts cut from the drawer-box
+    board included)."""
+    roles = {role for o in cat.options.values() if o.design
+             for role in o.design.roles if o.design.roles[role].thickness_choice_mm is not None
+             or thickness_base(o.design, role) != role}
+    return sorted(roles)
+
+
+def thickness_schema(cat: Catalog) -> dict[str, Any]:
+    """set_thickness' input. Not strict (see play_top_schema)."""
+    return strict_object({
+        "boards": {
+            "type": "array",
+            "description": "Only the boards to change; roles left out keep their thickness.",
+            "items": strict_object({
+                "role": {"type": "string", "enum": ["all", *thickness_roles(cat)],
+                         "description": "Which boards, by part role (the design summary's board_thickness lists "
+                                        "the ones this piece lets a person choose); all = every one of them."},
+                "thickness_mm": {"type": "integer",
+                                 "description": "The thickness wanted; 0 = back to the style's own."},
+            }),
+        },
+        "note": {"type": "string", "description": "Under 8 words, shown on the 3D view."},
+    })
+
+
+def thickness_changes(session: DesignSession, args: dict[str, Any]) -> SpecChanges:
+    """set_thickness' input as a change: a thickness per role, None where it goes back to the style's own."""
+    r = session.current()
+    offers: dict[str, dict[str, Any]] = r.get("thickness") or {}
+    if not offers:
+        raise ToolError(f"{r['spec']['option']} has no board whose thickness can be chosen.")
+    boards: dict[str, int | None] = {}
+    for row in args.get("boards") or []:
+        role, mm = row.get("role"), row.get("thickness_mm")
+        if not isinstance(mm, int) or isinstance(mm, bool) or mm < 0:
+            raise ToolError("INVALID_INPUT: thickness_mm must be a whole number of mm, 0 for the style's own")
+        if role != "all" and role not in offers:
+            raise ToolError(f"The thickness of the {str(role).replace('_', ' ')} cannot be chosen on this piece. Boards "
+                            f"whose thickness can be chosen: {', '.join(offers)}.")
+        for x in list(offers) if role == "all" else [role]:
+            lo, hi = offers[x]["range"]
+            if mm == 0:
+                boards[x] = None
+            elif lo <= mm <= hi:
+                boards[x] = mm
+            elif role != "all":
+                raise ToolError(f"The {x.replace('_', ' ')} can be {lo}-{hi} mm thick; the shop sells this wood "
+                                f"{', '.join(f'{v:g}' for v in offers[x]['offered'])} mm thick in this size.")
+    if not boards:
+        raise ToolError("Nothing to change: give boards with a role and thickness_mm inside the ranges in "
+                        "board_thickness.")
+    return SpecChanges(thickness=boards)
+
+
 # -- choices shown as cards ------------------------------------------------------------------------
 
 # The tools a card may stand for: each card is one change, written as that tool's input.
 CHOICE_TOOLS = ("update_design", "set_finish", "set_legs", "set_drawers", "set_play_top", "set_storage", "set_bed",
-                "set_wall")
+                "set_wall", "set_thickness")
 MAX_CHOICES = 6
-DICT_FIELDS = ("hardware", "species")  # compared and applied key by key
+DICT_FIELDS = ("hardware", "species", "thickness")  # compared and applied key by key
 # How a card's picture is framed: handles close up on one front; hinges, runners and drawer dividers with
 # the fronts open; a play tray or a top's shape from higher up.
 FRONT_JOINTS = {"knob"}
@@ -1131,9 +1225,7 @@ WHOLE_FIELDS = {"finish", "tier", "species", "prefs"}  # material and finish sho
 
 
 def changes_for(session: DesignSession, name: str, args: dict[str, Any]) -> SpecChanges:
-    """One tool's input (update_design, set_finish, set_legs, set_drawers, set_play_top, set_storage, set_bed, set_wall) as a
-    change
-    to the design. Fields left out keep their value."""
+    """One tool's input (any of CHOICE_TOOLS) as a change to the design. Fields left out keep their value."""
     if name == "update_design":
         try:
             return SpecChanges.model_validate(args)
@@ -1156,6 +1248,8 @@ def changes_for(session: DesignSession, name: str, args: dict[str, Any]) -> Spec
         return bed_changes(session, args)
     if name == "set_wall":
         return wall_changes(session, args)
+    if name == "set_thickness":
+        return thickness_changes(session, args)
     raise ToolError(f"Unknown tool {name}")
 
 
@@ -1200,6 +1294,12 @@ def picture(base: dict[str, Any], new: dict[str, Any], patch: dict[str, Any]) ->
         on_fronts = [pid for pid in j["parts"] if pid in moving] or j["parts"]
         changed += [pid for pid in on_fronts if pid not in changed]
     n = len(new.get("parts", []))
+    boards = set(patch.get("thickness") or {})
+    if boards and set(patch) == {"thickness"}:
+        # a thicker board moves the parts around it too: point at the boards themselves
+        mine = [p["id"] for p in new.get("parts", []) if p["role"] in boards]
+        if mine and len(mine) <= 0.6 * n:
+            return {"focus": mine, "view": "persp", "opened": False}, bool(changed)
     whole = not changed or len(changed) > 0.6 * n or bool(WHOLE_FIELDS & set(patch))
     view = "persp"
     if kinds and kinds <= FRONT_JOINTS and not whole:
@@ -1573,6 +1673,21 @@ def tool_definitions(cat: Catalog) -> list[dict[str, Any]]:
             ),
             "input_schema": strict_object({"finish": {"type": "string",
                                                       "enum": [f.id for f in cat.materials.finishes]}}),
+        },
+        {
+            "name": "set_thickness",
+            "description": (
+                "How thick the boards are, for any piece whose design summary lists board_thickness: the top, the "
+                "sides, the shelves, the fronts and so on, each by its part role. A thicker board is stiffer (a "
+                "shelf sags less, a top feels solid) and heavier and costs more; a thinner one is lighter and "
+                "cheaper. Only thicknesses the shop sells in that wood and size are built: another one gives the "
+                "nearest board, and the check 'Chosen board thickness' says so (board_thickness gives the sold "
+                "ones: offer those). Screws, dowel and drill depths, the shopping list, the 3D view and the build "
+                "guide follow the board. Doors on cup hinges need fronts 26 mm thick or less, hidden rods a board "
+                "26 mm or more. 0 takes a role back to the style's own thickness. Returns the design summary like "
+                "update_design."
+            ),
+            "input_schema": thickness_schema(cat),
         },
         {
             "name": "remove_own",

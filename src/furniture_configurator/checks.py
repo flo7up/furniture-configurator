@@ -16,7 +16,8 @@ from . import wallmount
 from .assembly import Assembly, Part
 from .catalog import Catalog
 from .generators import Context
-from .spec import fitting_name, free_height
+from .materials import board_thicknesses
+from .spec import fitting_name, free_height, thickness_base
 
 
 @dataclass
@@ -560,8 +561,8 @@ def check_top_sag(asm: Assembly, ctx: Context) -> CheckResult | None:
     return CheckResult(
         rule=c["rule"], title=f"{ctx.template.surface.label} sag and strength", status="pass" if passed else "fail",
         summary=summary, measured=measured, limit=limit_text,
-        fix="" if passed else f"Choose a shorter {surface}, set the supports closer (more legs), or a thicker board "
-                              "(another tier).",
+        fix="" if passed else (f"Choose a shorter {surface}, set the supports closer (more legs)"
+                               + (_thicker_words(ctx, top, surface) or ", or a thicker board (another tier)") + "."),
         focus=["top"] if not passed else [],
         **_meta(cat, "top_sag"),
     )
@@ -622,10 +623,9 @@ def check_shelf_sag(asm: Assembly, ctx: Context) -> CheckResult | None:
     if not passed and asm.analysis.get("hung"):
         m = asm.analysis["mount"]
         hi = ctx.template.limits["supports"][1]
-        thick = (ctx.template.roles[p.role].thickness_mm or (0, 0))[1]
         fix = (f"Use more fixings ({m['count'] + 1} instead of {m['count']})" if m["count"] < hi
                and "overhang_mm" in s else "Make it narrower")
-        fix += f", a thicker board (up to {thick} mm)" if p.thickness_mm < thick else ""
+        fix += _thicker_words(ctx, p, "board").replace(", or", ",")
         fix += ", or put lighter things on it."
     elif not passed:
         span_max = s["span_mm"] * (1 / ratio) ** (1 / 3)
@@ -638,6 +638,9 @@ def check_shelf_sag(asm: Assembly, ctx: Context) -> CheckResult | None:
             # a divider shortens the span: the widest piece that works with one more column
             fix = (f"Add a column ({k + 1} instead of {k}): an upright divider shortens the span. "
                    f"Or make it at most {int((span_max * k + sides) // 10 * 10)} mm wide.")
+        thicker = _thicker_words(ctx, p, "shelf" if p.role == "shelves" else "board")
+        if thicker:
+            fix = fix.rstrip(".") + thicker + "."
     what = "books" if "load_kg_per_m" not in s else ctx.cat.shelf_load(ctx.spec.shelf_load or "mixed")["label"].lower()
     stretch = (f"{s['span_mm']:.0f} mm between fixings" if where == "span" and "overhang_mm" in s else
                f"{s['overhang_mm']:.0f} mm past the outer fixing" if where == "overhang" else f"{s['span_mm']:.0f} mm")
@@ -1401,6 +1404,75 @@ def check_rough(asm: Assembly, ctx: Context) -> CheckResult:
     )
 
 
+def _role_name(role: str) -> str:
+    return role.replace("_", " ")
+
+
+def thicker_boards(ctx: Context, p: Part) -> list[int]:
+    """Thicker boards a person may choose for a part: what the shop sells in its wood and size, within the role's
+    choice range (none for a part whose thickness cannot be chosen)."""
+    base = ctx.template.roles.get(thickness_base(ctx.template, p.role))
+    if base is None or base.thickness_choice_mm is None or ctx.cat.stock_parts[p.stock].category != "Board":
+        return []
+    sizes = board_thicknesses(ctx.cat, ctx.shop, p.material.species, base.thickness_choice_mm,
+                              max(p.length_mm, p.width_mm), min(p.length_mm, p.width_mm))
+    return [t for t in sizes if t > p.thickness_mm]
+
+
+def _thicker_words(ctx: Context, p: Part, noun: str) -> str:
+    """", or a thicker top (oak comes 26, 27 or 40 mm thick)": a fix the part pane's Thickness offers."""
+    more = thicker_boards(ctx, p)
+    if not more:
+        return ""
+    return f", or a thicker {noun} ({p.material.species_name.lower()} comes {mm_list(more)} mm thick)"
+
+
+def mm_list(sizes: list[int]) -> str:
+    """[26, 27, 40] -> "26, 27 or 40"."""
+    words = [str(t) for t in sizes]
+    return ", ".join(words[:-1]) + " or " + words[-1] if len(words) > 1 else "".join(words)
+
+
+def check_thickness(asm: Assembly, ctx: Context) -> CheckResult | None:
+    """FR-13: every board thickness the person chose is built as chosen; where the wood is not sold in it (in a
+    board that covers the part), the nearest one it is sold in is used and named."""
+    # the parts as built (a drawer box is not among the assembly's materials), boards only: a front cut from the
+    # aprons' timber keeps the timber's thickness
+    chosen = {}
+    for r, mm in ctx.spec.thickness.items():
+        ps = asm.parts_by_role(r)
+        if ps and ctx.cat.stock_parts[ps[0].stock].category == "Board":
+            chosen[r] = (mm, max(ps, key=lambda q: q.length_mm * q.width_mm))
+    if not chosen:
+        return None
+    c = ctx.cat.checks["thickness"]
+    off = [(role, mm, p) for role, (mm, p) in chosen.items() if p.material.thickness_mm != mm]
+    if not off:
+        done = ", ".join(f"{_role_name(r)} {mm} mm" for r, (mm, _) in chosen.items())
+        return CheckResult(rule=c["rule"], title="Board thickness", status="pass",
+                           summary=f"Built as chosen: {done}.", **_meta(ctx.cat, "thickness"))
+    parts = []
+    for role, mm, p in off:
+        m = p.material
+        base = ctx.template.roles[thickness_base(ctx.template, role)]
+        sold = board_thicknesses(ctx.cat, ctx.shop, m.species, base.thickness_choice_mm or (0, 1000),
+                                 max(p.length_mm, p.width_mm), min(p.length_mm, p.width_mm))
+        why = ctx.thickness_why.get(role)
+        if why:
+            parts.append(f"the {_role_name(role)}: {mm} mm chosen, but {why}, so it is {m.thickness_mm} mm")
+        else:
+            parts.append(f"the {_role_name(role)}: {mm} mm chosen, but {m.species_name.lower()} in this size comes "
+                         f"{mm_list(sold)} mm thick here, so it is {m.thickness_mm} mm")
+    role, mm, p = off[0]
+    return CheckResult(
+        rule=c["rule"], title="Board thickness", status="warn",
+        summary=f"Not as chosen: {'; '.join(parts)}.", measured=f"{p.material.thickness_mm} mm",
+        limit=f"{mm} mm as chosen",
+        fix="Choose one of the thicknesses this wood is sold in, or another wood.",
+        focus=[q.id for r, _, _ in off for q in asm.parts_by_role(r)], **_meta(ctx.cat, "thickness"),
+    )
+
+
 def check_age(asm: Assembly, ctx: Context) -> CheckResult | None:
     c = ctx.cat.checks["age"]
     mark = ctx.spec.size_mark
@@ -1638,6 +1710,7 @@ def run(asm: Assembly, ctx: Context) -> list[CheckResult]:
         check_finish(asm, ctx),
         check_rough(asm, ctx),
         check_age(asm, ctx),
+        check_thickness(asm, ctx),
         check_own_height(asm, ctx),
         check_pairing(asm, ctx),
         *check_custom_loads(asm, ctx),

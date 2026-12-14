@@ -6,6 +6,7 @@ SL stools, SH shelves, CB cabinets, BD beds.
 """
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -40,6 +41,9 @@ class HardwareReq(_Base):
     stock: str
     qty: int = Field(ge=1)
     length_mm: float | None = None  # screws: overall length
+    # screws: other lengths the shop sells of the same screw (component ids end in x<length>), for a screw that
+    # passes through a board a person may choose thicker (the shortest that still bites is used)
+    lengths_mm: list[float] = []
     through_mm: float | None = None  # screws: thickness of the fitting the screw passes first
     into: Literal["surface", "rail"] | None = None  # which part the screw bites into (SF-12)
     consumable: bool = False  # glue and the like: qty counts joints served, not pieces
@@ -47,6 +51,24 @@ class HardwareReq(_Base):
     @property
     def display(self) -> str:
         return self.label or self.component.replace("-", " ")
+
+    def at_length(self, length: float) -> HardwareReq:
+        """The same screw in another length the shop sells (component wood-screw-4x45 -> wood-screw-4x60)."""
+        if self.length_mm is None or length == self.length_mm:
+            return self
+        old = f"{self.length_mm:g}"
+        component = re.sub(rf"x{old}$", f"x{length:g}", self.component)
+        label = re.sub(rf"(\d) x {old} mm", rf"\g<1> x {length:g} mm", self.label)
+        return self.model_copy(update={"component": component, "label": label, "length_mm": length})
+
+    def fitted(self, through_mm: float, min_bite_mm: float) -> HardwareReq:
+        """The screw through `through_mm` of wood that still bites `min_bite_mm` into the part behind: the listed
+        length where it does, else the shortest longer one the shop sells (the longest when none does)."""
+        assert self.length_mm is not None
+        for length in [self.length_mm, *sorted(x for x in self.lengths_mm if x > self.length_mm)]:
+            if length - through_mm >= min_bite_mm:
+                return self.at_length(length)
+        return self.at_length(max([self.length_mm, *self.lengths_mm]))
 
 
 class Connection(_Base):
@@ -118,6 +140,11 @@ class RoleSpec(_Base):
     kind: Literal["surface", "leg", "rail", "panel", "shelf", "front", "drawer"] | None = None
     tier_role: str | None = None  # material tiers list species for top/legs/aprons; other roles borrow one
     species: list[str] | None = None  # fixed species, whatever the tier (e.g. beech plywood drawer bottoms)
+    # Boards a person may choose the thickness of (spec.thickness): any solid board the shop sells in this range.
+    # Unset: the thickness follows `thickness_mm` and the shop's boards alone.
+    thickness_choice_mm: tuple[int, int] | None = None
+    # Set by the design for a chosen thickness: the board nearest to it in `thickness_mm` wins (not the cheapest).
+    preferred_thickness_mm: int | None = None
 
 
 class JointSpec(_Base):

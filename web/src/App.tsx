@@ -60,6 +60,16 @@ function initialState(): { spec: DesignSpec; name: string; savedId: string | nul
   return { spec: { option: "PT-A" }, name: "", savedId: null, started: false };
 }
 
+/** The chosen board thicknesses another style can take: the same part, with the thickness in its range. */
+function keepThickness(chosen: Record<string, number> | undefined, o: OptionInfo): Record<string, number> {
+  return Object.fromEntries(
+    Object.entries(chosen ?? {}).filter(([role, mm]) => {
+      const r = o.roles[role]?.thickness;
+      return !!r && r[0] <= mm && mm <= r[1];
+    }),
+  );
+}
+
 const within = (o: OptionInfo, k: string, v: number | null | undefined) =>
   v !== null && v !== undefined && !!o.limits[k] && v >= o.limits[k][0] && v <= o.limits[k][1];
 
@@ -250,6 +260,7 @@ export default function App() {
       rim_height_mm: option.controls.includes("tray")
         ? (spec.rim_height_mm ?? resolved?.rim_height_mm ?? d.rim_height_mm ?? null) : null,
       species: spec.species ?? {},
+      thickness: spec.thickness ?? {},
       prefs: spec.prefs ?? resolved?.prefs ?? [],
       top_shape: option.shapes?.length ? (spec.top_shape ?? resolved?.top_shape ?? d.top_shape ?? "rectangle") : null,
       corner_radius_mm: spec.corner_radius_mm ?? resolved?.corner_radius_mm ?? d.corner_radius_mm ?? null,
@@ -706,6 +717,8 @@ export default function App() {
         cutouts: values.cutouts,
         tier: values.tier,
         species: {},
+        // a board thickness comes along where the new style lets the same part be chosen in it
+        thickness: keepThickness(values.thickness, o),
         prefs: values.prefs,
         hardware: Object.fromEntries(
           Object.entries(values.hardware).filter(([joint, id]) => o.hardware?.[joint]?.includes(id)),

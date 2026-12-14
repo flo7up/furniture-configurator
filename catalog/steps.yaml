@@ -19,6 +19,8 @@
 #   shapes    the plan shapes of the top the style allows
 #   fittings  the fittings the style offers for `joint`, where the design has that joint
 #   drawer_sides  where a table's drawers open: the front only, the back too, the ends too (drawers.yaml sides)
+#   thickness the board thicknesses the shop sells for the first of `roles` the design can choose one for
+#             ({part} in the question names it; `thinner` and `thicker` say what such a card brings)
 #
 # `needs` names a control the style must list; `without` one it must not list.
 
@@ -74,10 +76,16 @@ steps:
 
 - id: wood
   title: Wood
-  intro: All three are solid wood. The price is for the whole piece as it stands.
+  intro: All three are solid wood, in the thicknesses the shop sells. The price is for the whole piece as it stands.
   sets:
   - kind: tiers
     question: Which wood?
+  - kind: thickness
+    question: How thick should the {part} be?
+    roles: [top, boards, shelves, sides, ends, rails]
+    thinner: Lighter and lower in cost
+    thicker: Stiffer, and looks more solid
+    max: 5
   - kind: finishes
     question: Oiled or painted?
     max: 6

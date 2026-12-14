@@ -89,10 +89,12 @@ def _boards(ctx: Context) -> Assembly:
     conn = ctx.connection(JOINT)
     cp = conn.params
     rods = "rod_d_mm" in cp
-    role = t.roles["boards"]
+    role = ctx.board("boards")
     lo, hi = role.thickness_mm or (18, 28)
     if cp.get("min_board_mm"):
         lo = max(lo, cp["min_board_mm"])
+        if spec.thickness.get("boards", lo) < cp["min_board_mm"]:
+            ctx.thickness_why["boards"] = f"{conn.short.lower()} need a board at least {cp['min_board_mm']} mm thick"
         if lo > hi:
             raise DesignError(f"{conn.short} need a board at least {lo} mm thick; this style takes up to {hi} mm.")
         role = role.model_copy(update={"thickness_mm": (lo, hi)})
@@ -270,12 +272,12 @@ def _box(ctx: Context) -> Assembly:
     cleat = "bevel_deg" in cp
     _top_check(ctx, z0 + H)
 
-    sides_m = resolve_board(cat, ctx.shop, "sides", t.roles["sides"], ctx.species("sides"), H, D)
+    sides_m = resolve_board(cat, ctx.shop, "sides", ctx.board("sides"), ctx.species("sides"), H, D)
     ts = sides_m.thickness_mm
     inner = L - 2 * ts
-    shelves_m = resolve_board(cat, ctx.shop, "shelves", t.roles["shelves"], ctx.species("shelves"), inner, D)
+    shelves_m = resolve_board(cat, ctx.shop, "shelves", ctx.board("shelves"), ctx.species("shelves"), inner, D)
     tsh = shelves_m.thickness_mm
-    rails_m = resolve_board(cat, ctx.shop, "rails", t.roles["rails"], ctx.species("rails"), inner, rh)
+    rails_m = resolve_board(cat, ctx.shop, "rails", ctx.board("rails"), ctx.species("rails"), inner, rh)
     tr = rails_m.thickness_mm
     if not cleat and tr < cp.get("min_rail_mm", 0):
         raise DesignError(f"{conn.short} need a back rail at least {cp['min_rail_mm']} mm thick.")

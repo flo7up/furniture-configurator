@@ -71,7 +71,11 @@ def resolve_board(
             and s.size_mm[1] >= width
         ]
         if fits:
-            best = min(fits, key=lambda s: s.price or 1e9)
+            want = spec.preferred_thickness_mm
+            if want is None:
+                best = min(fits, key=lambda s: s.price or 1e9)
+            else:  # a thickness the person chose: that one, else the nearest this wood is sold in
+                best = min(fits, key=lambda s: (abs(s.size_mm[2] - want), s.price or 1e9))
             thickness = best.size_mm[2]
             # Keep every board of this profile, smaller ones too: the cut plan may put several parts on one.
             same = [
@@ -154,3 +158,19 @@ def available_leg_sections(cat: Catalog, shop: Shop, spec: RoleSpec, species: st
             and _in(s.size_mm[1], spec.section_mm)
         }
     )
+
+
+def solid_boards(cat: Catalog) -> list[str]:
+    """The stock items a board of a chosen thickness may come from: every solid-wood board (no sheets)."""
+    return [p.id for p in cat.stock_parts.values() if p.category == "Board" and p.solid_wood]
+
+
+def board_thicknesses(cat: Catalog, shop: Shop, species: str, bounds: tuple[int, int],
+                      length: float = 0, width: float = 0) -> list[int]:
+    """The thicknesses the shop sells solid boards of one wood in, within `bounds`, that cover length x width."""
+    stock = set(solid_boards(cat))
+    return sorted({
+        s.size_mm[2] for s in shop.items
+        if s.stock in stock and s.species == species and s.size_mm and _in(s.size_mm[2], bounds)
+        and s.size_mm[0] >= length and s.size_mm[1] >= width
+    })

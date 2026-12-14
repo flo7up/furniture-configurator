@@ -184,6 +184,12 @@ wall_pull:
   basis: project
   source: Project values until a standard for wall shelves is bought
 
+# FR-13 A chosen board thickness: built as chosen, or the nearest the shop sells in that wood and size (named).
+thickness:
+  rule: FR-13
+  basis: project
+  source: Thicknesses from the shop's listings (shops/*.yaml); the choice ranges per part are project values
+
 # SF-04 Rounded edges.
 edges:
   rule: SF-04

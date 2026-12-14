@@ -72,6 +72,11 @@ export function MaterialsPanel({
   // only the parts this design has: a table without a play tray has no rim or lid to choose wood for
   const built = result && hasModel(result) ? new Set(result.parts.map((p) => p.role)) : null;
   const hasOverrides = Object.keys(overrides).length > 0;
+  const chosenThickness = spec.thickness ?? {};
+  // boards whose thickness can be chosen: more than one thickness on offer, or one chosen already
+  const thicknessRoles = Object.entries(result?.thickness ?? {}).filter(
+    ([role, th]) => th.offered.length > 1 || role in chosenThickness,
+  );
   const cheapest = Math.min(...tiers.filter((t) => t.ok && t.total !== null).map((t) => t.total!));
   const p = good?.purchase;
 
@@ -202,6 +207,44 @@ export function MaterialsPanel({
         </div>
         <p className="fine">All parts are solid wood: glued solid-wood panels and planed timber, no plywood or chipboard.</p>
       </section>
+
+      {thicknessRoles.length > 0 && (
+        <section>
+          <h3>Board thickness</h3>
+          <div className="role-grid">
+            {thicknessRoles.map(([role, th]) => (
+              <div className="field" key={role}>
+                <label>{roleLabel(role, option)}</label>
+                <select
+                  value={chosenThickness[role] ?? ""}
+                  onChange={(e) => {
+                    const next = { ...chosenThickness };
+                    if (e.target.value) next[role] = Number(e.target.value);
+                    else delete next[role];
+                    update({ thickness: next });
+                  }}
+                >
+                  <option value="">{chosenThickness[role] === undefined ? `${th.now} mm · as the style has it` : "As the style has it"}</option>
+                  {th.offered.map((mm) => (
+                    <option key={mm} value={mm}>
+                      {mm} mm
+                    </option>
+                  ))}
+                  {th.chosen !== null && !th.offered.includes(th.chosen) && (
+                    <option value={th.chosen} disabled>
+                      {th.chosen} mm (not sold in this wood)
+                    </option>
+                  )}
+                </select>
+              </div>
+            ))}
+          </div>
+          <p className="fine">
+            Only thicknesses the shop sells in each wood and size. Screws, drill depths, the checks and the build guide
+            follow the board you choose.
+          </p>
+        </section>
+      )}
 
       {p && good && (
         <>
