@@ -801,9 +801,12 @@ function overlay(
     ctx.fillText(text, r.x + r.w / 2, r.y + r.h / 2 + 1);
   };
 
+  const look = cam.getWorldDirection(new THREE.Vector3());
   for (const row of shot.holes) {
     const shown: { x: number; y: number }[] = [];
     for (const s of row.spots) {
+      // a hole drilled into a face turned away (the underside of a top seen from above) is not drawn
+      if (s.dir && new THREE.Vector3(s.dir[0], s.dir[2], -s.dir[1]).normalize().dot(look) < 0.08) continue;
       const at = toThree(s.at).add(s.part ? moveOf(s.part) : new THREE.Vector3()).add(lift);
       const q = project(at);
       if (q.x < 0 || q.y < 0 || q.x >= W || q.y >= H) continue;
