@@ -3,6 +3,8 @@
 GET  /api/catalog    everything the UI needs to draw its controls
 POST /api/design     DesignSpec -> parts, joints, shopping list, cost tiers, build manual
 POST /api/design/model  DesignSpec -> only what the 3D view draws (the pictures on the chat's choice cards)
+POST /api/manual/pdf  the build manual as a PDF: the design, with the step drawings the browser made from
+                     its 3D view (manual_pdf.py; the layout needs the api extra's reportlab)
 POST /api/room/fit   the room the 3D view shows a piece in, and whether the piece fits it (room.py)
 POST /api/part       a clicked part: what can change, suggestions (part_edits.inspect)
 POST /api/part/preview  what one change to a part does, with every way to apply it (part_edits.preview)
@@ -23,13 +25,14 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import AsyncIterator
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -56,6 +59,7 @@ from .steps import open_steps
 from .steps import step as guided_step
 
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
+MAX_MANUAL_BODY = 48_000_000  # bytes of one POST /api/manual/pdf: the design and its drawings as base64
 
 
 # what the 3D view needs to draw a design (POST /api/design/model)
@@ -231,6 +235,15 @@ class ChatRequest(BaseModel):
     room: RoomSettings | None = None  # the room the 3D view shows the piece in, if the person set one up
 
 
+class ManualRequest(BaseModel):
+    """A design, the name it goes by, and the drawings the browser made of it (manual_pdf.Pictures.from_payload:
+    cover, steps, details and parts as PNG data URLs)."""
+
+    spec: DesignSpec
+    name: str = Field(default="", max_length=80)
+    pictures: dict[str, Any] | None = None
+
+
 class RoomFitRequest(BaseModel):
     """A piece's plan size and top above the floor, and the room to fit it into."""
 
@@ -277,6 +290,10 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
             if length.isdigit() and int(length) > references.MAX_CHAT_BODY:
                 return JSONResponse({"detail": "The message is too large. Attach fewer or smaller images."},
                                     status_code=413)
+        if request.url.path == "/api/manual/pdf":
+            length = request.headers.get("content-length", "")
+            if length.isdigit() and int(length) > MAX_MANUAL_BODY:
+                return JSONResponse({"detail": "The drawings are too large for one manual."}, status_code=413)
         return await call_next(request)
 
     if assistant is not None and hasattr(assistant, "on_usage"):
@@ -339,6 +356,30 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
             return guided_step(spec, catalog(), step)
         except ValueError as e:  # a style the catalog does not have
             raise HTTPException(404, str(e)) from e
+
+    @app.post("/api/manual/pdf")
+    def post_manual_pdf(req: ManualRequest) -> Response:
+        """The build manual as an A4 PDF: cover, tools, parts, fittings at full size, one or more pages per step
+        with the browser's drawings, and the checks. A design that fails a check gets none."""
+        try:
+            from .manual_pdf import Pictures, manual_pdf
+        except ImportError as e:  # reportlab comes with the api extra
+            raise HTTPException(501, "Install the api extra for PDF manuals.") from e
+        cat = catalog()
+        r = to_json(build(req.spec, cat, tiers=False), cat)
+        if not r.get("ok") or not r.get("steps"):
+            raise HTTPException(422, "This design fails a check, so it has no build manual yet.")
+        try:
+            pictures = Pictures.from_payload(req.pictures)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        try:
+            pdf = manual_pdf(r, req.name, pictures)
+        except (ValueError, OSError) as e:  # a picture that only fails when it is decoded
+            raise HTTPException(400, "A drawing could not be read.") from e
+        name = re.sub(r"[^a-z0-9]+", "-", (req.name or r.get("title") or "design").lower()).strip("-") or "design"
+        return Response(pdf, media_type="application/pdf",
+                        headers={"Content-Disposition": f'attachment; filename="{name[:60]}-build-manual.pdf"'})
 
     @app.post("/api/room/fit")
     def post_room_fit(req: RoomFitRequest) -> dict:

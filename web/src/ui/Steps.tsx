@@ -67,6 +67,10 @@ export interface BuildFacts {
   work: string | null;
   saved: boolean;
   onGuide: () => void;
+  /** Draw and download the PDF manual; `manual` is the button's text (it counts the drawings while it works). */
+  onManual: () => void;
+  manual: string;
+  making: boolean;
   onList: () => void;
   onChecks: () => void;
   onSave: () => void;
@@ -104,6 +108,9 @@ function BuildStep({ b }: { b: BuildFacts }) {
       <div className="pstep-actions">
         <button className="btn primary" onClick={b.onGuide} disabled={!b.ok}>
           Open the build guide
+        </button>
+        <button className="btn" onClick={b.onManual} disabled={!b.ok || b.making} title="A PDF with a drawing of every step">
+          {b.manual}
         </button>
         <button className="btn" onClick={b.onList} disabled={!b.ok}>
           Shopping list

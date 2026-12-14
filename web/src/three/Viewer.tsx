@@ -22,6 +22,7 @@ import { figureTop, Figures, placeFigures, type FigureSpec } from "./Figures";
 import { extents, M, Model, toThree, type LiveState, type ViewState } from "./Model";
 import { Room } from "./Room";
 import { eyeView, roomFrame, sunPosition, wallMode, type RoomLook } from "./room";
+import { ManualStudio } from "./ManualStudio";
 import { ThumbStudio } from "./Thumbs";
 import { noteContextLost, safeMode } from "./wood";
 
@@ -967,6 +968,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
         )}
         <Snapshotter handle={snap} />
         <ThumbStudio connections={connections} />
+        <ManualStudio connections={connections} />
         <OrbitControls
           makeDefault
           enableDamping
