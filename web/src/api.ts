@@ -75,7 +75,7 @@ export function fetchPart(spec: DesignSpec, part: string, signal?: AbortSignal):
 export function fetchPartPreview(
   spec: DesignSpec,
   part: string,
-  change: { edit?: string; value?: string | number | null; patch?: Partial<DesignSpec> },
+  change: { edit?: string; value?: string | number | null; patch?: Partial<DesignSpec>; free?: boolean },
   signal?: AbortSignal,
 ): Promise<PartPreview> {
   return post("/api/part/preview", { spec, part, ...change }, "Preview", signal);

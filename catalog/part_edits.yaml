@@ -14,9 +14,10 @@ drivers: [size_mark, height_mm, drawer_width_mm, drawer_height_mm, length_mm, wi
 # Controls shown in the pane when they move, resize, add or remove the clicked part.
 settings: [leg_inset_mm, shelves, drawers]
 
-# How far a length control is moved to measure its effect (mm), and its step when solving.
+# How far a length control is moved to measure its effect (mm), and its step when solving (1: a size typed
+# into the pane is kept to the millimetre; the shop cuts to the millimetre).
 probe_mm: 50
-step_mm: 10
+step_mm: 1
 
 # Suggestions: at most this many, and a cheaper variant only from this share below the price.
 suggestions: 3

@@ -16,7 +16,7 @@ from . import wallmount
 from .assembly import Assembly, Part
 from .catalog import Catalog
 from .generators import Context
-from .spec import fitting_name
+from .spec import fitting_name, free_height
 
 
 @dataclass
@@ -1197,20 +1197,29 @@ def check_chest_lid(asm: Assembly, ctx: Context) -> CheckResult | None:
     )
 
 
-def tray_band(ctx: Context) -> tuple[float, float]:
-    """Heights nearer this size mark's table than a neighbouring mark's: half way to the next table height below
-    and above; beside the first or last mark with a table height, as wide on both sides (FR-09)."""
-    cat, mark, here = ctx.cat, ctx.spec.size_mark, ctx.table_height_mm
+def height_band(ctx: Context, kind: str = "table", here: float | None = None) -> tuple[float, float]:
+    """Half a size step either side of the age group's table (or seat) height: half way to the next age group's
+    height below and above; beside the first or last size mark with a height, as wide on both sides. With `here`,
+    the same steps either side of that height instead (FR-04, FR-09)."""
+    cat, mark = ctx.cat, ctx.spec.size_mark
+    k = 1 if kind == "table" else 0
     marks = sorted(m for m, sm in cat.size_marks.items() if sm.table_height_mm is not None)
-    heights = {m: cat.heights(m, ctx.template)[1] for m in marks}
+    heights = {m: cat.heights(m, ctx.template)[k] for m in marks}
     i = marks.index(mark) if mark in marks else -1
+    age = heights[mark] if i >= 0 else (here or 0)
+    centre = age if here is None else here
     below = heights[marks[i - 1]] if i > 0 else None
     above = heights[marks[i + 1]] if 0 <= i < len(marks) - 1 else None
     if below is None and above is None:
-        return here, here
-    lo = (below + here) / 2 if below is not None else here - (above - here) / 2  # type: ignore[operator]
-    hi = (above + here) / 2 if above is not None else here + (here - below) / 2  # type: ignore[operator]
-    return lo, hi
+        return centre, centre
+    down = (age - below) / 2 if below is not None else (above - age) / 2  # type: ignore[operator]
+    up = (above - age) / 2 if above is not None else (age - below) / 2  # type: ignore[operator]
+    return centre - down, centre + up
+
+
+def tray_band(ctx: Context) -> tuple[float, float]:
+    """Heights nearer this table's height than a neighbouring size mark's (FR-09)."""
+    return height_band(ctx, "table", ctx.table_height_mm)
 
 
 def check_tray(asm: Assembly, ctx: Context) -> list[CheckResult]:
@@ -1410,10 +1419,42 @@ def check_age(asm: Assembly, ctx: Context) -> CheckResult | None:
     )
 
 
+def check_own_height(asm: Assembly, ctx: Context) -> CheckResult | None:
+    """FR-04: a table or seat sized by age, built at a height of its own, stays nearer its age group's height than a
+    neighbouring age group's (half a size step either side)."""
+    t, cat, mark, here = ctx.template, ctx.cat, ctx.spec.size_mark, ctx.spec.height_mm
+    if not free_height(t) or mark is None or here is None:
+        return None
+    kind = "seat" if t.height_from == "seat" else "table"
+    what = "seat" if kind == "seat" else _noun(ctx)
+    k = 0 if kind == "seat" else 1
+    age = cat.heights(mark, t)[k]
+    lo, hi = height_band(ctx, kind)
+    inside = lo - 0.5 <= here <= hi + 0.5
+    summary = f"Built {here} mm high instead of {age} mm, the {what} height for {_ages(ctx)}; "
+    fix = ""
+    if inside:
+        summary += f"that stays within {lo:.0f}-{hi:.0f} mm, nearer it than another age group's height."
+    else:
+        nearer = min(t.size_marks, key=lambda m: abs(cat.heights(m, t)[k] - here))
+        if nearer != mark:
+            summary += f"that is nearer the height for {_ages(ctx, nearer)} ({cat.heights(nearer, t)[k]} mm)."
+            fix = (f"Choose the size for {_ages(ctx, nearer)}, so the {'table' if kind == 'seat' else 'seat'} "
+                   f"that goes with it matches too, or a height between {lo:.0f} and {hi:.0f} mm.")
+        else:
+            summary += f"that is more than half a size step from it ({lo:.0f}-{hi:.0f} mm)."
+            fix = f"Choose a height between {lo:.0f} and {hi:.0f} mm."
+    return CheckResult(
+        rule=cat.checks["own_height"]["rule"], title=f"{what.capitalize()} height for the age",
+        status="pass" if inside else "warn", summary=summary, measured=f"{here} mm", limit=f"{lo:.0f}-{hi:.0f} mm",
+        fix=fix, **_meta(cat, "own_height"),
+    )
+
+
 def check_pairing(asm: Assembly, ctx: Context) -> CheckResult | None:
     if ctx.spec.size_mark is None or ctx.template.height_from == "free" or not ctx.seat_height_mm:
         return None
-    if "height_mm" in ctx.template.limits:
+    if "height_mm" in ctx.template.controls:
         return CheckResult(rule="FR-04", title="Matching seat", status="info", basis="secondary",
                            summary=f"Use chairs or a bench with a seat about {ctx.seat_height_mm} mm high.")
     if ctx.template.height_from == "seat":
@@ -1597,6 +1638,7 @@ def run(asm: Assembly, ctx: Context) -> list[CheckResult]:
         check_finish(asm, ctx),
         check_rough(asm, ctx),
         check_age(asm, ctx),
+        check_own_height(asm, ctx),
         check_pairing(asm, ctx),
         *check_custom_loads(asm, ctx),
         check_openings(asm, ctx),

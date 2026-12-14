@@ -104,8 +104,10 @@ def resolve_timber(
     square: bool,
     preferred: int | None = None,
     max_thickness: int | None = None,
+    min_width: int | None = None,
 ) -> Material:
-    """Timber profile for legs (square) or aprons (on edge: width = height, thickness across)."""
+    """Timber profile for legs (square) or aprons (on edge: width = height, thickness across). With min_width,
+    only profiles at least that wide (on edge: that high), to be sawn down to it."""
     for sp in species:
         fits = []
         for s in shop.items:
@@ -119,6 +121,8 @@ def resolve_timber(
                 if not _in(w, spec.height_mm) or not _in(t, spec.thickness_mm):
                     continue
                 if max_thickness is not None and t > max_thickness:
+                    continue
+                if min_width is not None and w < min_width:
                     continue
             fits.append(s)
         if not fits:

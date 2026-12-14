@@ -645,6 +645,10 @@ export interface PartEdit {
   joint?: string;
   /** What the change reaches when it is not the part's own group ("all 5 handles"). */
   scope?: string;
+  /** A choice edit that also takes a value of its own within what can be built (a rim between the shop's
+   * strips, a leg at a table height of its own): the range, the value now, and the value when it is one of its
+   * own (null while one of the choices holds). Sent back with `free: true`. */
+  free?: { min: number; max: number; step: number; unit: string; now: number; value: number | null };
 }
 
 export interface ChangeSummary {
@@ -714,4 +718,11 @@ export interface PartPreview {
   title: string;
   why: string;
   options: PartOption[];
+}
+
+/** Whether a style sized by age also takes a height of its own (height_mm in its limits but not one of its
+ * controls): unset, the age group's table or seat height holds. */
+export function freeHeight(o: OptionInfo): boolean {
+  return o.height_from !== "free" && o.size_marks.length > 0 && !!o.limits.height_mm
+    && !(o.controls as string[]).includes("height_mm");
 }

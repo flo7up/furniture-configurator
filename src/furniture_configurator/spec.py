@@ -472,6 +472,13 @@ def label(t: DesignTemplate, key: str) -> str:
     return t.labels.get(key, defaults.get(key, key))
 
 
+def free_height(t: DesignTemplate) -> bool:
+    """Whether a style sized by age also takes a height of its own (height_mm in its limits but not one of its
+    controls): unset, the age group's table or seat height holds; set, FR-04 checks it against the age group."""
+    return (t.height_from in ("table", "seat") and bool(t.size_marks) and "height_mm" in t.limits
+            and "height_mm" not in t.controls)
+
+
 def round_limits(t: DesignTemplate) -> tuple[int, int] | None:
     """Diameter range of a round top: a size both a length and a depth may have (the depth's lower end,
     since a small round table is not a short table)."""

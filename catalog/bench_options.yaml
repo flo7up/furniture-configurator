@@ -36,6 +36,7 @@ options:
       width_mm: 300
       tier: select
     limits:
+      height_mm: [220, 500]  # a seat height of its own instead of the age's (FR-04 checks it)
       length_mm: [500, 1600]
       width_mm: [250, 400]
       corner_radius_mm: [20, 300]
@@ -113,6 +114,7 @@ options:
       width_mm: 300
       tier: select
     limits:
+      height_mm: [220, 500]  # a seat height of its own instead of the age's (FR-04 checks it)
       length_mm: [500, 1600]
       width_mm: [250, 400]
       corner_radius_mm: [20, 300]
@@ -188,6 +190,7 @@ options:
       width_mm: 350
       tier: essential
     limits:
+      height_mm: [220, 500]  # a seat height of its own instead of the age's (FR-04 checks it)
       length_mm: [500, 1200]
       width_mm: [300, 400]
     leg_inset_mm: 0
@@ -270,6 +273,7 @@ options:
       width_mm: 350
       tier: essential
     limits:
+      height_mm: [220, 500]  # a seat height of its own instead of the age's (FR-04 checks it)
       length_mm: [500, 1200]
       width_mm: [300, 400]
     leg_inset_mm: 0

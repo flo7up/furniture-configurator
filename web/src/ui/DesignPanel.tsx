@@ -4,6 +4,7 @@ import type {
   HardwareChoice, Layout,
   OptionInfo, Preset, ProsCons, TopShape, TrayKind,
 } from "../types";
+import { freeHeight } from "../types";
 import { HandleGlyph, ProductPictogram, StructurePictogram } from "./icons";
 
 export const MARK_COLOURS: Record<string, string> = {
@@ -569,6 +570,12 @@ function PlayTop({ option, values, result, update }: {
                     {h} mm
                   </button>
                 ))}
+                {!tray.rim_heights_mm.includes(rim) && (
+                  // a rim of its own, set by clicking a rim strip in the 3D view
+                  <button role="radio" aria-checked className="active" title="Your own rim height">
+                    {rim} mm
+                  </button>
+                )}
               </div>
               <p className="fine">A higher rim keeps marbles in and makes deeper compartments; the lid then sits higher.</p>
             </div>
@@ -586,11 +593,13 @@ function LidNote({ option, values, result }: { option: OptionInfo; values: Value
   const surface = m("table_height");
   const lid = m("lid_height");
   if (!surface || !lid) return null;
-  const table = values.size_mark !== null ? option.heights[String(values.size_mark)]?.table_height_mm : undefined;
+  // a table height of its own, else the age group's
+  const own = freeHeight(option) && values.height_mm !== null ? values.height_mm : undefined;
+  const table = own ?? (values.size_mark !== null ? option.heights[String(values.size_mark)]?.table_height_mm : undefined);
   return (
     <p className="field-note">
       Play surface at {Math.round(surface.value_mm)} mm, lid top at {Math.round(lid.value_mm)} mm
-      {table ? `: either side of the ${table} mm table height for this age.` : "."}
+      {table ? `: either side of the ${table} mm table height${own ? "" : " for this age"}.` : "."}
     </p>
   );
 }
@@ -1116,6 +1125,7 @@ export function DesignPanel({
 }) {
   const has = (c: Control) => option.controls.includes(c);
   const marks = catalog.size_marks.filter((m) => option.size_marks.includes(m.size_mark));
+  const ownHeight = freeHeight(option);
   const lim = option.limits;
   const product = catalog.products.find((p) => p.id === option.product);
   const styles = catalog.options.filter((o) => o.product === option.product);
@@ -1207,7 +1217,8 @@ export function DesignPanel({
                 <button
                   key={m.size_mark}
                   className={"mark" + (m.size_mark === values.size_mark ? " active" : "")}
-                  onClick={() => update({ size_mark: m.size_mark })}
+                  // an age group brings its own height back (a height of its own is left behind)
+                  onClick={() => update({ size_mark: m.size_mark, ...(ownHeight ? { height_mm: null } : {}) })}
                   title={`For ${h?.label ? h.label.toLowerCase() + "s" : m.age_indication.toLowerCase()}: ${h?.height_mm ?? m.table_height_mm} mm high`}
                 >
                   <span className="dot" style={{ background: MARK_COLOURS[m.colour] ?? "#ccc" }} />
@@ -1218,6 +1229,14 @@ export function DesignPanel({
               );
             })}
           </div>
+          {ownHeight && values.height_mm !== null && (
+            <p className="own-height">
+              Built {values.height_mm} mm high, a height of its own; checked against the age group.{" "}
+              <button className="link" onClick={() => update({ height_mm: null })}>
+                Back to {option.heights[String(values.size_mark)]?.height_mm ?? ""} mm
+              </button>
+            </p>
+          )}
           <p className="fine">
             {option.height_from === "seat" ? "Seat" : "Table"} heights follow the school-furniture sizes for each age
             group (EN 1729-1, from secondary sources until the standard is bought)
