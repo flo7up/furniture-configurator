@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import {
   Component,
   forwardRef,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -19,7 +20,8 @@ import type { CatalogInfo, ModelResult, Vec3 } from "../types";
 import { easeInOutCubic, fitDistance, PRESET_DIRS, type CameraPreset } from "./camera";
 import { dimMid, Dimensions, dimSpecs } from "./Dimensions";
 import { figureTop, Figures, placeFigures, type FigureSpec } from "./Figures";
-import { extents, M, Model, toThree, type LiveState, type ViewState } from "./Model";
+import { DrillHoles, holeSize, type HoleMark } from "./Holes";
+import { extents, M, Model, toThree, type LiveState, type PartMenuAt, type ViewState } from "./Model";
 import { Room } from "./Room";
 import { eyeView, roomFrame, sunPosition, wallMode, type RoomLook } from "./room";
 import { ThumbStudio } from "./Thumbs";
@@ -69,10 +71,17 @@ interface Props {
   onDimEdit?: (key: string, at: DOMRect) => void;
   /** Show a part's name and size when the mouse rests on it (the Plan mode). A tap still selects it. */
   tips?: boolean;
+  /** Drill holes drawn on the parts (the Holes mode, or the holes a build step makes). */
+  holes?: HoleMark[];
+  /** Drill rows picked in the build guide (`step:row`): their holes stand out. */
+  holeFocus?: Set<string> | null;
+  /** Open or close one drawer, door or flap (from a part's right-click or long-press menu). */
+  onToggleOpen?: (mover: string, open: boolean) => void;
 }
 
 const NO_PINS: Pin[] = [];
 const NO_FIGURES: FigureSpec[] = [];
+const NO_HOLES: HoleMark[] = [];
 
 export interface Pin {
   key: string;
@@ -157,6 +166,8 @@ export interface SceneLabel {
   key: string;
   pos?: THREE.Vector3;
   part?: string; // follow a part as it moves
+  /** From the part's centre (metres), for a label on a spot of the part (a drill hole). */
+  offset?: THREE.Vector3;
   cls: string;
   content: React.ReactNode;
   /** Placed by TipPlacer beside its part, not on it. */
@@ -185,6 +196,7 @@ function LabelProjector({
       if (!p) continue;
       v.copy(p);
       if (l.part) v.y += live.current.lift;
+      if (l.offset) v.add(l.offset);
       v.project(camera);
       const behind = v.z > 1 || v.z < -1;
       const x = ((v.x + 1) / 2) * size.width;
@@ -333,7 +345,7 @@ export interface EyeView {
 }
 
 function CameraDirector({
-  bounds, command, frameKey, instant, insetTop, insetBottom, eye,
+  bounds, command, frameKey, instant, insetTop, insetBottom, eye, fly,
 }: {
   bounds: THREE.Box3;
   command: CameraCommand;
@@ -342,6 +354,8 @@ function CameraDirector({
   insetTop: number;
   insetBottom: number;
   eye: EyeView | null;
+  /** Filled with "fly to this point": the camera glides there and turns round it from then on. */
+  fly: MutableRefObject<((point: THREE.Vector3) => void) | null>;
 }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const controls = useThree((s) => s.controls) as unknown as OrbitControlsImpl | null;
@@ -349,6 +363,9 @@ function CameraDirector({
   const invalidate = useThree((s) => s.invalidate);
   const move = useRef<Move | null>(null);
   const placed = useRef(false);
+  // Once the person has turned, zoomed or flown the view, a change in size no longer re-frames it: only a
+  // preset, the fit button, exploding or a build step does.
+  const flown = useRef(false);
 
   const inRoom = command.preset === "room" && eye !== null;
   const go = (dir: THREE.Vector3 | null, jump: boolean, soft = false) => {
@@ -398,10 +415,20 @@ function CameraDirector({
   };
   const goRef = useRef(go);
   goRef.current = go;
+  /** Flown in close (nearer than two thirds of the distance that shows the whole piece). */
+  const closeIn = () => {
+    if (!controls || inRoom) return false;
+    const now = camera.position.distanceTo(controls.target);
+    const d = camera.position.clone().sub(controls.target).normalize();
+    const vScale = Math.max(0.3, (size.height - insetTop - insetBottom) / Math.max(1, size.height));
+    const fit = fitDistance(bounds, bounds.getCenter(new THREE.Vector3()), d, BASE_FOV, size.width / Math.max(1, size.height), 0.78, vScale);
+    return now < fit * 0.66;
+  };
 
   // Presets and resets.
   useEffect(() => {
     if (!controls) return;
+    flown.current = false;
     goRef.current(PRESET_DIRS[command.preset], !placed.current || instant);
     placed.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -433,16 +460,24 @@ function CameraDirector({
 
   // Explode and guide steps: re-frame along the current direction.
   const lastKey = useRef(frameKey);
+  // when the camera was last sent flying: a double-click's first click opens the part's pane, and that
+  // pane's re-framing must not undo the flight when it comes a moment after it. Nor does a pane opening or
+  // closing pull the camera back out once the person has flown in close.
+  const flewAt = useRef(-1e9);
   useEffect(() => {
     if (lastKey.current === frameKey) return;
+    const side = (k: string) => k.replace(/\|(side|full)$/, "");
+    const paneOnly = side(lastKey.current) === side(frameKey);
     lastKey.current = frameKey;
+    if (paneOnly && (performance.now() - flewAt.current < 1200 || (flown.current && closeIn()))) return;
+    flown.current = false;
     goRef.current(null, instant);
   }, [frameKey, instant]);
 
   // Size changes (of the model or of the canvas, as when a side pane opens): only when the model
   // no longer fits, after the sliders settle.
   useEffect(() => {
-    if (!placed.current) return;
+    if (!placed.current || flown.current) return;
     const t = window.setTimeout(() => goRef.current(null, false, true), 380);
     return () => window.clearTimeout(t);
   }, [bounds, insetTop, insetBottom, size.width, size.height]);
@@ -465,10 +500,27 @@ function CameraDirector({
 
   useEffect(() => {
     if (!controls) return;
-    const stop = () => (move.current = null);
+    const stop = () => {
+      move.current = null;
+      flown.current = true;
+    };
     controls.addEventListener("start", stop);
     return () => controls.removeEventListener("start", stop);
   }, [controls]);
+
+  // Fly to a point (a double-click on a part, "Fly here" in its menu): it becomes the middle the view turns
+  // round, and the camera comes about halves the way closer along its line of sight.
+  fly.current = (point: THREE.Vector3) => {
+    if (!controls) return;
+    const from = camera.position.clone();
+    const dist = from.distanceTo(point);
+    const near = Math.min(dist, Math.max(0.14, dist * 0.45));
+    const toPos = point.clone().add(from.sub(point).normalize().multiplyScalar(near));
+    move.current = { fromPos: camera.position.clone(), fromTarget: controls.target.clone(), toPos, toTarget: point.clone(), t: 0, dur: 0.75 };
+    flown.current = true;
+    flewAt.current = performance.now();
+    invalidate();
+  };
 
   const s1 = useMemo(() => new THREE.Spherical(), []);
   const s2 = useMemo(() => new THREE.Spherical(), []);
@@ -496,6 +548,90 @@ function CameraDirector({
   });
   return null;
 }
+
+/** Keys that fly the camera: forward, back, left, right, up and down (its middle travels along). */
+const FLY_KEYS: Record<string, [number, number, number]> = {
+  KeyW: [0, 0, 1], ArrowUp: [0, 0, 1], KeyS: [0, 0, -1], ArrowDown: [0, 0, -1],
+  KeyA: [-1, 0, 0], ArrowLeft: [-1, 0, 0], KeyD: [1, 0, 0], ArrowRight: [1, 0, 0],
+  KeyE: [0, 1, 0], PageUp: [0, 1, 0], KeyQ: [0, -1, 0], PageDown: [0, -1, 0],
+};
+
+const typing = (t: EventTarget | null) =>
+  t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+
+/**
+ * Free flight on top of the turning view: W A S D or the arrow keys fly forward, back and sideways, Q and E
+ * down and up (Shift faster), and the middle the view turns round travels along. Scrolling in once the view
+ * is as close as it goes flies on through, so a hole inside a cabinet can be reached.
+ */
+function FlyControls({ reach }: { reach: number }) {
+  const controls = useThree((s) => s.controls) as unknown as OrbitControlsImpl | null;
+  const camera = useThree((s) => s.camera);
+  const gl = useThree((s) => s.gl);
+  const invalidate = useThree((s) => s.invalidate);
+  const held = useRef(new Set<string>());
+  const fast = useRef(false);
+  useEffect(() => {
+    if (!controls) return;
+    const ping = (type: "start" | "end") => (controls as unknown as THREE.EventDispatcher<{ start: object; end: object }>).dispatchEvent({ type });
+    const down = (e: KeyboardEvent) => {
+      fast.current = e.shiftKey;
+      if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || !FLY_KEYS[e.code]) return;
+      e.preventDefault();
+      if (!held.current.size) ping("start");
+      held.current.add(e.code);
+      invalidate();
+    };
+    const up = (e: KeyboardEvent) => {
+      fast.current = e.shiftKey;
+      if (held.current.delete(e.code) && !held.current.size) ping("end");
+    };
+    const blur = () => held.current.clear();
+    const wheel = (e: WheelEvent) => {
+      if (e.deltaY >= 0 || controls.getDistance() > controls.minDistance * 1.05) return;
+      const step = Math.min(0.06, Math.max(0.006, Math.abs(e.deltaY) * 0.0004)) * Math.max(1, reach);
+      const fwd = camera.getWorldDirection(new THREE.Vector3());
+      camera.position.addScaledVector(fwd, step);
+      controls.target.addScaledVector(fwd, step);
+      controls.update();
+      invalidate();
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
+    gl.domElement.addEventListener("wheel", wheel, { passive: true });
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
+      gl.domElement.removeEventListener("wheel", wheel);
+    };
+  }, [controls, camera, gl, invalidate, reach]);
+  const fwd = useMemo(() => new THREE.Vector3(), []);
+  const right = useMemo(() => new THREE.Vector3(), []);
+  const step = useMemo(() => new THREE.Vector3(), []);
+  useFrame((_, dt) => {
+    if (!held.current.size || !controls) return;
+    camera.getWorldDirection(fwd);
+    right.crossVectors(fwd, camera.up).normalize();
+    step.set(0, 0, 0);
+    for (const code of held.current) {
+      const [x, y, z] = FLY_KEYS[code];
+      step.addScaledVector(right, x).addScaledVector(camera.up, y).addScaledVector(fwd, z);
+    }
+    if (step.lengthSq() < 1e-9) return;
+    const speed = Math.max(0.35, reach * 0.8) * (fast.current ? 3 : 1) * Math.min(dt, 0.05);
+    step.normalize().multiplyScalar(speed);
+    camera.position.add(step);
+    controls.target.add(step);
+    controls.update();
+    invalidate();
+  });
+  return null;
+}
+
+/** The first time someone moves the view: how to fly, for a few seconds, then never again. */
+const HINT_KEY = "fc.navhint.v1";
 
 // ---- snapshots for the printed manual and saved designs ------------------------------------------------
 
@@ -638,6 +774,63 @@ function Redraw({ deps }: { deps: unknown[] }) {
   return null;
 }
 
+// ---- a part's menu: right-click, or hold a finger on it -------------------------------------------------
+
+/** "door" from "Door, left 1", "drawer" from "Drawer 2": what the menu calls the front. */
+const frontNoun = (label: string) => (label.split(/[ ,]/)[0] || "front").toLowerCase();
+
+function PartMenu({
+  at, result, view, onToggleOpen, onFly, onDetails, onClose,
+}: {
+  at: PartMenuAt;
+  result: ModelResult;
+  view: ViewState;
+  onToggleOpen?: (mover: string, open: boolean) => void;
+  onFly: () => void;
+  onDetails: () => void;
+  onClose: () => void;
+}) {
+  const part = result.parts.find((p) => p.id === at.part);
+  const mover = (result.movers ?? []).find((m) => m.parts.includes(at.part));
+  const canMove = !!mover && !!onToggleOpen && view.explode < 0.05 && view.show === null;
+  const open = !!mover && ((view.open ?? 0) > 0 || !!view.openOne?.has(mover.id));
+  const noun = mover ? frontNoun(mover.label) : "";
+  const ref = useRef<HTMLDivElement>(null);
+  // keep it on the page: flip left or up when it would run off the edge
+  const [pos, setPos] = useState({ x: at.x, y: at.y });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const x = at.x + r.width + 8 > window.innerWidth ? Math.max(8, at.x - r.width) : at.x;
+    const y = at.y + r.height + 8 > window.innerHeight ? Math.max(8, at.y - r.height) : at.y;
+    setPos({ x, y });
+  }, [at.x, at.y]);
+  const act = (f: () => void) => () => {
+    f();
+    onClose();
+  };
+  useEffect(() => {
+    ref.current?.querySelector("button")?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <div className="part-menu" role="menu" ref={ref} style={{ left: pos.x, top: pos.y }} onContextMenu={(e) => e.preventDefault()}>
+      {part && <div className="part-menu-head">{part.label} · {part.name}</div>}
+      {canMove && mover && (
+        <button role="menuitem" onClick={act(() => onToggleOpen!(mover.id, !open))}>
+          {open ? `Close the ${noun}` : `Open the ${noun}`}
+        </button>
+      )}
+      <button role="menuitem" onClick={act(onFly)}>
+        Fly here
+      </button>
+      <button role="menuitem" onClick={act(onDetails)}>
+        Part details
+      </button>
+    </div>
+  );
+}
+
 // ---- viewer -----------------------------------------------------------------------------------------
 
 /** Keeps a 3D failure (no WebGL, a blocked or lost context) inside the stage instead of the whole app. */
@@ -695,10 +888,60 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
   {
     result, product, connections, view, dims, pair, hovered, selected, onHover, onSelect, stale, camera, frameKey,
     insetTop = 0, insetBottom = 0, pins = NO_PINS, figures = NO_FIGURES, room = null, editableDims = "", onDimEdit,
-    tips = false,
+    tips = false, holes = NO_HOLES, holeFocus = null, onToggleOpen,
   },
   ref,
 ) {
+  const fly = useRef<((point: THREE.Vector3) => void) | null>(null);
+  const [hotHole, setHotHole] = useState<string | null>(null);
+  const [menu, setMenu] = useState<PartMenuAt | null>(null);
+  const [hint, setHint] = useState<"" | "mouse" | "touch">("");
+  const hintShown = useRef(false);
+  // the person is turning, moving or flying the view (between the controls' start and end)
+  const dragging = useRef(false);
+  const startMove = useCallback(() => {
+    dragging.current = true;
+    setMenu(null);
+  }, []);
+  const endMove = useCallback(() => {
+    dragging.current = false;
+  }, []);
+  /** The first time the person really moves the view, say once how else it can be moved. */
+  const noteMoved = useCallback(() => {
+    if (!dragging.current || hintShown.current) return;
+    hintShown.current = true;
+    try {
+      if (localStorage.getItem(HINT_KEY)) return;
+      localStorage.setItem(HINT_KEY, "1");
+    } catch {
+      return; // no storage: no hint rather than one on every visit
+    }
+    setHint(pointer.current.touch ? "touch" : "mouse");
+  }, []);
+  useEffect(() => {
+    if (!hint) return;
+    const t = window.setTimeout(() => setHint(""), 9000);
+    return () => window.clearTimeout(t);
+  }, [hint]);
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent) {
+        if (e.key === "Escape") setMenu(null);
+        return;
+      }
+      if (e.target instanceof Element && e.target.closest(".part-menu")) return;
+      setMenu(null);
+    };
+    window.addEventListener("pointerdown", close, true);
+    window.addEventListener("keydown", close);
+    window.addEventListener("wheel", close, { passive: true });
+    return () => {
+      window.removeEventListener("pointerdown", close, true);
+      window.removeEventListener("keydown", close);
+      window.removeEventListener("wheel", close);
+    };
+  }, [menu]);
   const snap = useRef<((w: number, h: number, q?: number) => string) | null>(null);
   useImperativeHandle(ref, () => ({
     snapshot: (w, h, q) => snap.current?.(w, h, q) ?? "",
@@ -890,7 +1133,25 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
         ),
       });
     }
-    const h = tip ? partsById.get(tip) : undefined;
+    const hole = hotHole ? holes.find((x) => x.key === hotHole) : undefined;
+    if (hole) {
+      const part = hole.spot.part ? partsById.get(hole.spot.part) : undefined;
+      const at = toThree(hole.spot.at);
+      out.push({
+        key: "hole-tip",
+        ...(part ? { part: part.id, offset: at.sub(toThree(part.center)) } : { pos: at }),
+        cls: "tip hole-tip",
+        content: (
+          <>
+            <b>{hole.what}</b>
+            <span className="tip-sub">
+              {holeSize(hole)} · {part ? part.label : "wall"}
+            </span>
+          </>
+        ),
+      });
+    }
+    const h = tip && !hole ? partsById.get(tip) : undefined;
     if (h) {
       out.push({
         key: `tip-${h.id}`,
@@ -910,7 +1171,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
       });
     }
     return out;
-  }, [specs, showGhost, ghost, placed, view.labels, view.focus, tip, partsById, pins, editableDims]);
+  }, [specs, showGhost, ghost, placed, view.labels, view.focus, tip, partsById, pins, editableDims, hotHole, holes]);
   const labelNodes = useRef(new Map<string, HTMLDivElement>());
   const wallZ = !showRoom && wallMode(product) !== "none" ? -(result.dimensions.width_mm * M) / 2 : null;
   const span = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
@@ -951,7 +1212,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
           });
           return new THREE.WebGLRenderer({ ...defaults, antialias: !safe, preserveDrawingBuffer: true });
         }}
-        camera={{ fov: 32, near: 0.05, far: 60, position: [1.2, 1.1, 1.6] }}
+        camera={{ fov: 32, near: 0.02, far: 60, position: [1.2, 1.1, 1.6] }}
         onPointerMissed={() => onSelect(null)}
         onCreated={(s) => {
           if (DEBUG) Object.assign(window, { __fcDebug: s });
@@ -971,11 +1232,17 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
           makeDefault
           enableDamping
           dampingFactor={0.09}
-          minDistance={0.35}
-          maxDistance={14}
-          maxPolarAngle={Math.PI * 0.495}
+          zoomToCursor
+          minDistance={0.06}
+          maxDistance={30}
+          maxPolarAngle={showRoom ? Math.PI * 0.495 : Math.PI * 0.97}
+          onStart={startMove}
+          onEnd={endMove}
+          onChange={noteMoved}
         />
+        <FlyControls reach={reach} />
         <CameraDirector
+          fly={fly}
           bounds={bounds}
           command={camera}
           frameKey={frameKey}
@@ -1006,7 +1273,12 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
           live={live}
           connections={connections}
           guides={view.explode > 0.05}
+          onMenu={(at) => setMenu(at)}
+          onFly={(p) => fly.current?.(p)}
         />
+        {holes.length > 0 && (
+          <DrillHoles marks={holes} parts={partsById} live={live} hot={hotHole} focus={holeFocus} onHover={setHotHole} />
+        )}
         {showDims && <Dimensions specs={specs} />}
         {showGhost && ghost && <GhostFurniture g={ghost} />}
         {mattress && assembled && view.show === null && <Mattress m={mattress} />}
@@ -1033,6 +1305,36 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
       </Canvas>
       </GlBoundary>
       <GlNotice problem={problem} onRetry={retry} />
+      {menu && (
+        <PartMenu
+          at={menu}
+          result={result}
+          view={view}
+          onToggleOpen={onToggleOpen}
+          onFly={() => fly.current?.(menu.point)}
+          onDetails={() => onSelect(menu.part)}
+          onClose={() => setMenu(null)}
+        />
+      )}
+      {hint && (
+        <div className="nav-hint" role="status" onClick={() => setHint("")}>
+          {hint === "touch" ? (
+            <>
+              <span>Pinch to zoom</span>
+              <span>Two fingers to move</span>
+              <span>Hold a part for more</span>
+            </>
+          ) : (
+            <>
+              <span>Scroll to fly in</span>
+              <span>Right-drag to move</span>
+              <span>Double-click to fly to a spot</span>
+              <span>W A S D, Q E to fly</span>
+              <span>Right-click a part for more</span>
+            </>
+          )}
+        </div>
+      )}
       <div className="labels" aria-hidden="true">
         {labels.map((l) => (
           <div

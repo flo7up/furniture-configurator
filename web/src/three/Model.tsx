@@ -28,6 +28,7 @@ export interface ViewState {
   joints: Set<string> | null; // hardware drawn; null = all
   labels: boolean;
   open?: number; // drawers, doors and flaps: target 0 closed .. 1 open (only when assembled)
+  openOne?: Set<string>; // movers opened one by one (a right-click on a door): open while assembled
   play?: boolean; // open and close them again and again, one after another, to show how they move
   group?: Set<string>; // parts a change to the selected part would also touch (the other legs)
 }
@@ -289,8 +290,19 @@ function shapedGeometry(p: PartData, o: Outline, radiusMm: number): { geom: THRE
   return { geom: creased, rot };
 }
 
+/** A finger held still this long on a part opens its menu, as a right-click does with a mouse (ms). */
+const LONG_PRESS = 520;
+
+/** Where a part was right-clicked or long-pressed: page coordinates and the point on the part (world). */
+export interface PartMenuAt {
+  part: string;
+  x: number;
+  y: number;
+  point: THREE.Vector3;
+}
+
 function PartMesh({
-  part, radiusMm, paint, live, view, hovered, selected, onHover, onSelect,
+  part, radiusMm, paint, live, view, hovered, selected, onHover, onSelect, onMenu, onFly,
 }: {
   part: PartData;
   radiusMm: number;
@@ -302,8 +314,15 @@ function PartMesh({
   selected: boolean;
   onHover: (id: string | null) => void;
   onSelect: (id: string) => void;
+  onMenu?: (at: PartMenuAt) => void;
+  onFly?: (point: THREE.Vector3) => void;
 }) {
   const ref = useRef<THREE.Mesh>(null);
+  // a finger held still on the part: its menu, and the tap that ends the press does not also select it
+  const press = useRef<{ t: number; x: number; y: number; fired: boolean } | null>(null);
+  useEffect(() => () => {
+    if (press.current) window.clearTimeout(press.current.t);
+  }, []);
   const sizeKey = part.size.join(",");
   const outlineKey = part.outline ? JSON.stringify(part.outline) : "";
   const { geom, rot } = useMemo(
@@ -383,10 +402,49 @@ function PartMesh({
         onHover(part.id);
       }}
       onPointerOut={() => onHover(null)}
+      onPointerDown={(e: ThreeEvent<PointerEvent>) => {
+        if (ghost || !onMenu || e.pointerType !== "touch") return;
+        e.stopPropagation();
+        const { clientX: x, clientY: y } = e.nativeEvent;
+        const point = e.point.clone();
+        if (press.current) window.clearTimeout(press.current.t);
+        const p = { x, y, fired: false, t: 0 };
+        p.t = window.setTimeout(() => {
+          p.fired = true;
+          onMenu({ part: part.id, x, y, point });
+        }, LONG_PRESS);
+        press.current = p;
+        const cancel = (ev: PointerEvent) => {
+          if (ev.type === "pointermove" && Math.hypot(ev.clientX - x, ev.clientY - y) < 9) return;
+          window.clearTimeout(p.t);
+          window.removeEventListener("pointermove", cancel);
+          window.removeEventListener("pointerup", cancel);
+          window.removeEventListener("pointercancel", cancel);
+        };
+        window.addEventListener("pointermove", cancel);
+        window.addEventListener("pointerup", cancel);
+        window.addEventListener("pointercancel", cancel);
+      }}
       onClick={(e: ThreeEvent<MouseEvent>) => {
         if (ghost || e.delta > 6) return; // a drag that turned the view is not a click on the part
         e.stopPropagation();
+        if (press.current?.fired) {
+          press.current = null;
+          return;
+        }
         onSelect(part.id);
+      }}
+      onContextMenu={(e: ThreeEvent<MouseEvent>) => {
+        if (ghost || !onMenu) return;
+        e.stopPropagation();
+        e.nativeEvent.preventDefault();
+        if (e.delta > 6) return; // the end of a right-drag that moved the view
+        onMenu({ part: part.id, x: e.nativeEvent.clientX, y: e.nativeEvent.clientY, point: e.point.clone() });
+      }}
+      onDoubleClick={(e: ThreeEvent<MouseEvent>) => {
+        if (ghost || !onFly) return;
+        e.stopPropagation();
+        onFly(e.point.clone());
       }}
     />
   );
@@ -427,6 +485,7 @@ function useExplode(result: ModelResult, view: ViewState, live: MutableRefObject
   const invalidate = useThree((s) => s.invalidate);
   const state = useRef({ from: new Map<string, number>(), to: 0, t: 1 });
   const openTarget = view.explode > 0.05 ? 0 : (view.open ?? 0);
+  const oneKey = view.explode > 0.05 || !view.openOne ? "" : [...view.openOne].sort().join(",");
   const play = !!view.play && view.explode <= 0.05 && !view.instant;
   // fronts move one after another: top to bottom, then left to right, like a hand going along them
   const movers = useMemo(() => {
@@ -449,21 +508,28 @@ function useExplode(result: ModelResult, view: ViewState, live: MutableRefObject
     for (const m of movers) for (const id of [...m.parts, ...m.joints]) parts.set(id, m);
     return parts;
   }, [movers]);
+  const lastTarget = useRef(openTarget);
   useEffect(() => {
     const all = opening.current;
     const n = movers.length;
+    const one = new Set(oneKey ? oneKey.split(",") : []);
+    // the toggle for every front moves them one after another; a single front opened by hand goes at once
+    const together = lastTarget.current !== openTarget;
+    lastTarget.current = openTarget;
     movers.forEach((m, i) => {
       const o = all.get(m.id) ?? { from: 0, to: 0, t: 1, now: 0, wait: 0 };
       all.set(m.id, o);
+      const to = openTarget > 0 || one.has(m.id) ? 1 : 0;
+      if (o.to === to && !view.instant) return;
       o.from = o.now;
-      o.to = openTarget;
+      o.to = to;
       o.t = view.instant ? 1 : 0;
       // opening starts at the first front, closing at the last, so the motion runs along and back
-      o.wait = view.instant || o.from === o.to ? 0 : (openTarget > o.from ? i : n - 1 - i) * stagger;
+      o.wait = view.instant || o.from === o.to || !together ? 0 : (to > o.from ? i : n - 1 - i) * stagger;
       if (view.instant) o.now = o.to;
     });
     invalidate();
-  }, [openTarget, view.instant, movers, stagger, invalidate]);
+  }, [openTarget, oneKey, view.instant, movers, stagger, invalidate]);
   useEffect(() => {
     const l = loop.current;
     if (play) {
@@ -474,9 +540,10 @@ function useExplode(result: ModelResult, view: ViewState, live: MutableRefObject
     } else if (l.on) {
       // stop: every front goes from where it is to the view's target
       l.on = false;
-      for (const o of opening.current.values()) {
+      const one = new Set(oneKey ? oneKey.split(",") : []);
+      for (const [id, o] of opening.current) {
         o.from = o.now;
-        o.to = openTarget;
+        o.to = openTarget > 0 || one.has(id) ? 1 : 0;
         o.t = 0;
         o.wait = 0;
       }
@@ -607,7 +674,7 @@ function AssemblyGuides({ result, view, live }: { result: ModelResult; view: Vie
 }
 
 export function Model({
-  result, view, hovered, selected, onHover, onSelect, live, connections, guides,
+  result, view, hovered, selected, onHover, onSelect, live, connections, guides, onMenu, onFly,
 }: {
   result: ModelResult;
   view: ViewState;
@@ -618,6 +685,8 @@ export function Model({
   live: MutableRefObject<LiveState>;
   connections: CatalogInfo["connections"];
   guides: boolean;
+  onMenu?: (at: PartMenuAt) => void;
+  onFly?: (point: THREE.Vector3) => void;
 }) {
   useExplode(result, view, live);
   const group = useRef<THREE.Group>(null);
@@ -640,6 +709,8 @@ export function Model({
           selected={selected === p.id}
           onHover={onHover}
           onSelect={onSelect}
+          onMenu={onMenu}
+          onFly={onFly}
         />
       ))}
       {result.joints

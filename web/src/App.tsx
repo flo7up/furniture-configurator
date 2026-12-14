@@ -12,6 +12,7 @@ import {
 import { PRESETS, type CameraPreset } from "./three/camera";
 import type { ViewState } from "./three/Model";
 import { Viewer, type CameraCommand, type Pin, type ViewerHandle } from "./three/Viewer";
+import { holeMarks } from "./three/Holes";
 import {
   hasModel, isGood, type CatalogInfo, type DesignResult, type DesignSpec, type HardwareChoice, type ModelResult,
   type OptionInfo, type PartInfo, type PartOption, type PartPreview, type RoomFit, type RoomSettings,
@@ -28,7 +29,7 @@ import { figureSpecs, FiguresMenu, loadFigureChoice, type FigureChoice } from ".
 import { GuidePanel } from "./ui/GuidePanel";
 import {
   IconChair, IconChart, IconCheck, IconClose, IconCube, IconDrawer, IconExplode, IconFolder, IconPause, IconPlay, IconReset,
-  IconEye, IconMore, IconPlan, IconRedo, IconRuler, IconSave, IconShare, IconUndo, IconWarn,
+  IconEye, IconHoles, IconMore, IconPlan, IconRedo, IconRuler, IconSave, IconShare, IconUndo, IconWarn,
 } from "./ui/icons";
 import { quality } from "./quality";
 import { loadViewMode, storeViewMode, VIEW_MODES, type ViewMode } from "./viewmode";
@@ -93,14 +94,21 @@ export default function App() {
   const [exploded, setExploded] = useState(false);
   const [opened, setOpened] = useState(false); // drawers, doors and flaps shown open
   const [playing, setPlaying] = useState(false); // drawers, doors and flaps opening and closing in a loop
-  // What is drawn over the piece: View (the piece alone), Sizes (dimension lines), Plan (everything).
-  // A room shown since the last visit opens as a picture, in View.
+  // doors, drawers and flaps opened one by one (right-click or hold a finger on one)
+  const [openOne, setOpenOne] = useState<Set<string>>(() => new Set());
+  // Drill-plan rows picked in the build guide: their holes stand out in 3D (`step:row`)
+  const [drillHover, setDrillHover] = useState<string | null>(null);
+  const [drillPin, setDrillPin] = useState<string | null>(null);
+  // What is drawn over the piece: View (the piece alone), Sizes (dimension lines), Plan (everything),
+  // Holes (every drill hole on its part). A room shown since the last visit opens as a picture, in View.
   const [mode, setModeState] = useState<ViewMode>(() => (loadRoom().on ? "view" : loadViewMode()));
   const setMode = useCallback((m: ViewMode) => {
     setModeState(m);
     storeViewMode(m);
   }, []);
-  const dims = mode !== "view";
+  const dims = mode === "sizes" || mode === "plan";
+  // Holes pulls the piece apart (the holes between parts show then); leaving Holes puts it back together
+  const explodedForHoles = useRef(false);
   // the see-through seat or table beside the piece, in Plan
   const [pair, setPair] = useState(true);
   const [figures, setFigures] = useState<FigureChoice>(() => loadFigureChoice());
@@ -473,6 +481,7 @@ export default function App() {
           setCam((c) => ({ preset: PRESET_OF[e.view] ?? c.preset, n: c.n + 1 }));
           setExploded(e.exploded);
           setOpened(!!e.opened);
+          setOpenOne(new Set());
           setSelected(null);
           setAgentFocus(e.highlight);
           if (e.step) {
@@ -950,10 +959,52 @@ export default function App() {
       joints: null,
       labels: focusedCheck ? focusedCheck.focus.length > 0 : !selected && agentFocus.length > 0,
       open: capture || exploded ? 0 : opened ? 1 : 0,
+      openOne: capture || exploded ? undefined : openOne,
       play: playing && opened && !capture && !exploded,
     };
   }, [good, guideStep, exploded, selected, capture, failing, focusedCheck, agentFocus, opened, playing, hoverFocus,
-      partPreview]);
+      partPreview, openOne]);
+
+  // Drill holes in 3D: every hole in Holes, or the holes of the build step shown (in print too)
+  const holes = useMemo(() => {
+    if (!good) return [];
+    if (guideStep !== null) {
+      const st = good.steps[guideStep];
+      if (!st) return [];
+      const show = st.show ? new Set(st.show) : null;
+      return holeMarks([st]).filter((h) => !show || !h.spot.part || show.has(h.spot.part));
+    }
+    return mode === "holes" && !capture ? holeMarks(good.steps) : [];
+  }, [good, guideStep, mode, capture]);
+  const holeFocus = useMemo(() => {
+    const k = guideStep !== null && !capture ? (drillHover ?? drillPin) : null;
+    return k ? new Set([k]) : null;
+  }, [guideStep, capture, drillHover, drillPin]);
+  useEffect(() => {
+    setDrillPin(null);
+    setDrillHover(null);
+  }, [guideStep]);
+
+  /** Open or close one door, drawer or flap (its part's menu). Closing one of all open leaves the rest open. */
+  const toggleOpen = useCallback(
+    (mover: string, open: boolean) => {
+      setPlaying(false);
+      setExploded(false);
+      if (opened) {
+        if (open) return;
+        setOpened(false);
+        setOpenOne(new Set((model?.movers ?? []).map((m) => m.id).filter((id) => id !== mover)));
+        return;
+      }
+      setOpenOne((s) => {
+        const next = new Set(s);
+        if (open) next.add(mover);
+        else next.delete(mover);
+        return next;
+      });
+    },
+    [opened, model],
+  );
   const viewerPins: Pin[] = useMemo(
     () =>
       notesOpen && !capture && guideStep === null
@@ -1070,7 +1121,21 @@ export default function App() {
 
   // What is drawn over the piece. Plan's own choices (the matching seat, figures for scale) show only in Plan.
   // A phone keeps these behind its "more" button, with the camera.
-  const modeIcon = { view: IconEye, sizes: IconRuler, plan: IconPlan };
+  const modeIcon = { view: IconEye, sizes: IconRuler, plan: IconPlan, holes: IconHoles };
+  const pickMode = (m: ViewMode) => {
+    if (m === mode) return;
+    if (m === "holes" && !exploded) {
+      setExploded(true);
+      setOpened(false);
+      setOpenOne(new Set());
+      setPlaying(false);
+      explodedForHoles.current = true;
+    } else if (m !== "holes" && explodedForHoles.current) {
+      setExploded(false);
+    }
+    if (m !== "holes") explodedForHoles.current = false;
+    setMode(m);
+  };
   const sizeTools = (
     <>
       <div className="seg view-modes" role="radiogroup" aria-label="What to show">
@@ -1084,7 +1149,7 @@ export default function App() {
               className={mode === m.id ? "active" : ""}
               data-mode={m.id}
               title={m.title}
-              onClick={() => setMode(m.id)}
+              onClick={() => pickMode(m.id)}
             >
               <Icon width={16} height={16} /> <span className="seg-label">{m.label}</span>
             </button>
@@ -1265,6 +1330,9 @@ export default function App() {
               room={look}
               editableDims={Object.keys(dimFields).join(",")}
               onDimEdit={openDimEdit}
+              holes={holes}
+              holeFocus={holeFocus}
+              onToggleOpen={guideStep === null && !capture ? toggleOpen : undefined}
             />
           ) : (
             <div className="stage-empty">{blocked ? "" : `Building your ${product?.noun ?? "design"}…`}</div>
@@ -1279,7 +1347,9 @@ export default function App() {
                 onClick={() => {
                   setExploded(false);
                   setOpened(false);
+                  setOpenOne(new Set());
                   setPlaying(false);
+                  explodedForHoles.current = false;
                 }}
                 disabled={guideStep !== null}
               >
@@ -1292,7 +1362,9 @@ export default function App() {
                   className={opened && !exploded ? "active" : ""}
                   onClick={() => {
                     setOpened(true);
+                    setOpenOne(new Set());
                     setExploded(false);
+                    explodedForHoles.current = false;
                   }}
                   title={`Open the ${openWhat}`}
                   disabled={guideStep !== null}
@@ -1307,7 +1379,9 @@ export default function App() {
                 onClick={() => {
                   setExploded(true);
                   setOpened(false);
+                  setOpenOne(new Set());
                   setPlaying(false);
+                  explodedForHoles.current = false;
                 }}
                 disabled={guideStep !== null}
               >
@@ -1549,7 +1623,7 @@ export default function App() {
               {busy && <span className="spinner" aria-label="Updating" />}
             </div>
           )}
-          <div className="stage-hint">Drag to rotate · Scroll to zoom · Click a part to change it</div>
+          <div className="stage-hint">Drag to turn · Scroll to fly in · Click or right-click a part</div>
         </div>
 
         {partOpen && selected && (
@@ -1630,6 +1704,7 @@ export default function App() {
                   onReview={chat.status?.available
                     ? review : undefined}
                   reviewBusy={chat.busy}
+                  drillFocus={{ hot: drillHover, pinned: drillPin, onHover: setDrillHover, onPin: setDrillPin }}
                 />
               ) : (
                 <div className="panel-body">

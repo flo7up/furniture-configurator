@@ -479,6 +479,24 @@ export interface DrillRow {
   at: string;
   angle: string;
   kind: "hole" | "kerf";
+  /** Where each hole is, one per hole counted (none for a bevel). */
+  spots?: DrillSpot[];
+}
+
+/** One hole of a drill row: API frame (mm, z up, front is -y). */
+export interface DrillSpot {
+  /** The part it goes into; "" for the wall behind a wall piece. */
+  part: string;
+  joint: string;
+  /** Where the bit goes in. */
+  at: Vec3;
+  /** Unit direction into the part. */
+  dir: Vec3;
+  /** A dowel hole's own depth (it can differ from the row's catalog depth). */
+  depth_mm?: number;
+  /** A saw kerf: the direction and length of the cut along the face. */
+  along?: Vec3;
+  len_mm?: number;
 }
 
 export type SketchShape =

@@ -127,40 +127,63 @@ export function SketchView({ sketch }: { sketch: Sketch }) {
   );
 }
 
-function Rows({ rows }: { rows: DrillRow[] }) {
+/** Picks rows of the plan so the 3D view can show their holes: `step:row` keys. */
+export interface RowFocus {
+  /** The row under the mouse, else the row tapped last. */
+  hot: string | null;
+  pinned: string | null;
+  onHover: (key: string | null) => void;
+  onPin: (key: string | null) => void;
+}
+
+function Rows({ step, rows, focus }: { step: Step; rows: DrillRow[]; focus?: RowFocus }) {
   return (
     <ul className="drill-list">
-      {rows.map((d, i) => (
-        <li key={i}>
-          <div className="drill-head">
-            <b>{drillSize(d)}</b>
-            <span className="drill-count">
-              {d.count}× · {d.parts}
-            </span>
-          </div>
-          <div className="drill-what">
-            {d.what}
-            {d.angle ? `, ${d.angle}` : ""}
-          </div>
-          <div className="drill-at">{d.at}</div>
-        </li>
-      ))}
+      {rows.map((d, i) => {
+        const key = `${step.id}:${i}`;
+        const shown = (d.spots?.length ?? 0) > 0 && !!focus;
+        const on = shown && (focus!.hot === key || focus!.pinned === key);
+        return (
+          <li
+            key={i}
+            className={shown ? "pickable" + (on ? " on" : "") : undefined}
+            onPointerEnter={shown ? (e) => e.pointerType === "mouse" && focus!.onHover(key) : undefined}
+            onPointerLeave={shown ? (e) => e.pointerType === "mouse" && focus!.onHover(null) : undefined}
+            onClick={shown ? () => focus!.onPin(focus!.pinned === key ? null : key) : undefined}
+            title={shown ? "Shows these holes in 3D" : undefined}
+          >
+            <div className="drill-head">
+              <b>{drillSize(d)}</b>
+              <span className="drill-count">
+                {d.count}× · {d.parts}
+              </span>
+            </div>
+            <div className="drill-what">
+              {d.what}
+              {d.angle ? `, ${d.angle}` : ""}
+            </div>
+            <div className="drill-at">{d.at}</div>
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
 /** The step's drill plan, folded away until asked for: sizes, depths, where, and the sketches. */
-export function DrillPlan({ step }: { step: Step }) {
+export function DrillPlan({ step, focus }: { step: Step; focus?: RowFocus }) {
   const rows = step.drill ?? [];
   const sketches = step.sketches ?? [];
   if (!rows.length && !sketches.length) return null;
+  const marked = !!focus && rows.some((r) => (r.spots?.length ?? 0) > 0);
   return (
     <details className="disclose drill">
       <summary>
         Drill plan
         <span className="disclose-value">{totals(rows) || "sketch"}</span>
       </summary>
-      {rows.length > 0 && <Rows rows={rows} />}
+      {marked && <p className="fine drill-hint">The holes are marked on the parts in 3D. Point at a row to find its holes.</p>}
+      {rows.length > 0 && <Rows step={step} rows={rows} focus={focus} />}
       {sketches.map((s, i) => (
         <SketchView key={i} sketch={s} />
       ))}
