@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from . import holes as hs
 from . import wallmount
 from .assembly import Joint, Part
 from .drilling import Drill, Sketch, hole, labels, wall_sketch
@@ -40,7 +41,7 @@ def _wall_drill(m: _Manual, joints: list[Joint], what: str, w: dict, fixture_mm:
     depth = wallmount.hole_depth(w, sc["length_mm"] if sc else 0, fixture_mm)
     hammer = "hammer setting on" if w.get("hammer") else "hammer setting off"
     return [Drill(what=what, parts=f"wall ({w['label'].lower()})", count=n, d_mm=w["plug"]["d_mm"], depth_mm=depth,
-                  at=at + ("" if depth else ", through the plasterboard"), angle=hammer)]
+                  at=at + ("" if depth else ", through the plasterboard"), angle=hammer, spots=hs.wall(m.asm, joints))]
 
 
 def _sketch(m: _Manual, joints: list[Joint], outline: list[list[float]]) -> Sketch:
@@ -147,7 +148,7 @@ def _boards(m: _Manual) -> list[Step]:
             explode=1.0,
             drill=[Drill(what="Rod holes along the depth", parts=labels(boards), count=len(mounts),
                          d_mm=rh.get("d_mm", 12), depth_mm=depth,
-                         at=f"back edge, {at_x}, in the middle of the thickness")],
+                         at=f"back edge, {at_x}, in the middle of the thickness", spots=hs.rods(asm, mounts))],
         ))
     steps.append(m.oil())
     z_rows = sorted({round(h["z_mm"]) for h in a["wall_holes"]}, reverse=True)
@@ -158,7 +159,7 @@ def _boards(m: _Manual) -> list[Step]:
                 f"On every line mark the rods {at_x} of the board."]
         drill = [Drill(what="Rod plug holes", parts=f"wall ({w['label'].lower()})", count=len(mounts), d_mm=hole_d,
                        depth_mm=hole_depth, at="on the marks, square to the wall",
-                       angle="hammer setting on" if w.get("hammer") else "hammer setting off")]
+                       angle="hammer setting on" if w.get("hammer") else "hammer setting off", spots=hs.wall(asm, mounts))]
         drill_items = [(f"Drill each mark {hole_d} mm across and {hole_depth} mm deep, square to the wall, with the "
                         f"{'hammer setting on' if w.get('hammer') else 'hammer setting off'}; vacuum out the dust "
                         "and push in the plug from the rod set.")]
@@ -219,7 +220,8 @@ def _boards(m: _Manual) -> list[Step]:
         drill=[] if rods else [Drill(what="Pilot holes for the bracket screws", parts=labels(boards),
                                      count=2 * len(mounts), d_mm=hole(conn, "screws").get("d_mm", 2),
                                      depth_mm=hole(conn, "screws").get("depth_mm", 10),
-                                     at="underside, through the holes in the bracket arm")],
+                                     at="underside, through the holes in the bracket arm",
+                                     spots=hs.screws(asm, cat, mounts))],
     ))
     steps.append(_final(m, [n for n in asm.notes]))
     return steps
@@ -280,13 +282,15 @@ def _box(m: _Manual) -> list[Step]:
         summary="Glued dowels make the shelves and back rails one rigid box with the sides.",
         items=[
             f"On the inside face of each side, draw the centre lines of the shelves, measured from the bottom end: {lines}.",
-            f"Drill {dh.get('d_mm', 8)} mm holes {dh.get('depth_mm', 19)} mm deep on each line at {from_front} from the front edge.",
+            (f"Drill {dh.get('d_mm', 8)} mm holes {m.dowel_depth(fixed_j + rail_j, 'sides')} mm deep on each line at "
+             f"{from_front} from the front edge: no deeper, or the bit comes out of the outside face."),
             (f"{top_rail.label} sits right under {shelves[0].label}"
              + (f", {_mm(strips[0].thickness_mm)} in from the back edge (the cleat strip goes behind it); "
                 if cleat else ", flush with the back edge; ")
              + f"{bottom_rail.label} sits right on {shelves[-1].label}, flush with the back edge. Drill two holes "
              f"for each rail end, {rail_from_top} below the rail's top edge, at the middle of its thickness."),
-            "Put dowel centre points in the holes, press the shelf and rail ends on to mark them, and drill those holes too.",
+            ("Put dowel centre points in the holes, press the shelf and rail ends on to mark them, and drill those "
+             f"holes {m.dowel_depth(fixed_j + rail_j, 'shelves')} mm deep, so each dowel finds room."),
         ],
         tools=["Drill/driver", f"Wood drill {dh.get('d_mm', 8)} mm with depth stop", "Dowel centre points", "Square"],
         show=[p.id for p in sides + shelves + rails],
@@ -319,7 +323,8 @@ def _box(m: _Manual) -> list[Step]:
             explode=1.0,
             drill=[Drill(what="Hanger holes (Forstner bit)", parts=top_rail.label, count=len(hangers),
                          d_mm=cp["bore_d_mm"], depth_mm=cp["bore_depth_mm"],
-                         at=f"back face, {_mm(cp.get('from_top_mm', 30))} below the top edge, {at} from the left end")],
+                         at=f"back face, {_mm(cp.get('from_top_mm', 30))} below the top edge, {at} from the left end",
+                         spots=hs.hanger_bores(asm, hangers, top_rail))],
         ))
     steps.append(m.oil())
     glue_items = [

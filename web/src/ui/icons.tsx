@@ -33,6 +33,10 @@ export const IconEye = (p: SVGProps<SVGSVGElement>) => (
 export const IconPlan = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="M3.5 19.5h11M3.5 17.5v4M14.5 17.5v4" /><rect x="3.5" y="5" width="11" height="9" rx="1" /><circle cx="19" cy="7" r="1.6" /><path d="M19 9.5v5.5M17 21l2-6 2 6M17 12h4" /></svg>
 );
+/** Holes: a board seen from the front with two bored holes. */
+export const IconHoles = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><rect x="3" y="6" width="18" height="12" rx="1.5" /><circle cx="8.5" cy="12" r="2" /><circle cx="15.5" cy="12" r="2" /></svg>
+);
 export const IconChair = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="M6 11h12M7 11v9M17 11v9M7 15h10" /></svg>
 );

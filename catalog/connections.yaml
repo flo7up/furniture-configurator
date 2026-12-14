@@ -56,9 +56,11 @@ connections:
     dowel_d_mm: 8
     dowel_len_mm: 35
     edge_margin_mm: 40
+    wall_behind_mm: 6  # wood left behind a blind hole in a board's face; the hole across gets deeper instead
+    glue_gap_mm: 1  # the two holes together are this much longer than the dowel
     holes:
     - {for: dowels, d_mm: 8, depth_mm: 19, open: false}
-    params_source: Dowel size from Hornbach CH listing 6827614; margins typical practice
+    params_source: Dowel size from Hornbach CH listing 6827614; margins, wood behind a face hole and glue gap typical practice
 - id: CN-03
   connection: Pocket-hole screw
   shop_term: Taschenlochschraube

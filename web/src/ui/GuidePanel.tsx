@@ -1,5 +1,5 @@
 import type { CatalogInfo, GoodResult } from "../types";
-import { DrillPlan } from "./DrillPlan";
+import { DrillPlan, type RowFocus } from "./DrillPlan";
 import { IconArrow, IconPrint } from "./icons";
 
 /** The PDF manual button's words while its pictures are drawn. */
@@ -22,7 +22,7 @@ export function RuleChips({ rules, catalog }: { rules: string[]; catalog: Catalo
 }
 
 export function GuidePanel({
-  catalog, good, step, setStep, onManual, manual, onReview, reviewBusy,
+  catalog, good, step, setStep, onManual, manual, onReview, reviewBusy, drillFocus,
 }: {
   catalog: CatalogInfo;
   good: GoodResult;
@@ -35,6 +35,8 @@ export function GuidePanel({
   /** Ask the design team for a review before building (given where the chat is set up). */
   onReview?: () => void;
   reviewBusy?: boolean;
+  /** Drill-plan rows picked to show their holes in 3D. */
+  drillFocus?: RowFocus;
 }) {
   const steps = good.steps;
   return (
@@ -94,7 +96,7 @@ export function GuidePanel({
                       <li key={k}>{it}</li>
                     ))}
                   </ul>
-                  <DrillPlan step={s} />
+                  <DrillPlan step={s} focus={drillFocus} />
                   {s.hardware.length > 0 && (
                     <div className="kv">
                       <span>Hardware</span>
