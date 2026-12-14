@@ -25,6 +25,8 @@ class Drill:
     at: str  # where, measured from which edge
     angle: str = ""  # empty: square to the face
     kind: str = "hole"  # hole | kerf
+    # where each hole is, for the 3D view (holes.py): one per hole counted, part + entry point + direction
+    spots: list[dict[str, Any]] = field(default_factory=list)
 
     def text(self) -> str:
         """One line for the markdown manual and the chat assistant."""
