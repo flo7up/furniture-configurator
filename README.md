@@ -1,5 +1,12 @@
 # Solid wood designer
 
+**An open-source AI furniture configurator:** chat-first design, a live 3D preview and build plans for solid-wood
+furniture you make yourself. Built with Python (FastAPI), React, three.js and Claude.
+
+[![Live demo](https://img.shields.io/badge/live%20demo-open-2f5d4e)](https://fc-demo.yellowbay-afaa785d.swedencentral.azurecontainerapps.io)
+[![CI](https://github.com/flo7up/furniture-configurator/actions/workflows/ci.yml/badge.svg)](https://github.com/flo7up/furniture-configurator/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-b7834f)](LICENSE)
+
 Describe a piece of furniture in plain words or show a photo or a sketch, and a team of Claude agents designs
 it in solid wood while you watch it take shape in 3D. Every design is checked for tipping, sag, sway and knee
 room, priced at three solid-wood cost levels, turned into a shopping list for Swiss DIY stores, and comes with

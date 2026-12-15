@@ -1,7 +1,8 @@
 [project]
 name = "furniture-configurator"
 version = "0.1.0"
-description = "Parametric furniture configurator built from standard Baumarkt parts and a catalog of design patterns"
+description = "AI furniture configurator: describe a piece in chat and a team of Claude agents designs it in solid wood in 3D, with safety checks, prices, a shopping list and a build guide"
+keywords = ["furniture", "configurator", "woodworking", "diy", "solid-wood", "parametric-design", "3d", "threejs", "ai-agents", "claude"]
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -24,7 +25,9 @@ azure = ["azure-identity>=1.17"]
 dev = ["pytest>=8", "openpyxl>=3.1", "ruff>=0.5", "httpx>=0.27"]
 
 [project.urls]
+Homepage = "https://fc-demo.yellowbay-afaa785d.swedencentral.azurecontainerapps.io"
 Repository = "https://github.com/flo7up/furniture-configurator"
+Issues = "https://github.com/flo7up/furniture-configurator/issues"
 
 [project.scripts]
 fc = "furniture_configurator.cli:main"
