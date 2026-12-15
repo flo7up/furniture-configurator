@@ -21,9 +21,70 @@ async function post<T>(url: string, body: unknown, what: string, signal?: AbortS
     } catch {
       /* no JSON body */
     }
-    throw new Error(detail || `${what} request failed (${r.status})`);
+    throw new HttpError(detail || `${what} request failed (${r.status})`, r.status);
   }
   return r.json();
+}
+
+/** A request the server answered with an error: `status` tells a wrong request (4xx) from a server that had
+ * trouble (5xx), which may answer the same request a moment later. */
+export class HttpError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+const abortError = () => new DOMException("The request was cancelled", "AbortError");
+
+/**
+ * A request sent again when it fails or gets no answer: a server waking up (the demo sleeps when nobody uses
+ * it) or being replaced by a new version answers a moment later. A wrong request (4xx) is not sent again.
+ * `onRetry` hears of each new try, so the page can say it is still working; the caller's `signal` ends it all.
+ */
+export async function retrying<T>(
+  run: (signal: AbortSignal) => Promise<T>,
+  signal: AbortSignal,
+  { tries = 4, timeoutMs = 15000, pauseMs = 1000, onRetry }: {
+    tries?: number;
+    timeoutMs?: number;
+    pauseMs?: number;
+    onRetry?: (attempt: number, error: unknown) => void;
+  } = {},
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    if (signal.aborted) throw abortError();
+    const ctrl = new AbortController();
+    const stop = () => ctrl.abort();
+    signal.addEventListener("abort", stop);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      ctrl.abort();
+    }, timeoutMs);
+    try {
+      return await run(ctrl.signal);
+    } catch (e) {
+      if (signal.aborted) throw abortError();
+      const wrong = e instanceof HttpError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+      if (wrong || attempt >= tries) throw timedOut ? new Error("The server did not answer in time") : e;
+      onRetry?.(attempt, e);
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", stop);
+    }
+    // wait a little longer each time: 1 s, 2 s, 4 s
+    await new Promise<void>((resolve, reject) => {
+      const t = setTimeout(() => {
+        signal.removeEventListener("abort", cancel);
+        resolve();
+      }, pauseMs * 2 ** (attempt - 1));
+      const cancel = () => {
+        clearTimeout(t);
+        reject(abortError());
+      };
+      signal.addEventListener("abort", cancel, { once: true });
+    });
+  }
 }
 
 /**

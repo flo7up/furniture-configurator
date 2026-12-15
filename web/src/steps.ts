@@ -1,6 +1,7 @@
 // The guided path: the steps a person is led through (catalog/steps.yaml), each a few questions answered by
 // tapping a card. The cards come from the catalog and are built by the server for the design as it stands, so
 // no chat turn is needed; the chat stays one line below for everything a card does not offer.
+import { HttpError } from "./api";
 import type { ChoiceSet } from "./choices";
 import type { DesignSpec, OptionInfo } from "./types";
 
@@ -21,7 +22,7 @@ export async function fetchStep(spec: DesignSpec, step: string, signal?: AbortSi
     body: JSON.stringify(spec),
     signal,
   });
-  if (!r.ok) throw new Error(`Steps request failed (${r.status})`);
+  if (!r.ok) throw new HttpError(`Steps request failed (${r.status})`, r.status);
   return r.json();
 }
 

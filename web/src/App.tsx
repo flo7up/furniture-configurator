@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { fetchCatalog, fetchDesign, fetchFixes, fetchPart, fetchPartPreview, fetchRoomFit, type Fix } from "./api";
+import { fetchCatalog, fetchDesign, fetchFixes, fetchPart, fetchPartPreview, fetchRoomFit, retrying, type Fix } from "./api";
 import { useAssistant, type AgentInfo, type ChatEvent } from "./assistant";
 import { applyPatch, patchIsIn, type Choice, type ChoiceSet } from "./choices";
 import { cutListText, money, shoppingCsv } from "./exporters";
 import { useSpecHistory } from "./history";
 import { drawManualPictures, fetchManualPdf } from "./manual";
+import { backInDesigner, keepAddress, navOf, record } from "./nav";
 import { fetchStep, loadGuide, saveGuide, stepFor, type Guide, type StepData } from "./steps";
 import {
   clearDraft, compactSpec, decodeHash, deleteDesign, designFile, download, encodeHash, listDesigns, loadDraft, newId,
@@ -159,22 +160,31 @@ export default function App() {
     fetchCatalog().then(setCatalog, (e) => setLoadError(String(e.message ?? e)));
   }, []);
 
-  // Live design: debounce input changes, cancel stale requests.
+  // Live design: debounce input changes, cancel stale requests. A request that fails or gets no answer (the
+  // demo server waking up, a new version replacing it) is sent again; one that still fails says so on the stage,
+  // with a way to try again: the 3D view must never quietly keep showing a design that is no longer the one.
+  const [designError, setDesignError] = useState<string | null>(null);
+  const [designTry, setDesignTry] = useState(0);
+  const [retryingDesign, setRetryingDesign] = useState(false);
   useEffect(() => {
     if (!catalog) return;
     const ctrl = new AbortController();
     const t = setTimeout(() => {
       setBusy(true);
-      fetchDesign(spec, ctrl.signal)
+      setDesignError(null);
+      setRetryingDesign(false);
+      retrying((signal) => fetchDesign(spec, signal), ctrl.signal, { onRetry: () => setRetryingDesign(true) })
         .then((r) => {
           setResult(r);
           if (hasModel(r)) setModel(r);
           setBusy(false);
+          setRetryingDesign(false);
         })
         .catch((e) => {
           if (e.name !== "AbortError") {
-            setLoadError(String(e.message ?? e));
+            setDesignError(String(e.message ?? e));
             setBusy(false);
+            setRetryingDesign(false);
           }
         });
     }, 90);
@@ -182,7 +192,15 @@ export default function App() {
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [spec, catalog]);
+  }, [spec, catalog, designTry]);
+  // The design shown is not the one asked for yet: after a moment, the stage says it is being updated.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (!busy) return;
+    const t = window.setTimeout(() => setSlow(true), 700);
+    return () => window.clearTimeout(t);
+  }, [busy, spec]);
 
   // A design that fails a check or cannot be built: ask for the single changes that fix it, to offer as buttons.
   const [fixes, setFixes] = useState<Fix[]>([]);
@@ -204,7 +222,7 @@ export default function App() {
   useEffect(() => {
     if (!started) return;
     storeDraft({ spec, name, savedId });
-    window.history.replaceState(null, "", encodeHash(spec, name));
+    keepAddress(window.history, encodeHash(spec, name));
   }, [spec, name, savedId, started]);
 
   const toastTimer = useRef<number | undefined>(undefined);
@@ -519,6 +537,16 @@ export default function App() {
   const chat = useAssistant(getSpec, onAssistantEvent, getRoom, hasDesign);
   // Every change is a step that can be taken back; a whole reply of the design team is one step.
   const trail = useSpecHistory(spec, setSpec, chat.busy, !started);
+  // a tap on a card, a fix or a button is a step of its own, however soon after the one before (only typing and
+  // dragging run together into one step)
+  const cut = trail.boundary;
+  const tap = useCallback(
+    (patch: Partial<DesignSpec>) => {
+      cut();
+      update(patch);
+    },
+    [cut, update],
+  );
 
   // ---- the guided path: step by step, with cards from the catalog --------------------------------
   const [guide, setGuide] = useState<Guide>(loadGuide);
@@ -533,23 +561,69 @@ export default function App() {
   const stepNow = started ? stepFor(option, stepOrder, guide.step) : (stepOrder[0] ?? "piece");
   const showStep = guide.on && started && guide.view === "steps" && pathSteps.length > 0;
   const [stepData, setStepData] = useState<StepData | null>(null);
+  // the design the cards were built for: until the cards of a new design arrive, the old ones are stale (their
+  // prices and their "now" belong to the design before), so they are shown dimmed and cannot be tapped
+  const [stepSpec, setStepSpec] = useState<DesignSpec | null>(null);
+  const [stepError, setStepError] = useState(false);
+  const [stepTry, setStepTry] = useState(0);
   const teamBusy = chat.busy;
   useEffect(() => {
     if (!showStep || teamBusy) return;
     const ctrl = new AbortController();
     const t = setTimeout(() => {
-      fetchStep(spec, stepNow, ctrl.signal).then(setStepData, () => undefined);
+      setStepError(false);
+      retrying((signal) => fetchStep(spec, stepNow, signal), ctrl.signal).then(
+        (data) => {
+          setStepData(data);
+          setStepSpec(spec);
+        },
+        (e) => {
+          if (e.name !== "AbortError") setStepError(true);
+        },
+      );
     }, 120);
     return () => {
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [spec, stepNow, showStep, teamBusy]);
+  }, [spec, stepNow, showStep, teamBusy, stepTry]);
+  const stepStale = stepData !== null && stepSpec !== spec;
   const goStep = useCallback((id: string) => {
     setPicking(false);
     setGuide((g) => ({ ...g, on: true, view: "steps", step: id }));
   }, []);
   const toChat = useCallback(() => setGuide((g) => (g.view === "chat" ? g : { ...g, view: "chat" })), []);
+
+  // ---- back and forward in the browser ---------------------------------------------------------------
+  // Each step, the chat and the gallery of pieces is an entry of the tab's history: the browser's back button
+  // (or a phone's back gesture) goes to the step before instead of leaving the designer. The design is not in
+  // the history (undo is for that): the address always holds the design as it is now.
+  const galleryOn = !started || picking;
+  const navFirst = useRef(true);
+  useEffect(() => {
+    const first = navFirst.current;
+    navFirst.current = false;
+    record(window.history, { step: guide.step, view: guide.view, gallery: galleryOn }, first, location.href);
+  }, [guide.step, guide.view, galleryOn]);
+  const live = useRef({ started, spec, name });
+  live.current = { started, spec, name };
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => {
+      const { started: on, spec: now, name: called } = live.current;
+      keepAddress(window.history, on ? encodeHash(now, called) : location.pathname + location.search);
+      const n = navOf(e.state);
+      if (!n) return;
+      setGuide((g) => ({ ...g, on: n.view === "steps" ? true : g.on, step: n.step, view: n.view }));
+      setPicking(n.gallery && on);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  /** Back to the piece from the gallery: the way it came where the gallery was opened over it. */
+  const keepPiece = useCallback(() => {
+    if (navOf(window.history.state)?.gallery && backInDesigner(window.history.state)) window.history.back();
+    else setPicking(false);
+  }, []);
   /** Where the path starts for a kind of furniture: its styles, or its size where it has one style only. */
   const firstStepOf = useCallback(
     (pid: string) => ((catalog?.options.filter((o) => o.product === pid).length ?? 0) > 1 ? "piece" : "size"),
@@ -581,9 +655,10 @@ export default function App() {
     (o: PartOption) => {
       const first = o.summary.changes[0];
       setUndo({ spec, label: first ? `${first.label}: ${first.detail}` : "Changed" });
+      cut();
       setSpec((s) => ({ ...s, ...o.patch }));
     },
-    [spec],
+    [spec, cut],
   );
   const partName = partInfo && partInfo.part.id === selected ? partInfo.part.name : null;
   const pickTurn = chat.pick;
@@ -593,6 +668,7 @@ export default function App() {
     (set: ChoiceSet, c: Choice) => {
       const on = patchIsIn(specRef.current, c.patch);
       const next = applyPatch(specRef.current, on ? c.revert : c.patch);
+      cut();
       setSpec(next);
       pickTurn(set, set.choices.filter((x) => patchIsIn(next, x.patch)));
       if (!on) {
@@ -603,12 +679,13 @@ export default function App() {
         window.setTimeout(() => setAgentFocus((f) => (f === c.focus ? [] : f)), 2600);
       }
     },
-    [pickTurn],
+    [pickTurn, cut],
   );
   /** A tap on a card of a step: the design becomes the one the card shows (the server built exactly that one,
    * so its picture and price hold); the step's cards then follow the design. */
   const pickStep = useCallback(
     (c: Choice) => {
+      cut();
       setSpec(c.spec);
       setExploded(false);
       if ("option" in c.patch) {
@@ -620,7 +697,7 @@ export default function App() {
       setAgentFocus(c.focus);
       window.setTimeout(() => setAgentFocus((f) => (f === c.focus ? [] : f)), 2600);
     },
-    [resetView, reframe],
+    [resetView, reframe, cut],
   );
   const askAboutPart = useCallback(() => {
     if (!selected || !partInfo || partInfo.part.id !== selected) return;
@@ -653,6 +730,7 @@ export default function App() {
       if (!catalog || !values) return;
       const o = catalog.options.find((x) => x.id === id)!;
       // styles that are different pieces (sideboard, wardrobe) start from their own sizes
+      cut();
       if (catalog.products.find((p) => p.id === o.product)?.pieces) {
         setSpec({
           option: id, species: {}, prefs: values.prefs, finish: values.finish,
@@ -727,11 +805,12 @@ export default function App() {
       } catch {
         // offline or a server error: keep what fits the limits and let the normal design request report it
       }
+      cut();
       setSpec(next);
       resetView();
       reframe();
     },
-    [catalog, values, option, resetView, reframe, flash],
+    [catalog, values, option, resetView, reframe, flash, cut],
   );
 
   /** Another product: start from its first style with that style's defaults. */
@@ -740,6 +819,7 @@ export default function App() {
       if (!catalog || pid === option?.product) return;
       const first = catalog.options.find((o) => o.product === pid);
       if (!first) return;
+      cut();
       setSpec({
         option: first.id,
         prefs: values?.prefs ?? [],
@@ -752,7 +832,7 @@ export default function App() {
       setExploded(false);
       reframe("persp");
     },
-    [catalog, option, values, resetView, reframe],
+    [catalog, option, values, resetView, reframe, cut],
   );
 
   /** A piece picked from the gallery: that product's first style at its own sizes. */
@@ -772,7 +852,7 @@ export default function App() {
   const newDesign = useCallback(() => {
     const fresh: DesignSpec = { option: catalog?.options[0]?.id ?? "PT-A" };
     blank.current = fresh;
-    trail.clear();
+    trail.clear(fresh);
     chat.restore(undefined);
     setPins([]);
     setNotesOpen(false);
@@ -780,6 +860,7 @@ export default function App() {
     setSpec(fresh);
     setPicking(false);
     setStepData(null);
+    setStepSpec(null);
     setGuide((g) => ({ ...g, view: "steps", step: stepOrder[0] ?? "piece" }));
     setStarted(false);
     setName("");
@@ -789,7 +870,7 @@ export default function App() {
     setDrawer(false);
     resetView();
     clearDraft();
-    window.history.replaceState(null, "", location.pathname + location.search);
+    keepAddress(window.history, location.pathname + location.search);
   }, [catalog, trail, chat, resetView, stepOrder]);
 
   const good = isGood(result) ? result : null;
@@ -801,12 +882,17 @@ export default function App() {
       new Set(Object.values(r.materials).map((m) => m.species_name)),
     ).join(" + ")}`;
 
-  const defaultName = (r: ModelResult) =>
-    r.spec?.top_shape === "round"
-      ? `Round ${(product?.name ?? "design").toLowerCase()} Ø ${r.dimensions.length_mm}`
-      : `${(product?.pieces ? option?.name : product?.name) ?? "Design"} ${r.dimensions.length_mm}×${
-          option?.family === "carcass" ? r.dimensions.height_mm : r.dimensions.width_mm
+  // named after the built design's own style, so a name never puts the new style's name on the old sizes
+  // while the new design is still being built
+  const defaultName = (r: ModelResult) => {
+    const o = catalog?.options.find((x) => x.id === r.spec?.option) ?? option;
+    const p = catalog?.products.find((x) => x.id === o?.product) ?? product;
+    return r.spec?.top_shape === "round"
+      ? `Round ${(p?.name ?? "design").toLowerCase()} Ø ${r.dimensions.length_mm}`
+      : `${(p?.pieces ? o?.name : p?.name) ?? "Design"} ${r.dimensions.length_mm}×${
+          o?.family === "carcass" ? r.dimensions.height_mm : r.dimensions.width_mm
         }`;
+  };
 
   const save = useCallback(() => {
     if (!current || !started) return;
@@ -850,9 +936,11 @@ export default function App() {
         return;
       }
       if (key !== "z" && key !== "y") return;
-      // a text field keeps its own undo
+      // a text field keeps its own undo; the chat's box once its message is sent (empty) undoes the design, as
+      // the person who just asked for a change and wants it back has the cursor there still
       const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
+      const emptyBox = el?.tagName === "TEXTAREA" && (el as HTMLTextAreaElement).value === "";
+      if (el && !emptyBox && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
       e.preventDefault();
       if (key === "y" || e.shiftKey) redoStep();
       else undoStep();
@@ -872,7 +960,7 @@ export default function App() {
   };
 
   const openDesign = (d: SavedDesign) => {
-    trail.clear();
+    trail.clear(d.spec);
     chat.restore(d.chat);
     setPins([]);
     setSpec(d.spec);
@@ -1248,6 +1336,9 @@ export default function App() {
                 count={pathSteps.length}
                 spec={spec}
                 busy={chat.busy}
+                stale={stepStale}
+                failed={stepError}
+                onRetry={() => setStepTry((n) => n + 1)}
                 prev={pathSteps[stepAt - 1] ?? null}
                 next={pathSteps[stepAt + 1] ?? null}
                 build={buildFacts}
@@ -1274,11 +1365,12 @@ export default function App() {
           spec={spec}
           onPick={pickChoice}
           onRevert={(before) => {
+            cut();
             setSpec(before);
             flash("Back to the design before that reply. Undo brings it back.");
           }}
         />
-        <div className={"stage" + (showGallery ? " gallery-open" : "")} ref={stageRef}>
+        <div className={"stage" + (showGallery ? " gallery-open" : "") + (slow && !showGallery ? " updating" : "")} ref={stageRef}>
           {showGallery ? (
             <Gallery
               products={catalog.products}
@@ -1292,7 +1384,7 @@ export default function App() {
                 setGuide((g) => ({ ...g, view: "steps", step: firstStepOf(pid) }));
               }}
               keep={started ? (product?.noun ?? "piece") : undefined}
-              onKeep={() => setPicking(false)}
+              onKeep={keepPiece}
             />
           ) : model ? (
             <Viewer
@@ -1450,7 +1542,21 @@ export default function App() {
             <DimEditor key={dimEdit.key} field={dimFields[dimEdit.key]} x={dimEdit.x} y={dimEdit.y} onClose={closeDimEdit} />
           )}
 
-          {blocked && failing.length > 0 && (
+          {designError && !busy && !showGallery && (
+            <div className="stage-alert" role="alert" ref={alertRef}>
+              <IconWarn />
+              <div>
+                <b>The 3D view could not be updated to your last change.</b>
+                <p>
+                  {designError}. What you see is the design before it.{" "}
+                  <button className="link" onClick={() => setDesignTry((n) => n + 1)}>
+                    Try again
+                  </button>
+                </p>
+              </div>
+            </div>
+          )}
+          {!designError && blocked && failing.length > 0 && (
             <div className="stage-alert fail" ref={alertRef}>
               <IconWarn />
               <div>
@@ -1467,7 +1573,7 @@ export default function App() {
                   <p className="alert-fixes">
                     <span>Fix it with one tap:</span>
                     {fixes.map((f) => (
-                      <button key={f.label} className="fix-btn" onClick={() => update(f.patch)}>
+                      <button key={f.label} className="fix-btn" onClick={() => tap(f.patch)}>
                         {f.label}
                         {f.total !== null && <small>{money(f.total, f.currency)}</small>}
                       </button>
@@ -1479,7 +1585,7 @@ export default function App() {
                     <>
                       Passes in:{" "}
                       {okTiers.map((t) => (
-                        <button key={t.id} className="link" onClick={() => update({ tier: t.id, species: {} })}>
+                        <button key={t.id} className="link" onClick={() => tap({ tier: t.id, species: {} })}>
                           {t.label} ({money(t.total, good?.purchase.currency ?? "CHF")})
                         </button>
                       ))}
@@ -1494,7 +1600,7 @@ export default function App() {
               </div>
             </div>
           )}
-          {blocked && failing.length === 0 && (
+          {!designError && blocked && failing.length === 0 && (
             <div className="stage-alert" ref={alertRef}>
               <IconWarn />
               <div>
@@ -1506,7 +1612,7 @@ export default function App() {
                   <p className="alert-fixes">
                     <span>Fix it with one tap:</span>
                     {fixes.map((f) => (
-                      <button key={f.label} className="fix-btn" onClick={() => update(f.patch)}>
+                      <button key={f.label} className="fix-btn" onClick={() => tap(f.patch)}>
                         {f.label}
                         {f.total !== null && <small>{money(f.total, f.currency)}</small>}
                       </button>
@@ -1517,7 +1623,7 @@ export default function App() {
                   <p>
                     Works in:{" "}
                     {okTiers.map((t) => (
-                      <button key={t.id} className="link" onClick={() => update({ tier: t.id, species: {} })}>
+                      <button key={t.id} className="link" onClick={() => tap({ tier: t.id, species: {} })}>
                         {t.label} ({money(t.total, "CHF")})
                       </button>
                     ))}
@@ -1608,7 +1714,14 @@ export default function App() {
                   How to build it
                 </button>
               )}
-              {busy && <span className="spinner" aria-label="Updating" />}
+              {busy && (
+                <span className="summary-busy" role="status">
+                  <span className="spinner" aria-hidden />
+                  <span className={slow ? "busy-text" : "sr-only"}>
+                    {slow && retryingDesign ? "The server is slow, trying again…" : "Updating…"}
+                  </span>
+                </span>
+              )}
             </div>
           )}
           <div className="stage-hint">Drag to turn · Scroll to fly in · Click or right-click a part</div>
@@ -1635,6 +1748,7 @@ export default function App() {
               onClose={() => setSelected(null)}
               onAsk={askAboutPart}
               onUndo={() => {
+                cut();
                 if (undo) setSpec(undo.spec);
                 setUndo(null);
               }}
@@ -1725,7 +1839,7 @@ export default function App() {
           onImport={async (f) => {
             try {
               const d = await readDesignFile(f);
-              trail.clear();
+              trail.clear(d.spec);
               setSpec(d.spec);
               setName(d.name);
               setSavedId(null);
