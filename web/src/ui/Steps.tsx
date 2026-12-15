@@ -163,7 +163,8 @@ export function StepPanel({
   /** The first step: its way back is the gallery of pieces. */
   onGallery?: () => void;
   onAll: () => void;
-  onHide: () => void;
+  /** Leave the path for the chat; undefined where the chat is not there (the steps are the way through). */
+  onHide?: () => void;
 }) {
   return (
     <div className="pstep" aria-label={`Step ${number} of ${count}: ${title}`}>
@@ -224,10 +225,14 @@ export function StepPanel({
         <button className="link" onClick={onAll}>
           All options
         </button>
-        <span aria-hidden>·</span>
-        <button className="link" onClick={onHide}>
-          Hide the steps
-        </button>
+        {onHide && (
+          <>
+            <span aria-hidden>·</span>
+            <button className="link" onClick={onHide}>
+              Hide the steps
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

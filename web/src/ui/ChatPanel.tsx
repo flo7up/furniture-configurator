@@ -157,29 +157,64 @@ function ReplyBody({
 }
 
 function Welcome({
-  status, onSend, onManual, guided,
+  status, onSend, onManual, onSteps, guided,
 }: {
   status: AssistantStatus | null;
   onSend: (text: string) => void;
   onManual: () => void;
+  /** The chat is not there and a piece is being designed: the way back to its steps. */
+  onSteps?: () => void;
   /** The guided path is on: picking a piece is the first step, describing it the other way in. */
   guided: boolean;
 }) {
   const off = status !== null && !status.available;
   return (
-    <div className="welcome">
+    <div className={"welcome" + (off && guided ? " no-chat" : "")}>
       <svg viewBox="0 0 32 32" width="34" height="34" aria-hidden className="welcome-mark">
         <rect x="3" y="9" width="26" height="4" rx="1.5" fill="#b7834f" />
         <rect x="6" y="13" width="4" height="14" rx="1.5" fill="#9c6c3c" />
         <rect x="22" y="13" width="4" height="14" rx="1.5" fill="#9c6c3c" />
       </svg>
-      <h1>What would you like to build?</h1>
+      <h1>{off && guided && onSteps ? "The design chat" : "What would you like to build?"}</h1>
       <p className="welcome-sub">
-        {guided
-          ? "Pick a piece and go through it step by step, or describe it in your own words. Either way it becomes a solid-wood piece that is checked against the safety rules, with what to buy and how to build it."
-          : "Describe it in your own words, or add a photo or sketch of a piece you like. The design team turns it into a solid-wood piece, checks it against the safety rules, and works out what to buy and how to build it."}
+        {off && guided && onSteps
+          ? "Here a piece or a change is described in your own words, and the design team builds it. Your piece is in the steps: every choice there works without the chat."
+          : off && guided
+          ? "Pick a piece and go through it step by step: size, layout, wood and details. It becomes a solid-wood piece that is checked against the safety rules, with what to buy and how to build it."
+          : guided
+            ? "Pick a piece and go through it step by step, or describe it in your own words. Either way it becomes a solid-wood piece that is checked against the safety rules, with what to buy and how to build it."
+            : "Describe it in your own words, or add a photo or sketch of a piece you like. The design team turns it into a solid-wood piece, checks it against the safety rules, and works out what to buy and how to build it."}
       </p>
-      {off && status!.locked ? (
+      {off && guided ? (
+        // The steps need no chat, so a chat that is not there is a side note, not the headline.
+        <div className="chat-aside">
+          {onSteps && (
+            <button className="btn" onClick={onSteps}>
+              ← Back to the steps
+            </button>
+          )}
+          <p>
+            {(onSteps ? "" : "Describing a piece in your own words is the design chat. ") +
+              (status!.locked ? "In this demo the chat needs an access code." : "The chat is not set up on this server.")}
+          </p>
+          {status!.locked ? (
+            <div className="chat-aside-links">
+              <a className="link" href="/access?next=/">
+                Enter a code
+              </a>
+              {status!.access_help && (
+                <a className="link" href={status!.access_help} target="_blank" rel="noopener noreferrer">
+                  Ask for a code
+                </a>
+              )}
+            </div>
+          ) : (
+            <div className="chat-aside-text">
+              <RichText text={status!.reason} />
+            </div>
+          )}
+        </div>
+      ) : off && status!.locked ? (
         <div className="notice">
           <b>The design chat needs an access code.</b>
           <div className="notice-text">
@@ -224,7 +259,7 @@ function Welcome({
 
 export function ChatPanel({
   status, turns, busy, onSend, onStop, onReset, onManual, onRate, about, onClearAbout, spec, onPick, onRevert,
-  rail, panel, panelKey, onGuide,
+  rail, panel, panelKey, onGuide, onSteps,
 }: {
   status: AssistantStatus | null;
   turns: ChatTurn[];
@@ -250,6 +285,8 @@ export function ChatPanel({
   panelKey?: string;
   /** The path is switched off: the chat's head offers it. */
   onGuide?: () => void;
+  /** The chat is not there and a piece is being designed: the way back to its steps. */
+  onSteps?: () => void;
 }) {
   const [draft, setDraft] = useState("");
   const [images, setImages] = useState<ChatImage[]>([]);
@@ -391,7 +428,7 @@ export function ChatPanel({
         {panel ? (
           panel
         ) : turns.length === 0 ? (
-          <Welcome status={status} onSend={sendNext} onManual={onManual} guided={!!rail} />
+          <Welcome status={status} onSend={sendNext} onManual={onManual} onSteps={onSteps} guided={!!rail} />
         ) : (
           <div className="messages">
             {turns.map((t) =>
