@@ -49,6 +49,7 @@ options:
       top:
         stock: [CP-02, CP-25]
         thickness_mm: [20, 28]
+        thickness_choice_mm: [18, 40]
         kind: surface
       legs:
         stock: [CP-06, CP-07, CP-24]
@@ -132,15 +133,18 @@ options:
       top:
         stock: [CP-02, CP-25]
         thickness_mm: [20, 28]
+        thickness_choice_mm: [20, 40]
         kind: surface
       ends:
         stock: [CP-01, CP-02, CP-25]
         thickness_mm: [20, 28]
+        thickness_choice_mm: [18, 40]
         kind: panel
         tier_role: top
       rail:
         stock: [CP-01, CP-02, CP-25]
         thickness_mm: [20, 28]
+        thickness_choice_mm: [20, 40]
         kind: rail
         tier_role: top
     joints:
@@ -202,20 +206,24 @@ options:
       top:
         stock: [CP-01, CP-25]
         thickness_mm: [18, 20]
+        thickness_choice_mm: [18, 28]
         kind: surface
       ends:
         stock: [CP-01, CP-25]
         thickness_mm: [18, 20]
+        thickness_choice_mm: [18, 28]
         kind: panel
         tier_role: top
       walls:
         stock: [CP-01, CP-25]
         thickness_mm: [18, 20]
+        thickness_choice_mm: [18, 28]
         kind: panel
         tier_role: top
       bottom:
         stock: [CP-01, CP-25]
         thickness_mm: [18, 20]
+        thickness_choice_mm: [18, 28]
         kind: shelf
         tier_role: aprons
       cleats:
@@ -285,20 +293,24 @@ options:
       top:
         stock: [CP-01, CP-25]
         thickness_mm: [18, 20]
+        thickness_choice_mm: [18, 28]
         kind: surface
       ends:
         stock: [CP-01, CP-25]
         thickness_mm: [18, 20]
+        thickness_choice_mm: [18, 28]
         kind: panel
         tier_role: top
       walls:
         stock: [CP-01, CP-25]
         thickness_mm: [18, 20]
+        thickness_choice_mm: [18, 28]
         kind: panel
         tier_role: top
       bottom:
         stock: [CP-01, CP-25]
         thickness_mm: [18, 20]
+        thickness_choice_mm: [18, 28]
         kind: shelf
         tier_role: aprons
     joints:

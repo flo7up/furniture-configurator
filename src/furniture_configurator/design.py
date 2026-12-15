@@ -16,10 +16,18 @@ from .checks import CheckResult
 from .effort import estimate
 from .generators import Context, DesignError, generate, tray
 from .instructions import Step, manual
-from .materials import MaterialError, available_leg_sections, species_order
+from .materials import MaterialError, available_leg_sections, board_thicknesses, species_order
 from .preferences import Choices, offered, resolve, used
 from .purchase import Purchase, plan
-from .spec import DesignSpec, drawer_count, label_joint, option_and_template, validate, with_defaults
+from .spec import (
+    DesignSpec,
+    drawer_count,
+    label_joint,
+    option_and_template,
+    thickness_base,
+    validate,
+    with_defaults,
+)
 
 
 @dataclass
@@ -138,6 +146,13 @@ def quote_tiers(spec: DesignSpec, cat: Catalog) -> list[TierQuote]:
                     f"{role.capitalize()}: no {cat.species_name(wanted[0]).lower()} in this size, "
                     f"uses {m.species_name.lower()}"
                 )
+
+        for role, mm in s.thickness.items():  # a chosen thickness this wood is not sold in
+            ps = asm.parts_by_role(role)
+            m = ps[0].material if ps else None
+            if m is not None and m.thickness_mm != mm and cat.stock_parts[m.stock].category == "Board":
+                fallbacks.append(f"{role.replace('_', ' ').capitalize()}: no {mm} mm {m.species_name.lower()} "
+                                 f"in this size, uses {m.thickness_mm} mm")
         failed = [r.title for r in results if r.status == "fail"]
         warnings = [r.title for r in results if r.status == "warn"]
         q = TierQuote(
@@ -289,6 +304,29 @@ def _hardware_json(r: DesignResult, cat: Catalog) -> list[dict[str, Any]]:
     return sorted(out, key=lambda h: order.index(h["joint"]) if h["joint"] in order else len(order))
 
 
+def thickness_offers(r: DesignResult, cat: Catalog) -> dict[str, dict[str, Any]]:
+    """For each board role whose thickness can be chosen: the thickness now, the one chosen (or None), and the
+    thicknesses the shop sells the role's wood in, in a board that covers its largest part."""
+    a = r.assembly
+    t = cat.options[a.option].design if a else None
+    if a is None or t is None:
+        return {}
+    shop = cat.shops[r.spec.shop]
+    out: dict[str, dict[str, Any]] = {}
+    for role in dict.fromkeys(q.role for q in a.parts if not q.custom):
+        base = t.roles.get(thickness_base(t, role))
+        parts = a.parts_by_role(role)
+        m = parts[0].material
+        if base is None or base.thickness_choice_mm is None or cat.stock_parts[m.stock].category != "Board":
+            continue
+        p = max(parts, key=lambda q: q.length_mm * q.width_mm)
+        offered = board_thicknesses(cat, shop, m.species, base.thickness_choice_mm,
+                                    max(p.length_mm, p.width_mm), min(p.length_mm, p.width_mm))
+        out[role] = {"now": m.thickness_mm, "chosen": r.spec.thickness.get(role), "offered": offered,
+                     "range": list(base.thickness_choice_mm)}
+    return out
+
+
 def to_json(r: DesignResult, cat: Catalog) -> dict[str, Any]:
     out: dict[str, Any] = {
         "spec": r.spec.model_dump(),
@@ -321,6 +359,7 @@ def to_json(r: DesignResult, cat: Catalog) -> dict[str, Any]:
                 }
                 for role, m in a.materials.items()
             },
+            "thickness": thickness_offers(r, cat),  # board thicknesses a person may choose, per role
             "parts": [_part_json(p, cat) for p in a.parts],
             "own": {  # parts the assistant designed and openings: where they are, and what was left out and why
                 "parts": a.analysis.get("custom_parts", []),

@@ -90,9 +90,9 @@ def rim_heights(ctx: Context, rim: Material) -> list[int]:
 
 def lid_material(ctx: Context) -> Material:
     """Board for the two lid halves, each as long as the top and half as deep."""
-    t, spec = ctx.template, ctx.spec
+    spec = ctx.spec
     gap = _params(ctx).get("lid_gap_mm", 2)
-    return resolve_board(ctx.cat, ctx.shop, "lid", t.roles["lid"], ctx.species("lid"),
+    return resolve_board(ctx.cat, ctx.shop, "lid", ctx.board("lid"), ctx.species("lid"),
                          spec.length_mm, math.ceil((spec.width_mm - gap) / 2))
 
 
@@ -162,7 +162,10 @@ def apply(ctx: Context, asm: Assembly) -> None:
 
     fix = ctx.joint("tray_fixing")
     cp = cat.connections[fix.connection].params
-    screw = next(h for h in ctx.hardware("tray_fixing") if h.length_mm)
+    # a thicker top takes a longer screw of the same kind, so the thread still bites as far into the rim
+    listed = next(h for h in ctx.hardware("tray_fixing") if h.length_mm)
+    screw = listed.fitted(tt, cp.get("min_bite_mm", 15))
+    assert screw.length_mm is not None
     bite = screw.length_mm - tt
     if bite < cp.get("min_bite_mm", 15):
         raise DesignError(f"Through a {tt:g} mm top the {screw.length_mm:g} mm screws hold only {bite:g} mm in the "
@@ -219,7 +222,7 @@ def apply(ctx: Context, asm: Assembly) -> None:
                                  (y, y + rt), True))
         rows[side] = {"count": m, "width_mm": cw, "depth_mm": round(depth, 1), "x_mm": list(row_x)}
 
-    washer = [h for h in ctx.hardware("tray_fixing") if h.component != screw.component and not h.consumable]
+    washer = [h for h in ctx.hardware("tray_fixing") if h.component != listed.component and not h.consumable]
     glue = [h for h in ctx.hardware("tray_fixing") if h.consumable]
     for s in strips:
         lx, ly = s.x[1] - s.x[0], s.y[1] - s.y[0]

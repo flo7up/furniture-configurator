@@ -70,13 +70,13 @@ def generate(ctx: Context) -> Assembly:
     col_fronts = per_column(spec.fronts if has_fronts else [], rows, k, "open")
     col_inside = per_column(spec.inside if "inside" in t.controls else [], rows, k, "none")
 
-    sides_m = resolve_board(cat, ctx.shop, "sides", t.roles["sides"], ctx.species("sides"), H - glide, D)
+    sides_m = resolve_board(cat, ctx.shop, "sides", ctx.board("sides"), ctx.species("sides"), H - glide, D)
     ts = sides_m.thickness_mm
     inner = L - 2 * ts
-    shelves_m = resolve_board(cat, ctx.shop, "shelves", t.roles["shelves"], ctx.species("shelves"), inner, D)
+    shelves_m = resolve_board(cat, ctx.shop, "shelves", ctx.board("shelves"), ctx.species("shelves"), inner, D)
     tsh = shelves_m.thickness_mm
     foot_h = clearance - glide
-    rails_m = resolve_board(cat, ctx.shop, "rails", t.roles["rails"], ctx.species("rails"), inner,
+    rails_m = resolve_board(cat, ctx.shop, "rails", ctx.board("rails"), ctx.species("rails"), inner,
                             math.ceil(max(rh, foot_h)) if k > 1 else rh)
     tr = rails_m.thickness_mm
     if clearance < rh:
@@ -325,15 +325,15 @@ def generate(ctx: Context) -> Assembly:
         reveal = fp["reveal_mm"]
         # doors and flaps run their grain along their longer side, so a board must cover the larger size lengthwise
         tall = max(g for col in col_fronts for g, f in zip(gaps, col) if f != "open")  # the tallest front sets the board
-        front_m = resolve_board(cat, ctx.shop, "fronts", t.roles["fronts"], ctx.species("fronts"),
+        front_m = resolve_board(cat, ctx.shop, "fronts", ctx.board("fronts"), ctx.species("fronts"),
                                 math.ceil(max(wc, tall)), math.ceil(min(wc, tall)))
         materials["fronts"] = front_m
         box_m = bottom_m = strip_m = None
         if "drawer" in flat_fronts:
             deep = max(g for col in col_fronts for g, f in zip(gaps, col) if f == "drawer")
-            box_m = resolve_board(cat, ctx.shop, "drawer_box", t.roles["drawer_box"], ctx.species("drawer_box"),
+            box_m = resolve_board(cat, ctx.shop, "drawer_box", ctx.board("drawer_box"), ctx.species("drawer_box"),
                                   D, math.ceil(deep))
-            bottom_m = resolve_board(cat, ctx.shop, "drawer_bottoms", t.roles["drawer_bottoms"],
+            bottom_m = resolve_board(cat, ctx.shop, "drawer_bottoms", ctx.board("drawer_bottoms"),
                                      ctx.species("drawer_bottoms"), 100, 100)
             materials |= {"drawer_box": box_m, "drawer_bottoms": bottom_m}
             if "runners" in t.roles and wooden(ctx.connection_params("drawer_runner")):

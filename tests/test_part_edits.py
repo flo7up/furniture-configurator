@@ -142,7 +142,9 @@ def test_every_part_of_every_style_can_be_inspected(cat: Catalog) -> None:
                 continue
             seen.add(part.role)
             info = inspect(spec, part.id, cat)
-            assert info["edits"][-1]["id"] == "species", (oid, part.id)
+            ids = [e["id"] for e in info["edits"]]
+            # the wood last, and the board's thickness after it where the part can take another
+            assert ids[-1] == "species" or ids[-2:] == ["species", "thickness"], (oid, part.id)
             for e in info["edits"]:
                 assert e["label"] and e["kind"] in ("number", "choice"), (oid, part.id, e)
 

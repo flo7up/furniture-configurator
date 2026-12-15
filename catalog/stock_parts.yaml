@@ -507,3 +507,14 @@ stock_parts:
   used_in:
   - CN-49
   source: Hornbach CH listing 8673817 (Hettich)
+- id: CP-58
+  category: Board
+  solid_wood: true
+  item: Leimholzplatte / Mehrzweckplatte 21-40 mm
+  standard_sizes: Fichte 2500x1230x21; Buche 2400x635x27, 3000x635x40, 3000x900x40; Eiche 2400x635x27, 1600x800x40
+  material_grade: Fichte A/B; Buche B/C keilgezinkt; Eiche geölt B/C or rustikal
+  used_in: []
+  notes: >-
+    Only when a person chooses a board thickness (spec.thickness); no part takes it by default. The Mehrzweckplatten
+    have one long edge rounded: put it at the front of a top, or saw it off
+  source: Hornbach CH listings (Leimholzplatten, Arbeitsplatten Massivholzplatte), 2026-12-14

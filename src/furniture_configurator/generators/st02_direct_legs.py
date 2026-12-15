@@ -15,7 +15,7 @@ def generate(ctx: Context) -> Assembly:
     L, W, H = spec.length_mm, spec.width_mm, ctx.height_mm
     inset = spec.leg_inset_mm
 
-    top_m = resolve_board(cat, ctx.shop, "top", t.roles["top"], ctx.species("top"), L, W)
+    top_m = resolve_board(cat, ctx.shop, "top", ctx.board("top"), ctx.species("top"), L, W)
     tt = top_m.thickness_mm
     mount = ctx.joint("leg_top")
     cn_mount = cat.connections[mount.connection]

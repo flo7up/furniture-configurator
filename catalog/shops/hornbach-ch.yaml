@@ -209,6 +209,54 @@ items:
   size_mm: [3000, 1220, 18]
   price: 159.00
   url: https://www.hornbach.ch/de/c/holz-fenster-tueren/holzplatten-moebelbau/massivholzplatten/S20209/
+# Boards in further thicknesses (CP-58, added 2026-12-14): offered only when a person chooses a thickness.
+- sku: '10677685'
+  stock: CP-58
+  name: Leimholzplatte Fichte A/B 2500 x 1230 x 21 mm
+  species: Fichte
+  size_mm: [2500, 1230, 21]
+  price: 149.90
+  url: https://www.hornbach.ch/de/conf/leimholzplatte-fichte-a-b-2500x1230x21-mm/10677685/
+- sku: '6424962'
+  stock: CP-58
+  name: Mehrzweckplatte Buche Natur massiv B/C, keilgezinkt, 2400 x 635 x 27 mm
+  species: Buche
+  size_mm: [2400, 635, 27]
+  price: 95.00
+  url: https://www.hornbach.ch/de/conf/mehrzweckplatte-buche-natur-massiv-b-c-1-laengskante-gerundet-keilgezinkt-2400-x-635-x-27-mm/6424962/
+  note: One long edge is rounded; put it at the front or saw it off
+- sku: '6424963'
+  stock: CP-58
+  name: Mehrzweckplatte Buche Natur massiv B/C, keilgezinkt, 3000 x 635 x 40 mm
+  species: Buche
+  size_mm: [3000, 635, 40]
+  price: 195.00
+  url: https://www.hornbach.ch/de/conf/mehrzweckplatte-buche-natur-massiv-b-c-1-laengskante-gerundet-keilgezinkt-3000-x-635-x-40-mm/6424963/
+  note: One long edge is rounded; put it at the front or saw it off
+- sku: '5242258'
+  stock: CP-58
+  name: Mehrzweckplatte Buche Natur massiv B/C, keilgezinkt, 3000 x 900 x 40 mm
+  species: Buche
+  size_mm: [3000, 900, 40]
+  price: 239.90
+  url: https://www.hornbach.ch/de/conf/mehrzweckplatte-buche-natur-massiv-b-c-1-laengskante-gerundet-keilgezinkt-3000-x-900-x-40-mm/5242258/
+  note: One long edge is rounded; put it at the front or saw it off
+- sku: '6244873'
+  stock: CP-58
+  name: Mehrzweckplatte Eiche geölt massiv B/C, keilgezinkt, 2400 x 635 x 27 mm
+  species: Eiche
+  size_mm: [2400, 635, 27]
+  price: 169.00
+  url: https://www.hornbach.ch/de/conf/mehrzweckplatte-eiche-geoelt-massiv-b-c-1-laengskante-gerundet-keilgezinkt-2400-x-635-x-27-mm/6244873/
+  note: Factory-oiled, one long edge rounded; ask which oil was used and that it is declared to EN 71-3 (SF-13)
+- sku: '10245695'
+  stock: CP-58
+  name: Leimholzplatte Eiche rustikal 1600 x 800 x 40 mm
+  species: Eiche
+  size_mm: [1600, 800, 40]
+  price: 159.00
+  url: https://www.hornbach.ch/de/p/leimholzplatte-eiche-rustikal-1600x800x40-mm/10245695/
+  note: Rustic grade, with knots and filled cracks
 # Timber (size_mm = length, width, thickness)
 - sku: '1001281'
   stock: CP-06
@@ -305,6 +353,13 @@ items:
   pack: 200
   price: 12.70
   url: https://www.hornbach.ch/de/p/heco-topix-plus-holzschraube-senkkopf-mit-fraestaschen-tx-teilgewinde-4-x-45-mm-blau-verzinkt-200-stueck/10434391/
+- sku: '10434551'
+  stock: CP-28
+  component: wood-screw-4x60
+  name: HECO-TOPIX-plus Holzschraube Senkkopf TX Teilgewinde 4 x 60 mm, 200 Stück
+  pack: 200
+  price: 20.95
+  url: https://www.hornbach.ch/de/p/heco-topix-plus-holzschraube-senkkopf-mit-fraestaschen-tx-teilgewinde-4-x-60-mm-blau-verzinkt-200-stueck/10434551/
 - sku: '10316942'
   stock: CP-52
   component: fender-washer-4

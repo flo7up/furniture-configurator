@@ -41,9 +41,9 @@ export interface ChoiceSet {
   at: number;
 }
 
-const DICT_FIELDS = new Set(["hardware", "species"]);
+const DICT_FIELDS = new Set(["hardware", "species", "thickness"]);
 
-/** The spec with a card's change (or its revert) applied; fittings and species are merged key by key. */
+/** The spec with a card's change (or its revert) applied; fittings, species and thicknesses are merged key by key. */
 export function applyPatch(spec: DesignSpec, patch: Record<string, unknown>): DesignSpec {
   const out: Record<string, unknown> = { ...spec };
   for (const [k, v] of Object.entries(patch)) {

@@ -1237,7 +1237,7 @@ connections:
   strength: Medium; the glue along the grain carries most of it
   knock_down: 'No'
   tool_tier: T0
-  min_thickness: Top 18-28 mm; strips 40 mm high or more
+  min_thickness: Top 18-40 mm (4 x 60 mm screws through a top over 30 mm); strips 40 mm high or more
   kid_notes: The screw heads sit flush under the top, so nothing sharp shows on the play side
   source: Typical practice (breadboard ends, cleats across the grain)
   hardware:
@@ -1246,6 +1246,7 @@ connections:
     stock: CP-28
     qty: 1
     length_mm: 45
+    lengths_mm: [60]            # through a top thicker than 30 mm (min_bite_mm)
   - component: fender-washer-4
     label: Fender washer 4.3 x 15 mm
     stock: CP-52

@@ -28,6 +28,11 @@ VARIANTS = [
     {"option": "PT-A", "legs": LegLayout(pattern="ring", count=5)},
     {"option": "SH-B", "hardware": {"knob": "CN-33"}},
     {"option": "CB-D", "fronts": ["open", "doors"], "inside": ["2", "rail"]},
+    # boards in a thickness the person chose: dowel and screw holes follow the board
+    {"option": "PT-A", "drawers": 1, "tray": "rim", "thickness": {"top": 40}},
+    {"option": "CB-B", "thickness": {r: 27 for r in ("sides", "shelves", "rails", "fronts", "drawer_box")}},
+    {"option": "SH-A", "thickness": {"sides": 27, "shelves": 27}},
+    {"option": "DK-B", "thickness": {"top": 40}},
 ]
 
 

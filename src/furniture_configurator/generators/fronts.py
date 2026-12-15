@@ -417,7 +417,8 @@ def doors(ctx: Context, bay: Bay, front_m: Material, tag: str) -> Front:
     r, ft = bay.reveal, front_m.thickness_mm
     lo, hi = cp.get("door_thickness_mm", (0, 1e9))
     if not lo <= ft <= hi:
-        raise DesignError(f"These cup hinges take doors {lo}-{hi} mm thick; the fronts are {ft:g} mm.")
+        raise DesignError(f"These cup hinges take doors {lo}-{hi} mm thick; the fronts are {ft:g} mm. "
+                          f"Choose fronts {hi:g} mm thick or thinner.")
     span = bay.x1 - bay.x0
     two = span - 2 * r > fp["max_door_width_mm"]
     w = (span - 3 * r) / 2 if two else span - 2 * r

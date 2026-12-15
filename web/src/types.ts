@@ -13,6 +13,8 @@ export interface DesignSpec {
   sit_on?: boolean;
   tier?: string | null;
   species?: Record<string, string>;
+  /** Board thickness per part role in mm, chosen from what the shop sells that wood in (e.g. { top: 40 }). */
+  thickness?: Record<string, number>;
   leg_section_mm?: number | null;
   leg_inset_mm?: number | null;
   drawers?: number | null;
@@ -196,7 +198,8 @@ export interface OptionInfo {
   controls: Control[];
   presets: Preset[];
   labels: Record<string, string>;
-  roles: Record<string, { kind: string | null; tier_role: string }>;
+  /** thickness: the range a person may choose the board thickness in (null: the thickness follows the wood). */
+  roles: Record<string, { kind: string | null; tier_role: string; thickness: [number, number] | null }>;
   /** The steps of the guided path this style has something for (ids of CatalogInfo.steps). */
   steps?: string[];
   /** What a compartment can have in front of it, in the order to offer them. */
@@ -561,7 +564,10 @@ export interface Purchase {
 }
 
 export interface DesignResult {
-  spec: Required<Omit<DesignSpec, "species">> & { species: Record<string, string> };
+  spec: Required<Omit<DesignSpec, "species" | "thickness">> & {
+    species: Record<string, string>;
+    thickness: Record<string, number>;
+  };
   ok: boolean;
   errors: string[];
   tiers: TierQuote[];
@@ -581,6 +587,9 @@ export interface DesignResult {
   seat_height_mm?: number;
   edge_radius_mm?: number;
   materials?: Record<string, MaterialInfo>;
+  /** Board thicknesses a person may choose, per role: now, the one chosen (null: the style's own), what the
+   * shop sells the role's wood in (a board that covers its largest part) and the role's range. */
+  thickness?: Record<string, { now: number; chosen: number | null; offered: number[]; range: [number, number] }>;
   parts?: PartData[];
   joints?: JointData[];
   hardware?: HardwareChoice[];

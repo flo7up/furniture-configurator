@@ -56,11 +56,13 @@ options:
       ends:
         stock: [CP-02]
         thickness_mm: [26, 30]
+        thickness_choice_mm: [26, 40]
         kind: panel
         tier_role: top
       rails:
         stock: [CP-02]
         thickness_mm: [26, 30]
+        thickness_choice_mm: [26, 40]
         kind: rail
         tier_role: top
       ledgers:

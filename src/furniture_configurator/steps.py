@@ -70,6 +70,8 @@ def _offers(s: dict[str, Any], cat: Catalog, option: DesignOption, t: DesignTemp
         return s["joint"] in t.joints and len(offered(t, s["joint"])) > 1
     if kind == "drawer_sides":
         return "drawer_banks" in t.controls
+    if kind == "thickness":
+        return any(t.roles[r].thickness_choice_mm for r in s.get("roles", []) if r in t.roles)
     return False
 
 
@@ -133,6 +135,17 @@ def _choices(s: dict[str, Any], cat: Catalog, option: DesignOption, t: DesignTem
             out.append({"label": labels.get(shape, shape.capitalize()), "changes": changes})
     elif kind == "drawer_sides":
         out += _drawer_sides(s, cat, t, spec)
+    elif kind == "thickness":
+        role, offer = _thickness_role(s, base)
+        if role:
+            now = offer["now"]
+            others = {k: v for k, v in (spec.get("thickness") or {}).items() if k != role}
+            for mm in offer["offered"]:
+                why = "" if mm == now else s.get("thicker" if mm > now else "thinner", "")
+                # the style's own board stays unchosen, so a later change of size or wood keeps to the style
+                own = mm == now and offer.get("chosen") is None
+                out.append({"label": f"{mm} mm", "why": why,
+                            "changes": {"thickness": others if own else {**others, role: mm}}})
     elif kind == "fittings":
         joint = s["joint"]
         if any(j["kind"] == joint for j in base.get("joints", [])):
@@ -168,6 +181,27 @@ def _drawer_sides(s: dict[str, Any], cat: Catalog, t: DesignTemplate, spec: dict
          "changes": {"drawer_banks": [{"side": "left", "count": 1}, {"side": "right", "count": 1}]}},
     ]
     return out
+
+
+def _thickness_role(s: dict[str, Any], base: dict[str, Any]) -> tuple[str | None, dict[str, Any]]:
+    """The board a thickness set is about: the first of its roles this design has more than one thickness for."""
+    offers = base.get("thickness") or {}
+    for role in s.get("roles", []):
+        o = offers.get(role)
+        if o and len(o["offered"]) > 1:
+            return role, o
+    return None, {}
+
+
+def _question(s: dict[str, Any], cat: Catalog, base: dict[str, Any]) -> str:
+    """A set's question; a thickness set names its board ("How thick should the shelves be?")."""
+    q = s["question"]
+    if s["kind"] != "thickness":
+        return q
+    role, _ = _thickness_role(s, base)
+    names = cat.part_edits.get("roles", {}).get(role or "", {})
+    many = sum(1 for p in base.get("parts", []) if p["role"] == role) > 1
+    return q.format(part=names.get("many" if many else "one", (role or "").replace("_", " ")))
 
 
 def _built(session: DesignSession, changes: dict[str, Any]) -> dict[str, Any] | None:
@@ -267,7 +301,7 @@ def step(spec: DesignSpec, cat: Catalog, step_id: str | None = None) -> dict[str
         if len(cards) < 2:
             continue
         key = s.get("field") or s.get("joint") or s["kind"]
-        question = s["question"]
+        question = _question(s, cat, base)
         if s["kind"] == "presets" and any(LAYOUT_FIELDS & set(p) for p in t.presets):
             question = s.get("question_layout", question)
         # the pictures belong to what the cards build: the same cards keep their id, and so their pictures

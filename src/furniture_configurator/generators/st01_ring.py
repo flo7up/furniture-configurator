@@ -67,7 +67,7 @@ def generate(ctx: Context) -> Assembly:
     inset = spec.leg_inset_mm
     setback = t.apron_setback_mm
 
-    top_m = resolve_board(cat, ctx.shop, "top", t.roles["top"], ctx.species("top"), L, W)
+    top_m = resolve_board(cat, ctx.shop, "top", ctx.board("top"), ctx.species("top"), L, W)
     tt = top_m.thickness_mm
     glide = ctx.connection_params("floor").get("glide_height_mm", 0)
     leg_len = H - tt - glide

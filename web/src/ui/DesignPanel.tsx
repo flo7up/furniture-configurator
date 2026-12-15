@@ -45,6 +45,7 @@ export interface Values {
   tray_compartments: number | null;
   rim_height_mm: number | null;
   species: Record<string, string>;
+  thickness: Record<string, number>;
   prefs: string[];
   top_shape: TopShape | null;
   corner_radius_mm: number | null;

@@ -48,6 +48,7 @@ options:
       top:
         stock: [CP-02, CP-25]
         thickness_mm: [20, 28]
+        thickness_choice_mm: [18, 40]
         kind: surface
       legs:
         stock: [CP-06, CP-07, CP-24]

@@ -122,3 +122,7 @@ functional_rules:
   rule: Wall fixings
   description: A piece hung on the wall carries what goes on it through its fixings, and no wall plug is pulled out
     of the wall or down it harder than the plug's recommended load in that wall
+- id: FR-13
+  rule: Chosen board thickness
+  description: A board thickness the person chose is one the shop sells in that wood and size; where it is not,
+    the nearest one it sells is used and named, and every check, screw and drill depth follows the board as built

@@ -95,7 +95,7 @@ export function compactSpec(spec: DesignSpec): DesignSpec {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(spec)) {
     if (v === null || v === undefined) continue;
-    if (k === "species" && Object.keys(v as object).length === 0) continue;
+    if ((k === "species" || k === "thickness") && Object.keys(v as object).length === 0) continue;
     if (k === "shop" && v === "hornbach-ch") continue;
     out[k] = v;
   }

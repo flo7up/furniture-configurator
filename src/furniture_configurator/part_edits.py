@@ -28,7 +28,7 @@ from pydantic import ValidationError
 
 from .assembly import Part
 from .catalog import Catalog
-from .design import DesignResult, build
+from .design import DesignResult, build, thickness_offers
 from .preferences import offered
 from .spec import (
     DesignSpec,
@@ -258,6 +258,7 @@ class Session:
         edits += self._tray_edits()
         edits += self._hardware_edits()
         edits.append(self._species_edit())
+        edits += self._thickness_edit()
         edits += self._own_edit()
         return edits
 
@@ -723,6 +724,47 @@ class Session:
             "choices": choices, "reset": reset, "note": "", "group": False,
         }
 
+    # ---- board thickness ------------------------------------------------------------------------------
+
+    @cached_property
+    def offers(self) -> dict[str, dict[str, Any]]:
+        """Board thicknesses a person may choose, per role (design.thickness_offers)."""
+        return thickness_offers(self.base.result, self.cat)
+
+    def thickness_patch(self, roles: list[str], mm: int) -> dict[str, Any]:
+        return {"thickness": {**self.spec.thickness, **dict.fromkeys(roles, mm)}}
+
+    def _thickness_edit(self) -> list[dict[str, Any]]:
+        """The thickness of a board: one the shop sells this wood in, in a board that covers the part."""
+        off = self.offers.get(self.role)
+        if self.own is not None or off is None or not [t for t in off["offered"] if t != off["now"]]:
+            return []
+        now = int(self.part.thickness_mm)
+        wood = self.part.material.species_name.lower()
+        choices = [self._choice(mm, f"{mm} mm", self.thickness_patch([self.role], mm)) for mm in off["offered"]]
+        for ch in choices:  # a board a fitting rules out (hidden rods need 26 mm or more) comes out otherwise
+            v = self.variant(ch["patch"])
+            q = v.parts.get(self.part.id)
+            if ch["ok"] and q is not None and round(q.thickness_mm) != ch["value"]:
+                why = next((c.summary for c in v.result.checks if c.rule == "FR-13" and c.status != "pass"), "")
+                m = re.search(r"but (.+?), so it is", why)
+                why = m.group(1) if m else f"it comes out {q.thickness_mm:g} mm"
+                ch["ok"], ch["reason"] = False, why[:1].upper() + why[1:]
+        reset = None
+        if self.role in self.spec.thickness:
+            patch = {"thickness": {k: v for k, v in self.spec.thickness.items() if k != self.role}}
+            q = self.variant(patch).parts.get(self.part.id)
+            reset = {"label": f"As the style has it ({q.thickness_mm:g} mm)" if q else "As the style has it",
+                     "patch": patch}
+        sizes = [str(t) for t in off["offered"]]
+        sold = ", ".join(sizes[:-1]) + " or " + sizes[-1] if len(sizes) > 1 else sizes[0]
+        return [{
+            "id": "thickness", "label": "Thickness", "kind": "choice", "control": "thickness", "measure": None,
+            "value": now, "value_label": f"{now} mm", "choices": choices, "reset": reset,
+            "note": f"The shop sells {wood} {sold} mm thick in this size; screws, drill depths and checks follow.",
+            "group": len(self.siblings) > 1,
+        }]
+
     def edit(self, edit_id: str) -> dict[str, Any]:
         for e in self.edits:
             if e["id"] == edit_id:
@@ -737,7 +779,7 @@ class Session:
         e = self.edit(edit_id)
         if e["kind"] == "choice":
             if not free:
-                if edit_id == "species" and value == "" and e.get("reset"):
+                if value == "" and e.get("reset"):  # back to the cost level / the style's thickness
                     return e["reset"]["patch"]
                 for ch in e["choices"]:
                     if ch["value"] == value or str(ch["value"]) == str(value):
@@ -951,6 +993,13 @@ class Session:
             if roles:
                 out.append(self.way("all", f"The whole {self.noun}", self.species_patch([self.role, *roles], species),
                                        edit))
+        mm = (patch.get("thickness") or {}).get(self.role)
+        if edit in (None, "thickness") and mm is not None and set(patch) == {"thickness"}:
+            # the other boards that are sold in this thickness too: every board of the piece alike
+            roles = [r for r, o in self.offers.items() if r != self.role and mm in o["offered"] and o["now"] != mm]
+            if roles:
+                out.append(self.way("all", f"Every board of the {self.noun}", self.thickness_patch([self.role, *roles], mm),
+                                    edit))
         return out
 
     def _takes(self, role: str, species: str) -> bool:
@@ -997,11 +1046,11 @@ class Session:
                 for ch in e["choices"]:
                     if ch["value"] != e["value"] and ch["ok"]:
                         cands.append(("wood", f"{ch['label']} {noun}", "species", ch["value"], ch["patch"]))
-            elif e["id"] == "section":
+            elif e["id"] in ("section", "thickness"):
                 for ch in e["choices"]:
                     if ch["ok"] and ch["value"] != e["value"]:
                         word = "Thicker" if (ch["value"] or 0) > (e["value"] or 0) else "Thinner"
-                        cands.append(("section", f"{word} {noun}, {ch['label']}", "section", ch["value"], ch["patch"]))
+                        cands.append(("section", f"{word} {noun}, {ch['label']}", e["id"], ch["value"], ch["patch"]))
             elif e["kind"] == "choice" and e["id"] not in ("front", "own"):
                 for ch in e["choices"]:
                     if ch["ok"] and ch["value"] != e["value"]:

@@ -63,6 +63,7 @@ options:
       top:
         stock: [CP-02, CP-25]
         thickness_mm: [20, 28]
+        thickness_choice_mm: [18, 40]
         kind: surface
       legs:
         stock: [CP-07, CP-24]
@@ -85,6 +86,7 @@ options:
       drawer_box:
         stock: [CP-01, CP-25]
         thickness_mm: [18, 20]
+        thickness_choice_mm: [18, 28]
         kind: drawer
         tier_role: top
       drawer_bottoms:
@@ -195,15 +197,18 @@ options:
       top:
         stock: [CP-02, CP-25]
         thickness_mm: [26, 40]
+        thickness_choice_mm: [26, 40]
         kind: surface
       ends:
         stock: [CP-01, CP-02, CP-25]
         thickness_mm: [18, 28]
+        thickness_choice_mm: [18, 40]
         kind: panel
         tier_role: top
       rail:
         stock: [CP-01, CP-02, CP-25]
         thickness_mm: [20, 28]
+        thickness_choice_mm: [20, 40]
         kind: rail
         tier_role: top
     joints:

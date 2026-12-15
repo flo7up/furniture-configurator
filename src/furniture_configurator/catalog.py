@@ -242,7 +242,7 @@ class Catalog:
             return []
         errors: list[str] = []
         kinds = {"styles", "marks", "presets", "count", "around", "choice", "switch", "tiers", "finishes",
-                 "shapes", "fittings", "drawer_sides"}
+                 "shapes", "fittings", "drawer_sides", "thickness"}
         needs_field = {"count", "around", "choice", "switch"}
         designs = [o.design for o in self.options.values() if o.design is not None]
         controls = {c for d in designs for c in d.controls}
@@ -269,6 +269,9 @@ class Catalog:
                     errors.append(f"{where} {kind}: label needs {{n}}")
                 if kind == "fittings" and s.get("joint") not in joints:
                     errors.append(f"{where} fittings: no style has the joint {s.get('joint')}")
+                if kind == "thickness" and not any(d.roles[r].thickness_choice_mm for d in designs
+                                                   for r in s.get("roles", []) if r in d.roles):
+                    errors.append(f"{where} thickness: no style lets any of {s.get('roles')} take another thickness")
                 for key in ("needs", "without"):
                     if s.get(key) and s[key] not in controls:
                         errors.append(f"{where} {kind}: {key} names an unknown control {s[key]}")
