@@ -62,3 +62,15 @@ def test_shelf_design(client):
 
 def test_unknown_field_is_rejected(client):
     assert client.post("/api/design", json={"option": "PT-A", "colour": "red"}).status_code == 422
+
+
+def test_large_answers_are_sent_compressed_and_the_chat_stream_is_not(client):
+    r = client.get("/api/catalog", headers={"Accept-Encoding": "gzip"})
+    assert r.status_code == 200
+    assert r.headers.get("content-encoding") == "gzip"
+    assert r.json()["products"]
+    # the chat streams events: compressing would hold them back until the reply is complete
+    r = client.post("/api/chat", json={"conversation_id": "t", "message": "hi", "spec": {"option": "PT-A"}},
+                    headers={"Accept-Encoding": "gzip"})
+    assert r.headers["content-type"].startswith("text/event-stream")
+    assert "content-encoding" not in r.headers

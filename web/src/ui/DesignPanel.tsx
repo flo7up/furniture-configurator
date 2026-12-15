@@ -1240,7 +1240,7 @@ export function DesignPanel({
           )}
           <p className="fine">
             {option.height_from === "seat" ? "Seat" : "Table"} heights follow the school-furniture sizes for each age
-            group (EN 1729-1, from secondary sources until the standard is bought)
+            group (the size marks of EN 1729-1, taken from secondary sources)
             {!grown ? "." : option.product === "desk" ? "; the adult desk uses 740 mm (NEN 527)."
               : `; the adult size is a project value (${Object.values(option.heights).find((h) => h.label)?.height_mm} mm).`}
           </p>

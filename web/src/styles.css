@@ -5757,3 +5757,104 @@ input[type="range"]::-moz-range-thumb {
   background: #fff1e2;
   box-shadow: inset 3px 0 0 #ff8a1f;
 }
+
+/* ---- no chat here (no access code, or not set up): the steps lead, the chat is a side note ------ */
+.composer.off {
+  display: none;
+}
+.chat-aside {
+  margin-top: 26px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.chat-aside p {
+  margin: 0;
+}
+.chat-aside .btn {
+  margin-bottom: 14px;
+}
+.chat-aside-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 6px;
+}
+.chat-aside-links .link {
+  margin: 0;
+  font-weight: 500;
+}
+.chat-aside-text {
+  margin-top: 6px;
+}
+.chat-aside-text p {
+  margin: 0;
+}
+
+/* ---- a step's way on stays in view however many cards the step has ------------------------------ */
+.pstep-foot {
+  position: sticky;
+  bottom: -24px; /* the scroller's own bottom padding */
+  z-index: 2;
+  margin: 6px -22px 0;
+  padding: 12px 22px;
+  background: var(--bg);
+}
+.pstep-more {
+  margin-top: 2px;
+}
+@media (max-width: 760px) {
+  /* a first visit without the chat: the pieces to pick from are the whole screen */
+  .main.start-no-chat .stage {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+  }
+  .main.start-no-chat .chat {
+    flex: none;
+  }
+  .main.start-no-chat .gallery {
+    height: 100%;
+    overflow-y: auto;
+  }
+  .main.start-no-chat .gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: visible;
+  }
+  .main.start-no-chat .gallery-card {
+    width: auto;
+  }
+  .main.start-no-chat .welcome {
+    padding: 0;
+  }
+  .main.start-no-chat .welcome h1 {
+    display: none;
+  }
+  .main.start-no-chat .chat-aside {
+    margin: 0;
+    padding: 10px 0 2px;
+    border-top: none;
+    font-size: 12.5px;
+  }
+  .main.start-no-chat .chat-scroll {
+    padding-bottom: 8px;
+  }
+  .main.start-no-chat .composer-wrap {
+    display: none;
+  }
+  .chat-aside-links .link {
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+/* in the phone's "more" list there is room for words: an eye, a ruler and a drill say little on their own */
+.stage-tools .more-items .seg-label {
+  display: inline;
+}
+.more-items .seg button {
+  padding: 0 9px;
+}
