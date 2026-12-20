@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -277,6 +278,17 @@ def recording_on() -> bool:
     return os.environ.get("FC_RECORD", "").strip().lower() not in {"0", "off", "false", "no"}
 
 
+class BuiltAssets(StaticFiles):
+    """The built script and styles. Their file names carry a hash of their content, so a browser may keep them
+    for good: a new release has new names."""
+
+    async def get_response(self, path: str, scope: Any) -> Response:
+        response = await super().get_response(path, scope)
+        if response.status_code == 200:
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
+
+
 def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
     """The app. `assistant` replaces the design assistant (tests pass one with a mocked client) and
     `store` the quality store (tests pass one in a temporary folder)."""
@@ -284,6 +296,10 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
     state: dict[str, Any] = {"assistant": assistant, "store": store}
     guard = ChatGuard(data_dir())
     install_access_gate(app)
+    # The web app is one large script and the catalog a long list: sent compressed they are about a third of
+    # the size, which is most of the wait on a phone. The chat's event stream is left as it is (the middleware
+    # skips text/event-stream), so replies keep arriving word by word.
+    app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
 
     @app.middleware("http")
     async def limit_chat_body(request: Request, call_next: Any) -> Any:
@@ -459,16 +475,19 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
     app.include_router(quality_router(get_store, get_assistant, assistant_ready))
 
     if WEB_DIST.is_dir():
-        app.mount("/assets", StaticFiles(directory=WEB_DIST / "assets"), name="assets")
+        app.mount("/assets", BuiltAssets(directory=WEB_DIST / "assets"), name="assets")
 
         @app.get("/{path:path}", include_in_schema=False)
         def spa(path: str) -> FileResponse:
             target = (WEB_DIST / path).resolve()
             if path and target.is_file() and WEB_DIST in target.parents and target.name != "index.html":
-                return FileResponse(target)
+                # pictures and icons beside the page: they change with a release at most
+                return FileResponse(target, headers={"Cache-Control": "public, max-age=3600"})
+            # the page itself is always asked for again, so a new release is picked up on the next visit
+            fresh = {"Cache-Control": "no-cache"}
             if verification_meta():
-                return HTMLResponse(with_verification_meta((WEB_DIST / "index.html").read_text()))
-            return FileResponse(WEB_DIST / "index.html")
+                return HTMLResponse(with_verification_meta((WEB_DIST / "index.html").read_text()), headers=fresh)
+            return FileResponse(WEB_DIST / "index.html", headers=fresh)
 
     return app
 

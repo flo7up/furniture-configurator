@@ -419,7 +419,11 @@ export default function App() {
   }, []);
 
   // ---- the design team (chat) -------------------------------------------------------------------
-  const [detailsOpen, setDetailsOpen] = useState<boolean>(() => localStorage.getItem(DETAILS_KEY) === "1");
+  // The controls come back open where they were left open, but never over a first visit (the gallery of pieces
+  // is the start) and never on a phone, where they cover the whole screen.
+  const [detailsOpen, setDetailsOpen] = useState<boolean>(
+    () => init.started && localStorage.getItem(DETAILS_KEY) === "1" && !window.matchMedia("(max-width: 760px)").matches,
+  );
   useEffect(() => localStorage.setItem(DETAILS_KEY, detailsOpen ? "1" : "0"), [detailsOpen]);
   const openDetails = useCallback((t?: Tab) => {
     if (t) setTab(t);
@@ -570,7 +574,11 @@ export default function App() {
     [catalog, option, started],
   );
   const stepNow = started ? stepFor(option, stepOrder, guide.step) : (stepOrder[0] ?? "piece");
-  const showStep = guide.on && started && guide.view === "steps" && pathSteps.length > 0;
+  // Where the chat is not there (no access code, or not set up) the steps are the way through a piece: they need
+  // no chat, so they stay on and cannot be hidden.
+  const chatOff = !!chat.status && !chat.status.available;
+  const guided = guide.on || chatOff;
+  const showStep = guided && started && guide.view === "steps" && pathSteps.length > 0;
   const [stepData, setStepData] = useState<StepData | null>(null);
   // the design the cards were built for: until the cards of a new design arrive, the old ones are stale (their
   // prices and their "now" belong to the design before), so they are shown dimmed and cannot be tapped
@@ -599,6 +607,10 @@ export default function App() {
     };
   }, [spec, stepNow, showStep, teamBusy, stepTry]);
   const stepStale = stepData !== null && stepSpec !== spec;
+  // A visit that was left in the chat view, where the chat is not there now: the steps are what can be used.
+  useEffect(() => {
+    if (chatOff) setGuide((g) => (g.view === "chat" ? { ...g, view: "steps" } : g));
+  }, [chatOff]);
   const goStep = useCallback((id: string) => {
     setPicking(false);
     setGuide((g) => ({ ...g, on: true, view: "steps", step: id }));
@@ -730,10 +742,6 @@ export default function App() {
     () => new Map<string, AgentInfo>((chat.status?.agents ?? []).map((a) => [a.id, a])),
     [chat.status],
   );
-  // Without chat the controls are the way in, so show them.
-  useEffect(() => {
-    if (chat.status && !chat.status.available) setDetailsOpen(true);
-  }, [chat.status]);
 
   /** Another style of the same product: keep what still fits, take the new style's defaults otherwise. */
   const setOption = useCallback(
@@ -1317,7 +1325,10 @@ export default function App() {
       </header>
 
       <main
-        className={"main" + (detailsOpen || partOpen ? " with-details" : "") + (partOpen ? " part-open" : "") + (showStep ? " stepping" : "")}
+        className={
+          "main" + (detailsOpen || partOpen ? " with-details" : "") + (partOpen ? " part-open" : "") +
+          (showStep ? " stepping" : "") + (chatOff && showGallery && !started ? " start-no-chat" : "")
+        }
       >
         <ChatPanel
           status={chat.status}
@@ -1328,7 +1339,7 @@ export default function App() {
             chat.send(text, partOpen && selected && partName ? { id: selected, name: partName } : undefined, images);
           }}
           rail={
-            guide.on && pathSteps.length > 0 ? (
+            guided && pathSteps.length > 0 ? (
               <StepRail
                 steps={pathSteps}
                 active={showStep || !started ? stepNow : null}
@@ -1359,11 +1370,12 @@ export default function App() {
                 onGo={goStep}
                 onGallery={stepAt === 0 ? () => setPicking(true) : undefined}
                 onAll={() => openDetails("design")}
-                onHide={() => setGuide((g) => ({ ...g, on: false, view: "chat" }))}
+                onHide={chatOff ? undefined : () => setGuide((g) => ({ ...g, on: false, view: "chat" }))}
               />
             ) : undefined
           }
-          onGuide={guide.on || pathSteps.length === 0 ? undefined : () => setGuide((g) => ({ ...g, on: true, view: "steps" }))}
+          onGuide={guided || pathSteps.length === 0 ? undefined : () => setGuide((g) => ({ ...g, on: true, view: "steps" }))}
+          onSteps={chatOff && started && pathSteps.length > 0 ? () => goStep(stepNow) : undefined}
           about={partOpen ? partName : null}
           onClearAbout={() => setSelected(null)}
           onStop={chat.stop}
