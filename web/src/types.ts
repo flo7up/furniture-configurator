@@ -471,6 +471,12 @@ export interface Step {
   drill?: DrillRow[];
   /** Small dimensioned drawings (mm, x right, y down). */
   sketches?: Sketch[];
+  /** How the piece lies while this step's parts go on: on its legs, upside down, on its left side, on the wall. */
+  pose?: "upright" | "upside_down" | "on_side" | "hung";
+  /** The buying step as data: each board with what is cut from it, and what else to buy. The first `cuts.length`
+   *  items say the same in words, and so do those that start with "Also buy". */
+  cuts?: { board: string; left: string; parts: { marks: string; count: number; size: string }[] }[];
+  buys?: { name: string; qty: number; shop: string; note: string }[];
 }
 
 export interface DrillRow {

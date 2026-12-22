@@ -37,9 +37,6 @@ export const IconPlan = (p: SVGProps<SVGSVGElement>) => (
 export const IconHoles = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><rect x="3" y="6" width="18" height="12" rx="1.5" /><circle cx="8.5" cy="12" r="2" /><circle cx="15.5" cy="12" r="2" /></svg>
 );
-export const IconChair = (p: SVGProps<SVGSVGElement>) => (
-  <svg {...base(p)}><path d="M6 11h12M7 11v9M17 11v9M7 15h10" /></svg>
-);
 export const IconDrawer = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><rect x="3" y="5" width="18" height="6" rx="1" /><path d="M5 11v8h14v-8" /><path d="M10 15h4" /></svg>
 );

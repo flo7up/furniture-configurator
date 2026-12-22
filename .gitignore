@@ -22,6 +22,7 @@ out/
 *.stl
 *.step
 *.glb
+!web/src/three/people/*.glb
 
 # Local quality data (generations, ratings, eval runs, spend ledger)
 data/

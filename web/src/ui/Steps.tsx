@@ -2,7 +2,7 @@ import type { Choice } from "../choices";
 import type { StepData } from "../steps";
 import type { DesignSpec } from "../types";
 import { ChoiceCards } from "./ChoiceCards";
-import { IconCheck } from "./icons";
+import { IconCheck, IconPlay } from "./icons";
 
 /**
  * The path at the top of the left column: the steps this piece has, the one in view, and the chat at its end.
@@ -67,6 +67,8 @@ export interface BuildFacts {
   work: string | null;
   saved: boolean;
   onGuide: () => void;
+  /** Play the piece being built in the 3D view. */
+  onWatch: () => void;
   /** Draw and download the PDF manual; `manual` is the button's text (it counts the drawings while it works). */
   onManual: () => void;
   manual: string;
@@ -108,6 +110,9 @@ function BuildStep({ b }: { b: BuildFacts }) {
       <div className="pstep-actions">
         <button className="btn primary" onClick={b.onGuide} disabled={!b.ok}>
           Open the build guide
+        </button>
+        <button className="btn" onClick={b.onWatch} disabled={!b.ok}>
+          <IconPlay width={15} height={15} /> Watch it being built
         </button>
         <button className="btn" onClick={b.onManual} disabled={!b.ok || b.making} title="A PDF with a drawing of every step">
           {b.manual}
