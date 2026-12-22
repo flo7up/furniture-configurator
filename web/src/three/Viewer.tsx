@@ -3,6 +3,8 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import {
   Component,
   forwardRef,
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -10,23 +12,31 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type MutableRefObject,
   type ReactNode,
 } from "react";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
+import type { FilmPlayer } from "../film/player";
 import type { CatalogInfo, ModelResult, Vec3 } from "../types";
 import { easeInOutCubic, fitDistance, PRESET_DIRS, type CameraPreset } from "./camera";
 import { dimMid, Dimensions, dimSpecs } from "./Dimensions";
-import { figureTop, Figures, placeFigures, type FigureSpec } from "./Figures";
 import { DrillHoles, holeSize, type HoleMark } from "./Holes";
 import { extents, M, Model, toThree, type LiveState, type PartMenuAt, type ViewState } from "./Model";
+import { planBox, type PersonKind, type ScalePlan } from "./people/scale";
 import { Room } from "./Room";
 import { eyeView, roomFrame, sunPosition, wallMode, type RoomLook } from "./room";
 import { ManualStudio } from "./ManualStudio";
 import { ThumbStudio } from "./Thumbs";
 import { noteContextLost, safeMode } from "./wood";
+
+/** The people and things are fetched when someone asks to see them. */
+const ScaleScene = lazy(() => import("./ScaleScene").then((m) => ({ default: m.ScaleScene })));
+
+/** The build film, fetched when someone starts it. */
+const BuildFilm = lazy(() => import("./BuildFilm").then((m) => ({ default: m.BuildFilm })));
 
 /** `?debug` in the address exposes the scene to test scripts (camera moves, texture dumps). */
 const DEBUG = typeof location !== "undefined" && new URLSearchParams(location.search).has("debug");
@@ -62,8 +72,12 @@ interface Props {
   insetBottom?: number;
   /** Notes the design team pinned to parts, drawn in each agent's colour. */
   pins?: Pin[];
-  /** Size figures (child, adult, chair, cat) drawn beside the furniture. */
-  figures?: FigureSpec[];
+  /** People and everyday things shown with the assembled piece for scale. */
+  scale?: ScalePlan | null;
+  /** Name the people (Sizes and Plan), or the things as well with their sizes (Plan). */
+  scaleLabels?: "people" | "all" | null;
+  /** A person who has a seat was tapped: they sit down or stand up. */
+  onPerson?: (kind: PersonKind) => void;
   /** The room the assembled piece is shown in; null shows it on the plain stage. */
   room?: RoomLook | null;
   /** The overall sizes that can be typed in: their labels are buttons ("len", "wid", "hgt"). */
@@ -78,10 +92,12 @@ interface Props {
   holeFocus?: Set<string> | null;
   /** Open or close one drawer, door or flap (from a part's right-click or long-press menu). */
   onToggleOpen?: (mover: string, open: boolean) => void;
+  /** The piece being built, played in place of the piece; nothing else is drawn beside it meanwhile. */
+  film?: FilmPlayer | null;
 }
 
+const NO_SUB = () => () => undefined;
 const NO_PINS: Pin[] = [];
-const NO_FIGURES: FigureSpec[] = [];
 const NO_HOLES: HoleMark[] = [];
 
 export interface Pin {
@@ -195,6 +211,10 @@ function LabelProjector({
       if (!el) continue;
       const p = l.part ? live.current.position.get(l.part) : l.pos;
       if (!p) continue;
+      if (Number.isNaN(p.x)) {
+        el.style.visibility = "hidden";
+        continue;
+      }
       v.copy(p);
       if (l.part) v.y += live.current.lift;
       if (l.offset) v.add(l.offset);
@@ -346,7 +366,7 @@ export interface EyeView {
 }
 
 function CameraDirector({
-  bounds, command, frameKey, instant, insetTop, insetBottom, eye, fly,
+  bounds, command, frameKey, instant, insetTop, insetBottom, eye, fly, slow = false,
 }: {
   bounds: THREE.Box3;
   command: CameraCommand;
@@ -357,6 +377,8 @@ function CameraDirector({
   eye: EyeView | null;
   /** Filled with "fly to this point": the camera glides there and turns round it from then on. */
   fly: MutableRefObject<((point: THREE.Vector3) => void) | null>;
+  /** Take longer over each move: the camera of a film. */
+  slow?: boolean;
 }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const controls = useThree((s) => s.controls) as unknown as OrbitControlsImpl | null;
@@ -410,7 +432,7 @@ function CameraDirector({
     }
     move.current = {
       fromPos: camera.position.clone(), fromTarget: controls.target.clone(), toPos, toTarget: target, t: 0,
-      dur: dir ? 0.85 : 0.6,
+      dur: slow ? 1.3 : dir ? 0.85 : 0.6,
     };
     invalidate();
   };
@@ -888,8 +910,8 @@ function GlNotice({ problem, onRetry }: { problem: GlProblem; onRetry: () => voi
 export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
   {
     result, product, connections, view, dims, pair, hovered, selected, onHover, onSelect, stale, camera, frameKey,
-    insetTop = 0, insetBottom = 0, pins = NO_PINS, figures = NO_FIGURES, room = null, editableDims = "", onDimEdit,
-    tips = false, holes = NO_HOLES, holeFocus = null, onToggleOpen,
+    insetTop = 0, insetBottom = 0, pins = NO_PINS, scale = null, scaleLabels = null, onPerson, room = null, editableDims = "", onDimEdit,
+    tips = false, holes = NO_HOLES, holeFocus = null, onToggleOpen, film = null,
   },
   ref,
 ) {
@@ -1012,23 +1034,22 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
     pointer.current = { x: e.clientX, y: e.clientY, touch: e.pointerType === "touch" };
   };
 
-  const assembled = view.explode < 0.05;
+  const chapter = useSyncExternalStore(film?.subscribe ?? NO_SUB, () => film?.chapter ?? 0);
+  const assembled = view.explode < 0.05 && !film;
   const showDims = dims && assembled;
   const ghost = useMemo(() => ghostFor(result, product), [result, product]);
-  const showGhost = pair && assembled && view.show === null && ghost !== null;
+  // someone sitting at the table already shows its seat, on a real chair
+  const showGhost = pair && assembled && view.show === null && ghost !== null && !scale?.people.some((p) => p.own && p.sit);
   const mattress = result.layout?.mattress;
   const specs = useMemo(() => (showDims ? dimSpecs(result, product) : []), [result, product, showDims]);
-  const showFigures = assembled && view.show === null && figures.length > 0;
-  // The parent builds a new list each render: key on its content so the camera does not re-frame.
-  const figureKey = figures.map((f) => `${f.kind}:${f.height}:${f.label}`).join("|");
-  const placed = useMemo(
-    () => (showFigures ? placeFigures(figures, (result.dimensions.length_mm * M) / 2, (result.dimensions.width_mm * M) / 2) : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [showFigures, figureKey, result.dimensions.length_mm, result.dimensions.width_mm],
-  );
+  const scaled = assembled && view.show === null ? scale : null;
+  const met = useRef(new Set<string>());
+  const heads = useRef(new Map<PersonKind, THREE.Vector3>());
+  const anyOpen = (view.open ?? 0) > 0 || !!view.openOne?.size;
 
   // What the camera frames: every part where it will be at the target explode, plus overlays.
   const bounds = useMemo(() => {
+    if (film) return film.film.chapters[chapter]?.box ?? film.film.box;
     const box = new THREE.Box3();
     for (const p of result.parts) {
       const c = toThree(p.center).addScaledVector(toThree(p.explode), view.explode);
@@ -1048,24 +1069,23 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
         ),
       );
     }
-    for (const f of placed) {
-      const top = figureTop(f).y;
-      box.union(
-        new THREE.Box3(new THREE.Vector3(f.x - f.size[0] / 2, 0, f.z - f.size[1] / 2), new THREE.Vector3(f.x + f.size[0] / 2, top, f.z + f.size[1] / 2)),
-      );
+    for (const b of scaled ? planBox(scaled) : []) {
+      box.union(new THREE.Box3(new THREE.Vector3(b.x0, b.y0, b.z0), new THREE.Vector3(b.x1, b.y1, b.z1)));
     }
     box.min.y = Math.min(box.min.y, 0);
     return box;
-  }, [result.parts, view.explode, showDims, showGhost, ghost, placed]);
+  }, [result.parts, view.explode, showDims, showGhost, ghost, scaled, film, chapter]);
 
+  // how far the light and the floor reach: during a film everything it shows, so they stay still
+  const extent = useMemo(() => film?.film.box ?? bounds, [film, bounds]);
   const reach = useMemo(() => {
     let r = 0;
     for (let i = 0; i < 8; i++) {
-      const c = new THREE.Vector3(i & 1 ? bounds.max.x : bounds.min.x, i & 2 ? bounds.max.y : bounds.min.y, i & 4 ? bounds.max.z : bounds.min.z);
+      const c = new THREE.Vector3(i & 1 ? extent.max.x : extent.min.x, i & 2 ? extent.max.y : extent.min.y, i & 4 ? extent.max.z : extent.min.z);
       r = Math.max(r, c.length());
     }
     return r + 0.2;
-  }, [bounds]);
+  }, [extent]);
 
   // The room stands round the assembled piece, as long as nothing flies apart and no build step is shown.
   const showRoom = !!room && assembled && view.show === null;
@@ -1106,9 +1126,19 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
       const [x, , z] = ghost.origin;
       out.push({ key: "ghost", pos: new THREE.Vector3(x, ghost.height + 0.045, z), cls: "dim seat", content: ghost.label });
     }
-    for (const f of placed) {
-      out.push({ key: `figure-${f.kind}`, pos: figureTop(f), cls: "dim figure", content: f.label });
+    if (scaled && scaleLabels) {
+      for (const p of scaled.people) {
+        // the label goes along with the person's head, and waits (NaN) until they are there
+        let at = heads.current.get(p.kind);
+        if (!at) heads.current.set(p.kind, (at = new THREE.Vector3(NaN, NaN, NaN)));
+        out.push({ key: `person-${p.kind}`, pos: at, offset: new THREE.Vector3(0, 0.05, 0), cls: "dim figure", content: p.label });
+      }
+      for (const l of scaleLabels === "all" ? scaled.labels : []) {
+        if (l.hidden && !anyOpen) continue;
+        out.push({ key: `thing-${l.key}`, pos: new THREE.Vector3(l.x, l.y, l.z), cls: "dim figure", content: l.text });
+      }
     }
+    if (film) return out;
     if (view.labels) {
       for (const id of view.focus) {
         if (id === tip || !partsById.has(id)) continue;
@@ -1172,10 +1202,10 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
       });
     }
     return out;
-  }, [specs, showGhost, ghost, placed, view.labels, view.focus, tip, partsById, pins, editableDims, hotHole, holes]);
+  }, [specs, showGhost, ghost, scaled, scaleLabels, anyOpen, view.labels, view.focus, tip, partsById, pins, editableDims, hotHole, holes, film]);
   const labelNodes = useRef(new Map<string, HTMLDivElement>());
   const wallZ = !showRoom && wallMode(product) !== "none" ? -(result.dimensions.width_mm * M) / 2 : null;
-  const span = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
+  const span = Math.max(extent.max.x - extent.min.x, extent.max.z - extent.min.z);
 
   return (
     <div
@@ -1225,7 +1255,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
         className="canvas"
       >
         {safe && (
-          <Redraw deps={[result, view, dims, pair, hovered, selected, labels, insetTop, insetBottom, camera, frameKey, stale, room]} />
+          <Redraw deps={[result, view, dims, pair, hovered, selected, labels, insetTop, insetBottom, camera, frameKey, stale, room, scaled, film, chapter]} />
         )}
         <Snapshotter handle={snap} />
         <ThumbStudio connections={connections} />
@@ -1247,7 +1277,8 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
           fly={fly}
           bounds={bounds}
           command={camera}
-          frameKey={frameKey}
+          frameKey={film ? `film|${chapter}` : frameKey}
+          slow={!!film}
           instant={view.instant}
           insetTop={insetTop}
           insetBottom={insetBottom}
@@ -1265,6 +1296,11 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
           <Lightformer form="ring" intensity={2} position={[3, 4, 4]} scale={1.2} color="#fff4e4" />
         </Environment>
         )}
+        {film ? (
+          <Suspense fallback={null}>
+            <BuildFilm player={film} result={result} connections={connections} />
+          </Suspense>
+        ) : (
         <Model
           result={result}
           view={view}
@@ -1278,19 +1314,24 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
           onMenu={(at) => setMenu(at)}
           onFly={(p) => fly.current?.(p)}
         />
-        {holes.length > 0 && (
+        )}
+        {!film && holes.length > 0 && (
           <DrillHoles marks={holes} parts={partsById} live={live} hot={hotHole} focus={holeFocus} onHover={setHotHole} />
         )}
         {showDims && <Dimensions specs={specs} />}
         {showGhost && ghost && <GhostFurniture g={ghost} />}
         {mattress && assembled && view.show === null && <Mattress m={mattress} />}
-        {placed.length > 0 && <Figures figures={placed} />}
+        {scaled && (
+          <Suspense fallback={null}>
+            <ScaleScene plan={scaled} live={live} heads={heads} met={met} safe={safe} onPerson={onPerson} />
+          </Suspense>
+        )}
         {wallZ !== null && (
           <Wall z={wallZ} width={Math.max(4, result.dimensions.length_mm * M * 5)} height={Math.max(2.6, footprint.max.y * 1.8)} />
         )}
         {frame && room && <Room look={room} frame={frame} />}
         <LabelProjector labels={labels} nodes={labelNodes} live={live} />
-        {tip && partsById.has(tip) && <TipPlacer part={tip} labelKey={`tip-${tip}`} nodes={labelNodes} anchor={tipAnchor} />}
+        {tip && !film && partsById.has(tip) && <TipPlacer part={tip} labelKey={`tip-${tip}`} nodes={labelNodes} anchor={tipAnchor} />}
         {!frame && <Floor radius={Math.max(2.2, span * 1.6)} />}
         {!safe && (
         <ContactShadows

@@ -311,6 +311,11 @@ def knee_need(ctx: Context) -> float | None:
     return ctx.seat_height_mm + body.knee_rise_mm + ctx.cat.checks["knee_room"]["margin_mm"]
 
 
+def _times(ratio: float) -> str:
+    """How far a piece is from tipping, in words: what holds it down against what would tip it."""
+    return f"{ratio:.{1 if ratio >= 2 else 2}f} times the tipping force"
+
+
 def _noun(ctx: Context) -> str:
     return ctx.cat.products[ctx.option.product].noun if ctx.option.product in ctx.cat.products else "table"
 
@@ -336,7 +341,7 @@ def check_lean(asm: Assembly, ctx: Context) -> CheckResult | None:
             f"{who} on the {edge}, {c['edge_inset_mm']} mm in, with a {h:.0f} N sideways push: "
             + ("the " + _noun(ctx) + " stays down." if passed else "the " + _noun(ctx) + " could tip.")
         ),
-        measured=f"{ratio:.2f} x", limit=f"at least {c['min_ratio']} x",
+        measured=_times(ratio), limit=f"at least {c['min_ratio']} times",
         fix="" if passed else (
             "Spread the legs further: more legs in a ring (5 or 6 under a round top), legs further out (a smaller "
             "leg inset), or a larger or heavier top." if asm.analysis.get("legs") else None) or {
@@ -386,8 +391,8 @@ def check_sit_on(asm: Assembly, ctx: Context) -> list[CheckResult]:
                 f"on the {edge} of the {seat}, {c['edge_inset_mm']} mm in: "
                 + ("it stays down." if passed else "it could tip.")
             ),
-            measured="no tipping (load inside the feet)" if math.isinf(ratio) else f"{ratio:.2f} x",
-            limit=f"at least {c['min_ratio']} x",
+            measured="no tipping (load inside the feet)" if math.isinf(ratio) else _times(ratio),
+            limit=f"at least {c['min_ratio']} times",
             fix="" if passed else ("Spread the legs further: more legs in a ring, or legs further out (smaller "
                                    "inset)." if asm.analysis.get("legs") else
                                    "Set the legs or end panels further out (smaller inset)."),
@@ -1032,7 +1037,7 @@ def check_drawer_tip(asm: Assembly, ctx: Context) -> CheckResult | None:
             f"pressing on the front edge of {'the worst drawer' if many else 'the drawer'}: "
             + (f"the {_noun(ctx)} stays down." if passed else f"the {_noun(ctx)} could tip over its {edge}.")
         ),
-        measured="no tipping" if math.isinf(ratio) else f"{ratio:.2f} x", limit=f"at least {c['min_ratio']:g} x",
+        measured="no tipping" if math.isinf(ratio) else _times(ratio), limit=f"at least {c['min_ratio']:g} times",
         fix=fix, focus=[] if passed else [p for m in asm.movers for p in m.parts],
         **_meta(cat, "drawer_tip"),
     )

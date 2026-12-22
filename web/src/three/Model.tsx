@@ -88,7 +88,7 @@ function hashId(id: string) {
  * - the end grain uses the same lamellae across, and the +X end starts the face texture, so its
  *   rings meet the face's rings at that arris.
  */
-function partGeometry(p: PartData, radiusMm: number): { geom: THREE.BufferGeometry; rot: THREE.Euler } {
+export function partGeometry(p: PartData, radiusMm: number): { geom: THREE.BufferGeometry; rot: THREE.Euler } {
   if (p.outline) return shapedGeometry(p, p.outline, radiusMm);
   const e = extents(p);
   let dims: [number, number, number];
@@ -148,6 +148,14 @@ function partGeometry(p: PartData, radiusMm: number): { geom: THREE.BufferGeomet
   uv.needsUpdate = true;
   return { geom, rot };
 }
+
+/**
+ * How a part's own geometry is turned in the piece. A turned part (a leg in a ring, an apron between two of
+ * them) turns about three.js Y, the API's z: counter-clockwise seen from above is a positive turn about +Y.
+ */
+export const partTurn = (p: PartData, rot: THREE.Euler) =>
+  new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ((p.yaw_deg ?? 0) * Math.PI) / 180)
+    .multiply(new THREE.Quaternion().setFromEuler(rot));
 
 /** A world axis (API frame) as a three.js unit vector. */
 const AXIS_THREE: Record<Axis, THREE.Vector3> = {
@@ -331,14 +339,8 @@ function PartMesh({
     [sizeKey, outlineKey, part.grain, part.id, part.species, part.stock_category, radiusMm],
   );
   useEffect(() => () => geom.dispose(), [geom]);
-  const yaw = part.yaw_deg ?? 0;
-  // A turned part (a leg in a ring, an apron between two of them): turn about three.js Y, which is the
-  // API's z; counter-clockwise seen from above maps to a positive turn about +Y.
-  const baseQ = useMemo(
-    () => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (yaw * Math.PI) / 180)
-      .multiply(new THREE.Quaternion().setFromEuler(rot)),
-    [rot, yaw],
-  );
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const baseQ = useMemo(() => partTurn(part, rot), [rot, part.yaw_deg]);
   const baseRot = useMemo(() => new THREE.Euler().setFromQuaternion(baseQ), [baseQ]);
 
   const gl = useThree((s) => s.gl);

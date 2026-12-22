@@ -208,6 +208,7 @@ def _boards(m: _Manual) -> list[Step]:
     steps.append(Step(
         id="hang",
         title="Fit the " + ("rods and slide the boards on" if rods else "brackets and the boards"),
+        pose="hung",
         summary="Level first: a board that leans forward lets things roll off.",
         items=fit_items,
         tools=["Spirit level", "Drill/driver" if not rods else "Allen key from the rod set"],
@@ -343,6 +344,7 @@ def _box(m: _Manual) -> list[Step]:
     steps.append(Step(
         id="glue",
         title="Glue up the box",
+        pose="on_side",
         summary="The box is glued in one go; the glue sets in about an hour, the joints are strong after a day.",
         items=glue_items,
         tools=["Clamps (4)", "Wood glue", "Rubber mallet", "Tape measure", "Damp cloth"]
@@ -411,6 +413,7 @@ def _box(m: _Manual) -> list[Step]:
     steps.append(Step(
         id="hang",
         title="Hang the box",
+        pose="hung",
         summary="Two people: one holds the box, the other checks it sits level and tight to the wall.",
         items=hang_items,
         tools=["Spirit level", "Drill/driver"] + (["Hammer drill"] if w.get("hammer") else []),

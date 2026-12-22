@@ -34,6 +34,12 @@ class Step:
     explode: float = 0.0  # 0 assembled .. 1 fully exploded
     drill: list[Drill] = field(default_factory=list)  # the holes and kerfs this step makes
     sketches: list[Sketch] = field(default_factory=list)  # small dimensioned drawings
+    # how the piece lies while this step's parts and fittings go on: "upright", "upside_down", "on_side" (its left
+    # side on the floor) or "hung" (on the wall at its height); "" means as in the step before (see _with_poses)
+    pose: str = ""
+    # the buying step's items as data, for a table: the boards with what is cut from each, and what else to buy
+    cuts: list[dict] = field(default_factory=list)  # {board, left, parts: [{marks, count, size}]}
+    buys: list[dict] = field(default_factory=list)  # {name, qty, shop ("" when the wood comes from there too), note}
 
 
 def mm(v: float) -> str:
@@ -148,24 +154,27 @@ class _Manual:
 
     def start(self) -> list[Step]:
         asm, buy = self.asm, self.buy
-        cut_items = []
+        cut_items, cuts = [], []
         for piece in buy.pieces:
-            parts = [asm.part(pid) for pid in piece.parts]
-            what = ", ".join(
-                f"{p.label} {mm(p.length_mm)}"
-                if self.cat.stock_parts[p.stock].category != "Board"
-                else f"{p.label} {mm(p.length_mm)} x {mm(p.width_mm)}"
-                for p in parts
-            )
-            cut_items.append(f"{piece.sku.name}: cut {what} ({piece.offcut}).")
+            same: dict[str, list] = {}  # the parts of one size are one row
+            what = []
+            for p in map(asm.part, piece.parts):
+                board = self.cat.stock_parts[p.stock].category == "Board"
+                size = f"{mm(p.length_mm)} x {mm(p.width_mm)}" if board else mm(p.length_mm)
+                what.append(f"{p.label} {size}")
+                same.setdefault(size.replace(" mm x ", " × "), []).append(p)
+            cut_items.append(f"{piece.sku.name}: cut {', '.join(what)} ({piece.offcut}).")
+            cuts.append({"board": piece.sku.name, "left": piece.offcut.split(" board, ")[-1],
+                         "parts": [{"marks": labels(ps), "count": len(ps), "size": size} for size, ps in same.items()]})
         cut_items.append("Ask for straight cuts only and check each part with a tape measure before you leave.")
-        shop_items = []
+        shop_items, buys = [], []
         for ln in buy.lines:
             if ln.kind == "wood":
                 continue
-            where = f" ({ln.shop})" if ln.shop and ln.shop != buy.shop else ""
-            missing = f" {ln.note}." if ln.total is None and ln.note else ""
-            shop_items.append(f"Also buy: {ln.qty} x {ln.name}{where}.{missing}")
+            shop = ln.shop if ln.shop and ln.shop != buy.shop else ""
+            note = ln.note if ln.total is None and ln.note else ""
+            shop_items.append(f"Also buy: {ln.qty} x {ln.name}{f' ({shop})' if shop else ''}.{f' {note}.' if note else ''}")
+            buys.append({"name": ln.name, "qty": ln.qty, "shop": shop, "note": note})
         shops = " and ".join(buy.shops) if buy.shops else buy.shop
         return [
             Step(
@@ -176,6 +185,8 @@ class _Manual:
                 tools=["Tape measure"],
                 show=self.every,
                 explode=1.0,
+                cuts=cuts,
+                buys=buys,
             ),
             Step(
                 id="prepare",
@@ -377,6 +388,7 @@ class _Manual:
         return Step(
             id="top",
             title=f"Fasten the {self.surface} with slotted angles",
+            pose="upside_down",
             summary=f"The slots let the solid {self.surface} move with the seasons. Never glue it.",
             items=[
                 f"Lay the {self.surface} face down on a blanket and set the frame upside down on it.",
@@ -439,11 +451,35 @@ class _Manual:
                 steps.append(self.bearer_step())
             steps.append(self.runner_step())
         steps.append(self._apron_angles(angles, aprons, inset))
-        if has_drawers:
-            steps += self.drawer_steps()
         extra = [] if dowelled else ["Re-tighten the cap nuts after two weeks and then every few months (SF-14)."]
-        steps.append(self.finish(glides, extra=extra, rules=["SF-14"] if extra else []))
+        finish = self.finish(glides, extra=extra, rules=["SF-14"] if extra else [])
+        if has_drawers:
+            # the drawers go in once the piece stands on its legs: upside down they would slide out again
+            boxes = self.drawer_steps()
+            movers = {m.id: m.parts for m in asm.movers}
+            drawer_ids = {pid for d in asm.analysis["drawers"] for pid in movers[d["mover"]]}
+            steps.append(self._turn_over(finish, [pid for pid in self.every if pid not in drawer_ids]))
+            steps += boxes
+        steps.append(finish)
         return steps
+
+    def _turn_over(self, finish: Step, shown: list[str]) -> Step:
+        """The glides and the turn as a step of their own, taken out of the final check `finish`."""
+        turn = Step(
+            id="turn-over",
+            title="Glides, turn over",
+            summary=finish.summary,
+            items=finish.items[:2],
+            tools=finish.tools,
+            hardware=finish.hardware,
+            show=shown,
+            joints=finish.joints,
+            explode=0.0,
+        )
+        finish.title, finish.summary = "Final check", f"A last look before the {self.noun} is used."
+        finish.items, finish.tools, finish.hardware, finish.joints = finish.items[2:], [], [], []
+        finish.pose = "upright"
+        return turn
 
     def _bearers_run(self) -> str:
         """Which way the drawer bearers run: y for drawers on the long sides, x for drawers at the ends."""
@@ -544,6 +580,7 @@ class _Manual:
             Step(
                 id="frame",
                 title="Join legs and aprons into the frame",
+                pose="upside_down",
                 summary="Build the frame upside down on a blanket.",
                 items=[
                     f"Stand the four legs upside down and place the aprons between them: {names}.",
@@ -981,6 +1018,7 @@ class _Manual:
             Step(
                 id="drawer-boxes",
                 title="Build the drawer box" + ("es" if many else ""),
+                pose="upright",
                 summary="Each drawer is its front, two sides, a back and a thin bottom, glued and dowelled.",
                 items=[
                     f"Parts per drawer: {boxes}.",
@@ -1203,6 +1241,7 @@ class _Manual:
             Step(
                 id="frame",
                 title="Glue the ring of legs and aprons",
+                pose="upside_down",
                 summary="All joints close at once with a strap around the legs; the drawing keeps the ring true.",
                 items=[
                     ("Dry-fit first on the drawing: legs upside down on their squares, aprons between them, dowels "
@@ -1274,6 +1313,7 @@ class _Manual:
             Step(
                 id="plates",
                 title=f"Screw the mounting plates to the {self.surface}",
+                pose="upside_down",
                 summary="The plates carry the legs, so their position sets the leg position.",
                 items=[
                     f"Lay the {self.surface} face down on a blanket.",
@@ -1784,6 +1824,7 @@ class _Manual:
             Step(
                 id="carcass",
                 title="Glue the frame together",
+                pose="on_side",
                 summary="Work on the floor: one side flat, the rest stands up on it.",
                 items=[
                     *([(f"Start with the middle: glue the divider{'s' if len(dividers) > 1 else ''} between "
@@ -1808,6 +1849,7 @@ class _Manual:
             Step(
                 id="anchor",
                 title="Stand it up and anchor it to the wall",
+                pose="upright",
                 summary="Fit the anchors before anything goes on the shelves or the fronts go on (SF-15).",
                 items=[
                     f"Tap a felt glide under each end of both sides{' and of every foot' if feet else ''}, then stand "
@@ -1982,6 +2024,7 @@ class _Manual:
             Step(
                 id="box",
                 title="Glue the box together",
+                pose="on_side",
                 summary="Work on a flat floor: the bottom goes in with the walls, then the second end panel.",
                 items=[
                     f"Lay {ends[0].label} flat, inside face up. Put glue in its holes and tap in the dowels.",
@@ -2004,6 +2047,7 @@ class _Manual:
                 Step(
                     id="lid",
                     title="Fit the strips under the lid",
+                    pose="upright",
                     summary="The strips hold the lid in place on the box. No hinge, no catch: it lifts off (SF-16).",
                     items=[
                         (
@@ -2041,6 +2085,7 @@ class _Manual:
                 Step(
                     id="lid",
                     title="Hang the lid",
+                    pose="upright",
                     summary="A piano hinge along the back, and a lid support each side that holds the lid wherever you let go (SF-16).",
                     items=[
                         (f"Cut the {mm(lid_info['hinge_length_mm'])} piano hinge to {mm(lid_info['hinge_cut_mm'])} with a "
@@ -2296,7 +2341,15 @@ def manual(asm: Assembly, ctx: Context, buy: Purchase, results: list[CheckResult
              "ST-17": lambda: wall_manual.steps(m)}.get(asm.structure)
     if build is None:
         raise ValueError(f"No manual for {asm.structure} yet")
-    return _with_prefs(_with_custom(_with_tray(build(), m), m), asm, ctx)
+    return _with_poses(_with_prefs(_with_custom(_with_tray(build(), m), m), asm, ctx))
+
+
+def _with_poses(steps: list[Step]) -> list[Step]:
+    """Every step says how the piece lies: as the step does itself, else as in the step before it."""
+    pose = "upright"
+    for s in steps:
+        pose = s.pose = s.pose or pose
+    return steps
 
 
 # ---- shapes, openings and own parts: steps added to any manual ---------------------------------------------

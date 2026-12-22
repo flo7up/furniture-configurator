@@ -27,16 +27,20 @@ import { DimEditor, type DimField } from "./ui/DimEditor";
 import { Gallery } from "./ui/Gallery";
 import { StepPanel, StepRail, type BuildFacts } from "./ui/Steps";
 import { TeamNotes } from "./ui/TeamNotes";
-import { figureSpecs, FiguresMenu, loadFigureChoice, type FigureChoice } from "./ui/FiguresMenu";
+import { ScaleMenu } from "./ui/ScaleMenu";
+import { loadScale, sceneFor, scalePlan, storeScale, wishes, type ScaleChoice } from "./scale";
+import { FilmBar } from "./ui/FilmBar";
+import { FilmPlayer } from "./film/player";
 import { GuidePanel, manualLabel } from "./ui/GuidePanel";
 import {
-  IconChair, IconChart, IconCheck, IconClose, IconCube, IconDrawer, IconExplode, IconFolder, IconPause, IconPlay, IconReset,
+  IconChart, IconCheck, IconClose, IconCube, IconDrawer, IconExplode, IconFolder, IconPause, IconPlay, IconReset,
   IconEye, IconHoles, IconMore, IconPlan, IconRedo, IconRuler, IconSave, IconShare, IconUndo, IconWarn,
 } from "./ui/icons";
 import { quality } from "./quality";
 import { loadViewMode, storeViewMode, VIEW_MODES, type ViewMode } from "./viewmode";
 import { MaterialsPanel } from "./ui/MaterialsPanel";
 import { PartPanel, type PartChange } from "./ui/PartPanel";
+import { wallMode } from "./three/room";
 import { cleanRoom, loadRoom, RoomMenu, roomLook, storeRoom } from "./ui/RoomMenu";
 
 type Tab = "design" | "checks" | "materials" | "guide";
@@ -73,6 +77,11 @@ function keepThickness(chosen: Record<string, number> | undefined, o: OptionInfo
 
 const within = (o: OptionInfo, k: string, v: number | null | undefined) =>
   v !== null && v !== undefined && !!o.limits[k] && v >= o.limits[k][0] && v <= o.limits[k][1];
+
+/** The foot of the 3D view the build film's card covers (pixels). */
+const FILM_FOOT = 168;
+/** `?debug` in the address lets test scripts move the build film. */
+const DEBUG = new URLSearchParams(location.search).has("debug");
 
 export default function App() {
   const init = useMemo(initialState, []);
@@ -117,7 +126,12 @@ export default function App() {
   const explodedForHoles = useRef(false);
   // the see-through seat or table beside the piece, in Plan
   const [pair, setPair] = useState(true);
-  const [figures, setFigures] = useState<FigureChoice>(() => loadFigureChoice());
+  // people and everyday things beside, on and at the piece
+  const [scale, setScaleState] = useState<ScaleChoice>(() => loadScale());
+  const setScale = useCallback((c: ScaleChoice) => {
+    setScaleState(c);
+    storeScale(c);
+  }, []);
   const [room, setRoomState] = useState<RoomSettings>(() => loadRoom());
   const [roomFit, setRoomFit] = useState<RoomFit | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -1099,6 +1113,36 @@ export default function App() {
     },
     [opened, model],
   );
+
+  // ---- the build film ------------------------------------------------------------------------------
+  const [film, setFilm] = useState<FilmPlayer | null>(null);
+  const closeFilm = useCallback(() => {
+    setFilm(null);
+    reframe("persp");
+  }, [reframe]);
+  // it shows one design: a change ends it
+  useEffect(() => setFilm(null), [good]);
+  /** Show the piece being built, from the start or from one of the guide's steps. */
+  const watchBuild = useCallback(
+    async (from = 0) => {
+      if (!good) return;
+      const { buildFilm } = await import("./film/plan");
+      const next = new FilmPlayer(buildFilm(good, wallMode(good.family ?? "") !== "none"));
+      if (from > 0) next.seek(next.film.chapters[from]?.t0 ?? 0);
+      if (DEBUG) Object.assign(window, { __fcFilm: next });
+      setSelected(null);
+      setHovered(null);
+      setExploded(false);
+      setOpened(false);
+      setOpenOne(new Set());
+      setPlaying(false);
+      setPicking(false);
+      if (window.matchMedia(PHONE).matches) setDetailsOpen(false);
+      setFilm(next);
+      reframe("persp");
+    },
+    [good, reframe],
+  );
   const viewerPins: Pin[] = useMemo(
     () =>
       notesOpen && guideStep === null
@@ -1112,7 +1156,7 @@ export default function App() {
   // A part clicked in the 3D view opens its own pane (not while a build step or a print is shown).
   const partOpen = !!selected && guideStep === null;
   // re-frame (keeping the direction) when the side panel narrows or widens the stage
-  const frameKey = `${guideStep ?? "-"}|${view.explode}|${detailsOpen || partOpen ? "side" : "full"}`;
+  const frameKey = `${guideStep ?? "-"}|${view.explode}|${scale.people.join(",")}|${detailsOpen || partOpen ? "side" : "full"}`;
 
   // The room: what the 3D view draws, and whether the piece fits it (asked of the server, which keeps the rules).
   const roomFamily = model?.family ?? option?.family ?? "table";
@@ -1120,6 +1164,15 @@ export default function App() {
   const look = useMemo(
     () => roomLook(room, catalog?.room, roomFamily, roomProduct),
     [room, catalog, roomFamily, roomProduct],
+  );
+  // People and everyday things for scale, each in its place; a storage bench's seat is not free while its lid is open
+  const seatTaken = roomFamily === "seat" && (model?.movers ?? []).some((m) => m.id.startsWith("lid") && (opened || openOne.has(m.id)));
+  const scaled = useMemo(
+    () => (model && catalog && scale.people.length + scale.things.length > 0
+      ? scalePlan(model, wishes(scale, catalog.size_marks, values?.size_mark), scale.things,
+        { family: roomFamily, product: roomProduct, room: look, seatTaken })
+      : null),
+    [model, catalog, scale, values?.size_mark, roomFamily, roomProduct, look, seatTaken],
   );
   const pieceBox = useMemo(() => {
     if (!model) return null;
@@ -1186,6 +1239,7 @@ export default function App() {
           work: good?.effort ? `${good.effort.work_h} h` : null,
           saved: !!savedId && !dirty,
           onGuide: () => openDetails("guide"),
+          onWatch: () => void watchBuild(),
           onManual: makeManual,
           manual: manualLabel(manual, "PDF manual"),
           making: !!manual,
@@ -1207,7 +1261,6 @@ export default function App() {
   const openWhat = movers.some(isLid)
     ? movers.every(isLid) ? "lid" : "lid and drawers"
     : movers.some((m) => m.kind === "hinge") ? "doors, flaps and drawers" : "drawers";
-  const figureSpecsFor = mode !== "plan" ? [] : figureSpecs(figures, catalog.size_marks, values.size_mark);
   const pairTitle = option.family === "seat" ? "Matching table height" : "Matching seat height";
   const tabs: [Tab, string][] = [
     ["design", "Adjust"],
@@ -1216,7 +1269,7 @@ export default function App() {
     ["guide", "Build"],
   ];
 
-  // What is drawn over the piece. Plan's own choices (the matching seat, figures for scale) show only in Plan.
+  // What is drawn over the piece. The matching seat shows only in Plan.
   // A phone keeps these behind its "more" button, with the camera.
   const modeIcon = { view: IconEye, sizes: IconRuler, plan: IconPlan, holes: IconHoles };
   const pickMode = (m: ViewMode) => {
@@ -1253,15 +1306,18 @@ export default function App() {
           );
         })}
       </div>
-      {mode === "plan" && pairable && (
-        <button className={"toggle" + (pair ? " on" : "")} onClick={() => setPair(!pair)} title={pairTitle} aria-pressed={pair}>
-          <IconChair width={16} height={16} />
-        </button>
-      )}
-      {mode === "plan" && (
-        <FiguresMenu value={figures} onChange={setFigures} sizeMarks={catalog.size_marks} designMark={values.size_mark} />
-      )}
     </>
+  );
+  const scaleMenu = (
+    <ScaleMenu
+      value={scale}
+      onChange={setScale}
+      sizeMarks={catalog.size_marks}
+      designMark={values.size_mark}
+      plan={scaled}
+      scene={sceneFor(roomFamily, roomProduct, model?.seat_height_mm, movers.some((m) => m.kind === "hinge" && !isLid(m)) && (model?.dimensions.height_mm ?? 0) > 1500)}
+      pair={mode === "plan" && pairable ? { on: pair, label: pairTitle, set: setPair } : undefined}
+    />
   );
   const cameraTools = (
     <>
@@ -1395,7 +1451,7 @@ export default function App() {
             flash("Back to the design before that reply. Undo brings it back.");
           }}
         />
-        <div className={"stage" + (showGallery ? " gallery-open" : "") + (slow && !showGallery ? " updating" : "")} ref={stageRef}>
+        <div className={"stage" + (showGallery ? " gallery-open" : "") + (film ? " filming" : "") + (slow && !showGallery ? " updating" : "")} ref={stageRef}>
           {showGallery ? (
             <Gallery
               products={catalog.products}
@@ -1428,21 +1484,35 @@ export default function App() {
               stale={blocked && !current}
               camera={cam}
               frameKey={frameKey}
-              insetTop={inset}
-              insetBottom={Math.max(insetBottom, alertFoot)}
+              insetTop={film ? 0 : inset}
+              insetBottom={film ? FILM_FOOT : Math.max(insetBottom, alertFoot)}
               pins={viewerPins}
-              figures={figureSpecsFor}
+              scale={scaled}
+              onPerson={(k) => setScale({ ...scale, standing: scale.standing.includes(k) ? scale.standing.filter((x) => x !== k) : [...scale.standing, k] })}
+              scaleLabels={mode === "plan" ? "all" : dims ? "people" : null}
               room={look}
               editableDims={Object.keys(dimFields).join(",")}
               onDimEdit={openDimEdit}
               holes={holes}
               holeFocus={holeFocus}
               onToggleOpen={guideStep === null ? toggleOpen : undefined}
+              film={film}
             />
           ) : (
             <div className="stage-empty">{blocked ? "" : `Building your ${product?.noun ?? "design"}…`}</div>
           )}
 
+          {film && !showGallery && (
+            <FilmBar
+              player={film}
+              onRead={(i) => {
+                closeFilm();
+                setStep(i);
+                openDetails("guide");
+              }}
+              onClose={closeFilm}
+            />
+          )}
           <div className="stage-tools">
             <div className="seg" role="radiogroup" aria-label="View">
               <button
@@ -1504,6 +1574,7 @@ export default function App() {
               </button>
             )}
             {!phone && sizeTools}
+            {scaleMenu}
             {catalog.room && (
               <RoomMenu
                 value={room}
@@ -1729,7 +1800,10 @@ export default function App() {
                         <span className="chip-short">{warnings} to watch</span>
                       </>
                     ) : (
-                      "Checks passed"
+                      <>
+                        <span className="chip-long">Checks passed</span>
+                        <span className="chip-short">Passed</span>
+                      </>
                     )}
                   </span>
                 </button>
@@ -1737,6 +1811,11 @@ export default function App() {
               {good && (
                 <button className="summary-build" onClick={() => openDetails("guide")}>
                   How to build it
+                </button>
+              )}
+              {good && (
+                <button className="summary-watch" onClick={() => void watchBuild()} title="Watch it being built, step by step" aria-label="Watch it being built">
+                  <IconPlay width={14} height={14} /> <span className="btn-label">Watch</span>
                 </button>
               )}
               {busy && (
@@ -1828,6 +1907,7 @@ export default function App() {
               (good ? (
                 <GuidePanel
                   catalog={catalog} good={good} step={step} setStep={setStep} onManual={makeManual} manual={manual}
+                  onWatch={() => void watchBuild()}
                   onReview={chat.status?.available
                     ? review : undefined}
                   reviewBusy={chat.busy}

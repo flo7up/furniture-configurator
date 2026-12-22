@@ -38,6 +38,12 @@ make (handles, finishes, leg layouts, drawer inserts and so on), it shows the op
 picture of your own piece rendered in 3D; a tap puts one into the design and a second tap takes it back. The
 room view shows the piece in a room of your size, at eye level and in daylight, and says whether it fits.
 
+To see how big a piece really is, put people and everyday things with it: a woman, a man or a child in the age
+you pick walks over and sits down on the bench or at the table, and shoes, plates and cutlery, books, a laptop, a
+mug or a plant take the places where they would really go. And before you buy a single board you can watch the
+piece being built: a short 3D film made from its own build steps, with the cuts, the drilling, every joint and
+the moment it is turned over.
+
 If you would rather be led than write, a row of steps takes you through the piece: kind and style, size,
 layout, wood and colour, details, build. Each step asks one or two questions and answers come as picture
 cards of your own piece with what each costs more or less; the cards come from the catalog, so this needs no
@@ -229,8 +235,12 @@ src/furniture_configurator/   models, catalog loader, CLI
 evals/                        criteria.yaml (what a good generation is), cases.yaml (regression briefs)
 data/                         quality.sqlite3, generations and ratings (not in git)
 web/                          React + three.js designer (Vite)
+  src/film/             the build film: plan.ts turns the build steps into moves, player.ts is its clock
+  src/three/people/     people and everyday things for scale: figures, how they move, where they go
 scripts/import_sheet.py       regenerate catalog YAML from the research Sheet export (.xlsx)
 scripts/render_gallery.js     draw the start gallery's pictures (web/public/gallery) with the app's own 3D view
+scripts/build_people.py       make the people and shoes (*.glb) from MakeHuman's public-domain data
+scripts/web_fixtures.py       write the designs the web tests run on
 docs/PLAN.md                  architecture, milestones, open decisions
 docs/RESEARCH.md              sources and the research Sheet
 docs/images/, docs/media/     screenshots and the walkthrough video for this README
@@ -265,3 +275,7 @@ see [SECURITY.md](SECURITY.md).
 ## License
 
 [MIT](LICENSE)
+
+The people and shoes in the 3D view (`web/src/three/people/*.glb`) are made with
+[MakeHuman](https://static.makehumancommunity.org/) data, which is released into the public domain (CC0);
+`scripts/build_people.py` says which files and how. No MakeHuman program code is used.

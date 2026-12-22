@@ -1,6 +1,7 @@
 import type { CatalogInfo, GoodResult } from "../types";
+import { CutList, inWords } from "./CutList";
 import { DrillPlan, type RowFocus } from "./DrillPlan";
-import { IconArrow, IconPrint } from "./icons";
+import { IconArrow, IconPlay, IconPrint } from "./icons";
 
 /** The PDF manual button's words while its pictures are drawn. */
 export function manualLabel(m: { done: number; total: number } | null, idle = "PDF manual") {
@@ -22,7 +23,7 @@ export function RuleChips({ rules, catalog }: { rules: string[]; catalog: Catalo
 }
 
 export function GuidePanel({
-  catalog, good, step, setStep, onManual, manual, onReview, reviewBusy, drillFocus,
+  catalog, good, step, setStep, onManual, manual, onWatch, onReview, reviewBusy, drillFocus,
 }: {
   catalog: CatalogInfo;
   good: GoodResult;
@@ -32,6 +33,8 @@ export function GuidePanel({
   onManual: () => void;
   /** Pictures drawn so far while the PDF is being made; null when idle. */
   manual: { done: number; total: number } | null;
+  /** Play the whole build in the 3D view. */
+  onWatch: () => void;
   /** Ask the design team for a review before building (given where the chat is set up). */
   onReview?: () => void;
   reviewBusy?: boolean;
@@ -44,9 +47,14 @@ export function GuidePanel({
       <section>
         <div className="section-head">
           <h3>Build guide</h3>
-          <button className="btn small" onClick={onManual} disabled={!!manual} title="A PDF with a drawing of every step">
-            <IconPrint width={15} height={15} /> {manualLabel(manual)}
-          </button>
+          <div className="section-tools">
+            <button className="btn small" onClick={onWatch} title="The piece being built in the 3D view, step by step">
+              <IconPlay width={15} height={15} /> Watch
+            </button>
+            <button className="btn small" onClick={onManual} disabled={!!manual} title="A PDF with a drawing of every step">
+              <IconPrint width={15} height={15} /> {manualLabel(manual)}
+            </button>
+          </div>
         </div>
         <p className="fine">
           {steps.length} steps, written for this exact design. The 3D view follows the step you open.
@@ -91,8 +99,9 @@ export function GuidePanel({
               {open && (
                 <div className="step-body">
                   <p className="step-sum">{s.summary}</p>
+                  <CutList step={s} />
                   <ul>
-                    {s.items.map((it, k) => (
+                    {inWords(s).map((it, k) => (
                       <li key={k}>{it}</li>
                     ))}
                   </ul>

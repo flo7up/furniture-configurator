@@ -230,7 +230,8 @@ function handle(j: JointData, d3: THREE.Vector3): ReactNode {
   );
 }
 
-function body(j: JointData, parts: Map<string, PartData>, params: Record<string, unknown>): ReactNode {
+/** What a joint's fittings look like, round the joint's position. */
+export function body(j: JointData, parts: Map<string, PartData>, params: Record<string, unknown>): ReactNode {
   const d3 = toThree(j.direction).normalize();
   if (j.kind === "knob") return handle(j, d3);
   const P = j.position;
@@ -586,14 +587,16 @@ function body(j: JointData, parts: Map<string, PartData>, params: Record<string,
 }
 
 /** Something a fitting puts into a part (a saw kerf, a hanger bolt): drawn at `at` (API mm) and moving with the part. */
-interface Attached {
+export interface Attached {
+  kind: "kerf" | "bolt";
   part: string;
   at: [number, number, number];
   node: ReactNode;
 }
 
 /** The kerfs in the two aprons and the hanger bolt in the leg, for a corner bracket (CN-07). */
-function cornerAttached(j: JointData, parts: Map<string, PartData>, params: Record<string, unknown>): Attached[] {
+export function cornerAttached(j: JointData, parts: Map<string, PartData>, params: Record<string, unknown>): Attached[] {
+  if (j.connection !== "CN-07" || j.params.custom) return [];
   const ends = (j.params.ends as number[][] | undefined) ?? [];
   const corner = nums(j.params.leg_corner);
   if (ends.length !== 2) return [];
@@ -611,7 +614,7 @@ function cornerAttached(j: JointData, parts: Map<string, PartData>, params: Reco
     const c: [number, number, number] =
       along === 0 ? [e[0], e[1] + inward * (0.3 - kd) / 2, apron.center[2]] : [e[0] + inward * (0.3 - kd) / 2, e[1], apron.center[2]];
     const size: [number, number, number] = along === 0 ? [kw, depth, apron.size[2] - 0.6] : [depth, kw, apron.size[2] - 0.6];
-    out.push({ part: apron.id, at: c, node: <mesh material={holeShade}><boxGeometry args={boxArgs(size)} /></mesh> });
+    out.push({ kind: "kerf", part: apron.id, at: c, node: <mesh material={holeShade}><boxGeometry args={boxArgs(size)} /></mesh> });
   });
   const leg = parts.get(j.parts[0]);
   if (leg && corner.length === 2) {
@@ -620,6 +623,7 @@ function cornerAttached(j: JointData, parts: Map<string, PartData>, params: Reco
     const dir = off(j.direction[0], j.direction[1], 0).normalize().negate(); // out of the leg's corner
     const r = (metric(j.hardware.find((h) => h.component.startsWith("hanger-bolt"))?.component, 8) / 2) * M;
     out.push({
+      kind: "bolt",
       part: leg.id,
       at: [corner[0], corner[1], z],
       node: <Rod a={dir.clone().multiplyScalar(-(len - outMm) * M)} b={dir.clone().multiplyScalar(outMm * M)} r={r} mat={steel} />,
@@ -686,10 +690,7 @@ export function JointGlyph({
     } else ref.current.quaternion.identity();
   });
   const links = (joint.params.links as LinkData[] | undefined) ?? [];
-  const attached = useMemo(
-    () => (joint.connection === "CN-07" && !joint.params.custom ? cornerAttached(joint, parts, params) : []),
-    [joint, parts, params],
-  );
+  const attached = useMemo(() => cornerAttached(joint, parts, params), [joint, parts, params]);
   return (
     <>
       <group ref={ref} position={base} userData={{ joint: joint.id }}>
@@ -706,7 +707,7 @@ export function JointGlyph({
 }
 
 /** A stay or lid support (generators/fronts.py link): mm, API frame, the moving end where it is when shut. */
-interface LinkData {
+export interface LinkData {
   part: string;
   kind: "fold" | "strut";
   moving: [number, number, number];
@@ -738,7 +739,7 @@ function span(mesh: THREE.Mesh | null, a: THREE.Vector3, b: THREE.Vector3, r: nu
  * as it swings. A folding stay keeps its two arms' length and bends at the knee until it is straight;
  * a spring stay slides its rod out of the body. Small plates mark where each end is screwed on.
  */
-function Linkage({ link, base, live }: { link: LinkData; base: THREE.Vector3; live: MutableRefObject<LiveState> }) {
+export function Linkage({ link, base, live }: { link: LinkData; base: THREE.Vector3; live: MutableRefObject<LiveState> }) {
   const arm1 = useRef<THREE.Mesh>(null);
   const arm2 = useRef<THREE.Mesh>(null);
   const knee = useRef<THREE.Mesh>(null);

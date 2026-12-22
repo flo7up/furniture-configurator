@@ -450,12 +450,6 @@ a.btn {
   gap: 6px;
   z-index: 5;
 }
-.fig-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-  margin-bottom: 2px;
-}
 .fig-row {
   display: flex;
   align-items: center;
@@ -472,19 +466,110 @@ a.btn {
   border-radius: 7px;
   background: #fff;
 }
-.fig-note {
-  margin-left: auto;
-  color: var(--muted);
+/* people and things for scale: who, what, and whether they sit */
+.scale-menu {
+  width: 286px;
+  gap: 10px;
+  padding: 13px 14px 14px;
+  max-height: calc(100vh - 140px);
+  overflow: auto;
+}
+.scale-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 13.5px;
+}
+.scale-head b {
+  font-weight: 600;
+}
+.scale-scene {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  text-align: left;
+}
+.scale-scene:hover {
+  border-color: var(--accent);
+}
+.scale-scene b {
+  font-weight: 600;
+}
+.scale-scene small {
+  color: var(--ink-2);
   font-size: 12.5px;
 }
-.fig-reset {
-  align-self: flex-start;
+.scale-people,
+.scale-things {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.scale-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 58px;
+  padding: 7px 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink-2);
   font-size: 12.5px;
+  line-height: 1.25;
+}
+.scale-chip:hover {
+  border-color: var(--line-2);
+  background: var(--panel);
+}
+.scale-chip.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
   color: var(--accent);
-  background: none;
-  border: none;
-  padding: 2px 0;
-  cursor: pointer;
+}
+.scale-chip.none {
+  border-style: dashed;
+  background: #fff;
+  color: var(--muted);
+}
+.scale-chip small,
+.scale-sit small,
+.scale-note {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.scale-sit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.scale-sit .seg {
+  box-shadow: none;
+}
+.scale-note {
+  margin: 0;
+  font-size: 12.5px;
+}
+@media (max-width: 760px) {
+  /* a sheet over the chat, like the room's, so the view above stays in sight */
+  .scale-menu {
+    position: fixed;
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    max-height: 48vh;
+    z-index: 30;
+    box-shadow: 0 -4px 28px rgba(20, 24, 22, 0.16);
+  }
 }
 /* a part's details (Plan mode): placed beside the part, never over it, after a short rest of the mouse */
 .tip {
@@ -4347,6 +4432,60 @@ input[type="range"]::-moz-range-thumb {
   margin-bottom: 3px;
 }
 
+/* ---- the buying step: what is cut from each board, and the rest of the basket -------------------------- */
+.cut-list {
+  width: 100%;
+  margin: 0 0 10px;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.cut-list caption {
+  padding: 4px 0 5px;
+  text-align: left;
+  font-weight: 600;
+  color: var(--ink);
+}
+.cut-list small {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.cut-list th,
+.cut-list td {
+  padding: 5px 8px 5px 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+}
+.cut-list th {
+  width: 40%;
+  font-weight: 600;
+}
+.cut-list td:last-child {
+  padding-right: 0;
+}
+.cut-list td:first-of-type {
+  width: 1%;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.cut-list th ~ td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+.disclose.buy-list {
+  margin: 0 0 12px;
+}
+.buy-list .cut-list {
+  margin: 6px 0 0;
+}
+.step-body .cut-list ~ ul {
+  margin-top: 12px;
+}
+
 /* ---- drill plan in a build step: sizes and depths, then a small dimensioned sketch ------------------- */
 .disclose.drill {
   margin-top: 10px;
@@ -5857,4 +5996,174 @@ input[type="range"]::-moz-range-thumb {
 }
 .more-items .seg button {
   padding: 0 9px;
+}
+
+/* ---- the build film: the stage shows only the piece going together, and one card under it ---- */
+.stage.filming .stage-tools,
+.stage.filming .stage-cams,
+.stage.filming .stage-summary,
+.stage.filming .stage-step,
+.stage.filming .stage-hint,
+.stage.filming .presence {
+  display: none;
+}
+.film-bar {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 32px));
+  padding: 13px 16px 8px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  animation: film-in 0.25s ease-out;
+}
+@keyframes film-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+.film-now {
+  min-height: 62px;
+}
+.film-now b {
+  font-weight: 650;
+}
+.film-count {
+  float: right;
+  margin-left: 12px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.film-now p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.film-now .film-parts {
+  color: var(--muted);
+  font-size: 12px;
+  -webkit-line-clamp: 1;
+}
+.film-line {
+  display: flex;
+  gap: 3px;
+  margin: 6px 0 2px;
+}
+.film-line button {
+  flex: 1 1 0;
+  min-width: 6px;
+  padding: 7px 0;
+  border: none;
+  background: none;
+}
+.film-line button > span {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--line-2);
+  transition: height 0.12s, margin 0.12s;
+}
+.film-line button:hover > span,
+.film-line button:focus-visible > span {
+  height: 8px;
+  margin: -2px 0;
+}
+.film-line button > span > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+.film-keys {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.film-keys button {
+  height: 34px;
+  min-width: 34px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  color: var(--ink-2);
+}
+.film-keys button:hover {
+  background: #f1efea;
+}
+.film-keys .film-play {
+  margin-left: -8px;
+  color: var(--ink);
+}
+.film-keys .film-text {
+  padding: 0 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.film-keys .film-text:last-child {
+  margin-right: -8px;
+}
+.film-time {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  min-width: 74px;
+}
+.film-gap {
+  flex: 1;
+}
+.summary-watch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  padding: 2px 10px 2px 7px;
+  background: none;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.summary-watch:hover {
+  background: #f1efea;
+}
+.section-tools {
+  display: flex;
+  gap: 6px;
+}
+@media (max-width: 760px) {
+  /* the film has the whole screen on a phone */
+  .main:has(.stage.filming) .stage {
+    flex: 1;
+    height: auto;
+  }
+  .main:has(.stage.filming) .chat {
+    display: none;
+  }
+  .summary-watch {
+    padding: 4px 7px;
+  }
+  .film-bar {
+    bottom: 10px;
+    width: calc(100% - 20px);
+    padding: 11px 13px 6px;
+  }
+  .film-keys button {
+    height: 40px;
+    min-width: 40px;
+  }
 }
