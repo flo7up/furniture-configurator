@@ -3,15 +3,18 @@ import { fetchCatalog, fetchDesign, fetchFixes, fetchPart, fetchPartPreview, fet
 import { useAssistant, type AgentInfo, type ChatEvent } from "./assistant";
 import { applyPatch, patchIsIn, type Choice, type ChoiceSet } from "./choices";
 import { cutListText, money, shoppingCsv } from "./exporters";
+import { nudge, partGrips, roundRange, sizeGrips, type Grip } from "./grips";
 import { useSpecHistory } from "./history";
 import { drawManualPictures, fetchManualPdf } from "./manual";
 import { backInDesigner, keepAddress, navOf, record } from "./nav";
+import { usePull } from "./pull";
 import { fetchStep, loadGuide, saveGuide, stepFor, type Guide, type StepData } from "./steps";
 import {
   clearDraft, compactSpec, decodeHash, deleteDesign, designFile, download, encodeHash, listDesigns, loadDraft, newId,
   putDesign, readDesignFile, shareUrl, slug, storeDraft, type SavedDesign,
 } from "./storage";
 import { PRESETS, type CameraPreset } from "./three/camera";
+import type { PullHandlers } from "./three/Grips";
 import type { ViewState } from "./three/Model";
 import { Viewer, type CameraCommand, type Pin, type ViewerHandle } from "./three/Viewer";
 import { holeMarks } from "./three/Holes";
@@ -121,7 +124,6 @@ export default function App() {
     setModeState(m);
     storeViewMode(m);
   }, []);
-  const dims = mode === "sizes" || mode === "plan";
   // Holes pulls the piece apart (the holes between parts show then); leaving Holes puts it back together
   const explodedForHoles = useRef(false);
   // the see-through seat or table beside the piece, in Plan
@@ -146,10 +148,24 @@ export default function App() {
   const viewer = useRef<ViewerHandle>(null);
   const alertRef = useRef<HTMLDivElement>(null);
   const [inset, setInset] = useState(0);
+  // A handle pulled in the 3D view builds the piece along the way; the design itself changes when it is let go.
+  const putIn = useRef<(patch: Partial<DesignSpec>) => void>(() => undefined);
+  const say = useRef<(msg: string) => void>(() => undefined);
+  const { pull, start: startPull, move: movePull, end: endPull } = usePull({
+    spec, result, model,
+    show: (r, m) => {
+      setResult(r);
+      setModel(m);
+    },
+    onDone: (patch) => putIn.current(patch),
+    onSprung: (g, v) => say.current(`It can't be built like that, so the ${g.title.toLowerCase()} went back to ${g.text(v)}.`),
+  });
+  const pulling = pull !== null;
   // Frame the model below a message that covers the top of the stage.
   // (On a phone the message sits at the foot of the stage: there the model is framed above it.)
   const [alertFoot, setAlertFoot] = useState(0);
   useLayoutEffect(() => {
+    if (pulling) return; // messages wait while a handle is pulled, and the view must not shift under the hand
     const el = alertRef.current;
     const low = !!el && window.matchMedia(PHONE).matches;
     setInset(el && !low ? Math.max(0, el.offsetTop + el.offsetHeight - 80) : 0);
@@ -192,6 +208,10 @@ export default function App() {
   const [retryingDesign, setRetryingDesign] = useState(false);
   useEffect(() => {
     if (!catalog) return;
+    if (pulling) {
+      setBusy(false);
+      return; // what is on screen belongs to the hand; the design is asked for again when it lets go
+    }
     const ctrl = new AbortController();
     const t = setTimeout(() => {
       setBusy(true);
@@ -216,7 +236,7 @@ export default function App() {
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [spec, catalog, designTry]);
+  }, [spec, catalog, designTry, pulling]);
   // The design shown is not the one asked for yet: after a moment, the stage says it is being updated.
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -231,7 +251,7 @@ export default function App() {
   const stuck = !!result && !result.ok;
   useEffect(() => {
     setFixes([]);
-    if (!stuck) return;
+    if (!stuck || pulling) return;
     const ctrl = new AbortController();
     const t = setTimeout(() => {
       fetchFixes(spec, ctrl.signal).then((r) => setFixes(r.fixes), () => undefined);
@@ -240,7 +260,7 @@ export default function App() {
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [spec, stuck]);
+  }, [spec, stuck, pulling]);
 
   // Autosave the draft and keep the address bar a shareable link.
   useEffect(() => {
@@ -255,6 +275,7 @@ export default function App() {
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
+  say.current = flash;
 
   const option = catalog?.options.find((o) => o.id === spec.option) ?? catalog?.options[0];
   const product = catalog?.products.find((p) => p.id === option?.product);
@@ -326,13 +347,12 @@ export default function App() {
     const lim = option.limits;
     const has = (c: string) => (option.controls as string[]).includes(c);
     const title = (k: string) => option.labels[k] ?? k;
-    const number = (k: "length_mm" | "width_mm" | "height_mm", value: number): DimField => ({
+    const number = (k: "length_mm" | "width_mm" | "height_mm" | "mount_height_mm", value: number): DimField => ({
       kind: "number", title: title(k), value, min: lim[k][0], max: lim[k][1], step: 10,
       apply: (v) => update({ [k]: v }),
     });
     if (values.top_shape === "round") {
-      const range = option.round_limits?.length === 2 ? option.round_limits
-        : lim.length_mm && lim.width_mm ? [lim.width_mm[0], Math.min(lim.length_mm[1], lim.width_mm[1])] : null;
+      const range = roundRange(option);
       if (range) {
         out.len = {
           kind: "number", title: "Diameter", value: values.length_mm, min: range[0], max: range[1], step: 10,
@@ -343,6 +363,7 @@ export default function App() {
       if (has("length_mm") && lim.length_mm) out.len = number("length_mm", values.length_mm);
       if (has("width_mm") && lim.width_mm) out.wid = number("width_mm", values.width_mm);
     }
+    if (lim.mount_height_mm && values.mount_height_mm !== null) out.mount = number("mount_height_mm", values.mount_height_mm);
     if (has("height_mm") && lim.height_mm && values.height_mm !== null) out.hgt = number("height_mm", values.height_mm);
     else if (has("size_mark")) {
       const marks = catalog.size_marks.filter((m) => option.size_marks.includes(m.size_mark));
@@ -576,6 +597,7 @@ export default function App() {
     },
     [cut, update],
   );
+  putIn.current = tap;
 
   // ---- the guided path: step by step, with cards from the catalog --------------------------------
   const [guide, setGuide] = useState<Guide>(loadGuide);
@@ -1174,6 +1196,49 @@ export default function App() {
       : null),
     [model, catalog, scale, values?.size_mark, roomFamily, roomProduct, look, seatTaken],
   );
+  // While a handle is pulled the people stay as they are; they find their new places when it is let go.
+  const lastScaled = useRef(scaled);
+  if (!pulling) lastScaled.current = scaled;
+
+  // ---- handles in the 3D view ------------------------------------------------------------------------
+  // The guided Size step shows the sizes on the piece by itself (View would show it bare), until the person
+  // says otherwise. In a room the piece is a picture: there the sizes come only when asked for.
+  const sizing = showStep && stepNow === "size";
+  const [bare, setBare] = useState(false);
+  useEffect(() => setBare(false), [sizing]);
+  const shownMode: ViewMode = mode === "view" && sizing && !bare && !room.on ? "sizes" : mode;
+  const dims = shownMode === "sizes" || shownMode === "plan";
+  const canPull = started && !picking && guideStep === null && !film && !exploded && !playing && !chat.busy && mode !== "holes";
+  const grips: Grip[] = useMemo(() => {
+    const built = hasModel(result) ? result : null;
+    if (!canPull || !built?.spec || !option || !catalog || built.spec.option !== option.id) return [];
+    const own = selected ? partGrips(built, option, built.spec, spec, selected) : [];
+    // a drawer that stands open is not where its handles would be
+    if (own.length) return opened || openOne.size ? own.filter((g) => !/place|width|height/.test(g.key)) : own;
+    return sizeGrips(built, option, built.spec, catalog.size_marks);
+  }, [canPull, result, option, catalog, spec, selected, opened, openOne]);
+  // arrow keys on a handle: the next press goes on from the last one, whether its piece is there yet or not
+  const nudged = useRef<{ key: string; value: number } | null>(null);
+  useEffect(() => {
+    nudged.current = null;
+  }, [result]);
+  const onPull: PullHandlers = useMemo(
+    () => ({
+      start: startPull,
+      move: movePull,
+      end: endPull,
+      step: (g, by) => {
+        const v = nudge(g, nudged.current?.key === g.key ? nudged.current.value : g.value, by);
+        nudged.current = { key: g.key, value: v };
+        update(g.patch(v));
+      },
+      tap: (g, at) => {
+        if (!g.key.startsWith("part:")) openDimEdit(g.key, at);
+      },
+    }),
+    [startPull, movePull, endPull, update, openDimEdit],
+  );
+
   const pieceBox = useMemo(() => {
     if (!model) return null;
     let top = 0;
@@ -1273,6 +1338,7 @@ export default function App() {
   // A phone keeps these behind its "more" button, with the camera.
   const modeIcon = { view: IconEye, sizes: IconRuler, plan: IconPlan, holes: IconHoles };
   const pickMode = (m: ViewMode) => {
+    setBare(m === "view");
     if (m === mode) return;
     if (m === "holes" && !exploded) {
       setExploded(true);
@@ -1295,8 +1361,8 @@ export default function App() {
             <button
               key={m.id}
               role="radio"
-              aria-checked={mode === m.id}
-              className={mode === m.id ? "active" : ""}
+              aria-checked={shownMode === m.id}
+              className={shownMode === m.id ? "active" : ""}
               data-mode={m.id}
               title={m.title}
               onClick={() => pickMode(m.id)}
@@ -1451,7 +1517,7 @@ export default function App() {
             flash("Back to the design before that reply. Undo brings it back.");
           }}
         />
-        <div className={"stage" + (showGallery ? " gallery-open" : "") + (film ? " filming" : "") + (slow && !showGallery ? " updating" : "")} ref={stageRef}>
+        <div className={"stage" + (showGallery ? " gallery-open" : "") + (film ? " filming" : "") + (pulling ? " pulling" : "") + (slow && !showGallery ? " updating" : "")} ref={stageRef}>
           {showGallery ? (
             <Gallery
               products={catalog.products}
@@ -1487,7 +1553,7 @@ export default function App() {
               insetTop={film ? 0 : inset}
               insetBottom={film ? FILM_FOOT : Math.max(insetBottom, alertFoot)}
               pins={viewerPins}
-              scale={scaled}
+              scale={lastScaled.current}
               onPerson={(k) => setScale({ ...scale, standing: scale.standing.includes(k) ? scale.standing.filter((x) => x !== k) : [...scale.standing, k] })}
               scaleLabels={mode === "plan" ? "all" : dims ? "people" : null}
               room={look}
@@ -1497,6 +1563,10 @@ export default function App() {
               holeFocus={holeFocus}
               onToggleOpen={guideStep === null ? toggleOpen : undefined}
               film={film}
+              grips={grips}
+              gripsSoft={!dims && !selected}
+              pull={pull}
+              onPull={onPull}
             />
           ) : (
             <div className="stage-empty">{blocked ? "" : `Building your ${product?.noun ?? "design"}…`}</div>
@@ -1634,11 +1704,11 @@ export default function App() {
             )}
           </div>
 
-          {dimEdit && dimFields[dimEdit.key] && dims && !showGallery && guideStep === null && (
+          {dimEdit && dimFields[dimEdit.key] && !pulling && !showGallery && guideStep === null && (
             <DimEditor key={dimEdit.key} field={dimFields[dimEdit.key]} x={dimEdit.x} y={dimEdit.y} onClose={closeDimEdit} />
           )}
 
-          {designError && !busy && !showGallery && (
+          {designError && !busy && !pulling && !showGallery && (
             <div className="stage-alert" role="alert" ref={alertRef}>
               <IconWarn />
               <div>
@@ -1652,7 +1722,7 @@ export default function App() {
               </div>
             </div>
           )}
-          {!designError && blocked && failing.length > 0 && (
+          {!designError && !pulling && blocked && failing.length > 0 && (
             <div className="stage-alert fail" ref={alertRef}>
               <IconWarn />
               <div>
@@ -1696,7 +1766,7 @@ export default function App() {
               </div>
             </div>
           )}
-          {!designError && blocked && failing.length === 0 && (
+          {!designError && !pulling && blocked && failing.length === 0 && (
             <div className="stage-alert" ref={alertRef}>
               <IconWarn />
               <div>
@@ -1828,7 +1898,7 @@ export default function App() {
               )}
             </div>
           )}
-          <div className="stage-hint">Drag to turn · Scroll to fly in · Click or right-click a part</div>
+          <div className="stage-hint">Drag to turn · Pull a round handle to resize · Click or right-click a part</div>
         </div>
 
         {partOpen && selected && (

@@ -264,12 +264,13 @@ def _cards(s: dict[str, Any], cat: Catalog, option: DesignOption, t: DesignTempl
 
 
 def open_steps(option_id: str, cat: Catalog) -> list[str]:
-    """The steps of the path a style has something for, in order. The first and the last are always there."""
+    """The steps of the path a style has something for, in order. The last, building it, is always there. A product
+    with one style has no first step: there is no style to choose, so its path starts with the size."""
     option, t = _template(cat, option_id)
     steps = cat.steps.get("steps", [])
     return [
         st["id"] for i, st in enumerate(steps)
-        if i in (0, len(steps) - 1) or any(_offers(s, cat, option, t) for s in st.get("sets", []))
+        if i == len(steps) - 1 or any(_offers(s, cat, option, t) for s in st.get("sets", []))
     ]
 
 

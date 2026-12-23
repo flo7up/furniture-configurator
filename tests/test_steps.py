@@ -45,7 +45,9 @@ def test_the_path_is_data_and_every_style_starts_and_ends_alike(cat: Catalog) ->
     assert order[0] == "piece" and order[-1] == "build"
     for oid in styles(cat):
         has = open_steps(oid, cat)
-        assert has[0] == order[0] and has[-1] == order[-1]
+        alone = sum(cat.options[x].product == cat.options[oid].product for x in styles(cat)) == 1
+        assert has[0] == ("size" if alone else order[0]), "no style to choose: the path starts with the size"
+        assert has[-1] == order[-1]
         assert has == [s for s in order if s in has], "in the catalog's order"
         assert "size" in has and "wood" in has
 
@@ -57,6 +59,12 @@ def test_a_style_only_gets_the_steps_it_has_something_for(cat: Catalog) -> None:
     rail = outline(DesignSpec(option="BN-C"), cat)
     assert [s["id"] for s in rail] == [s["id"] for s in cat.steps["steps"]]
     assert {s["id"] for s in rail if not s["open"]} >= {"layout", "details"}
+
+
+def test_no_step_is_empty_when_a_piece_starts(cat: Catalog) -> None:
+    for oid in styles(cat):
+        for sid in open_steps(oid, cat)[:-1]:
+            assert step(DesignSpec(option=oid), cat, sid)["sets"], f"{oid} {sid}: nothing to choose"
 
 
 def test_a_step_the_style_lacks_falls_back_to_the_first(cat: Catalog) -> None:

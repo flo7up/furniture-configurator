@@ -24,6 +24,7 @@ from .fronts import (
     Drawer,
     drawer,
     drawer_layout,
+    drawer_room,
     drawer_widths,
     runner,
     runner_length,
@@ -564,6 +565,8 @@ def _layout(ctx: Context, fr: Frame, has: dict[str, Bank], p: Plan, fd: FrameDra
             "drawer_width_mm": [lo, hi],
             "front_width_mm": round(mine[0].info["front_w"]) if mine else None,
             "drawer_align": b.align or "center",
+            "room_mm": max(0, round(drawer_room(ctx, 2 * fr.along(side), b.count, 2 * bt, mine[0].info["front_w"],
+                                                p.bounds[side]))) if mine else 0,  # beside the row
             "depth_mm": round(p.reach[side]),  # the room the drawers take; the box is a runner's length
             "depth_range_mm": [least, max(least, math.floor(most))],
         }

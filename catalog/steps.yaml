@@ -36,7 +36,7 @@ steps:
 
 - id: size
   title: Size
-  hint: Or tap a size in the 3D view and type your own.
+  hint: Or pull a round handle on the piece in the 3D view. Tap one to type the size.
   sets:
   - kind: marks
     question: Who is it for?

@@ -53,6 +53,7 @@ from .guard import (
 )
 from .part_edits import PartError, inspect, preview
 from .preferences import offered
+from .probe import MAX_PROBES, probe
 from .quality_api import quality_router
 from .room import RoomSettings, resolve, room_fit
 from .spec import INSIDE, DesignSpec, label, round_limits
@@ -258,6 +259,13 @@ class RoomFitRequest(BaseModel):
     top_mm: float = Field(ge=0, le=100_000)
 
 
+class ProbeRequest(BaseModel):
+    """A design and a few changes to try on it, each on its own."""
+
+    spec: DesignSpec
+    patches: list[dict[str, Any]] = Field(max_length=MAX_PROBES)
+
+
 class PartRequest(BaseModel):
     spec: DesignSpec
     part: str = Field(max_length=64)
@@ -351,9 +359,11 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
         return catalog_json(catalog())
 
     @app.post("/api/design")
-    def post_design(spec: DesignSpec) -> dict:
+    def post_design(spec: DesignSpec, tiers: bool = True) -> dict:
+        """The design, built and checked. `tiers=false` leaves out the other cost levels, each of which is a build
+        of its own: the web designer asks so while a handle in the 3D view is pulled."""
         cat = catalog()
-        return to_json(build(spec, cat), cat)
+        return to_json(build(spec, cat, tiers=tiers), cat)
 
     @app.post("/api/design/model")
     def post_design_model(spec: DesignSpec) -> dict:
@@ -366,6 +376,12 @@ def create_app(assistant: Any = None, store: Store | None = None) -> FastAPI:
     def post_design_fixes(spec: DesignSpec) -> dict:
         """Single changes that make a failing design pass every check (fixes.suggest), for one-tap fixes."""
         return {"fixes": suggest(spec, catalog())}
+
+    @app.post("/api/design/probe")
+    def post_design_probe(req: ProbeRequest) -> dict:
+        """How the design comes out with each change (probe.probe): how far a handle in the 3D view can be pulled
+        before a check fails or the piece cannot be built."""
+        return {"probes": probe(req.spec, req.patches, catalog())}
 
     @app.post("/api/design/steps")
     def post_design_steps(spec: DesignSpec, step: str | None = None) -> dict:

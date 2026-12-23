@@ -38,6 +38,10 @@ make (handles, finishes, leg layouts, drawer inserts and so on), it shows the op
 picture of your own piece rendered in 3D; a tap puts one into the design and a second tap takes it back. The
 room view shows the piece in a room of your size, at eye level and in daylight, and says whether it fits.
 
+You can also take hold of the piece itself: pull a round handle in the 3D view to make it longer, deeper or
+higher, or tap a shelf, a drawer or a leg and move that. The piece is built again under your hand, with its price
+and its checks beside it, and a green line shows how far you can go before a check fails.
+
 To see how big a piece really is, put people and everyday things with it: a woman, a man or a child in the age
 you pick walks over and sits down on the bench or at the table, and shoes, plates and cutlery, books, a laptop, a
 mug or a plant take the places where they would really go. And before you buy a single board you can watch the
@@ -225,6 +229,7 @@ src/furniture_configurator/   models, catalog loader, CLI
   preferences.py        build preferences and picked fittings: switch joints to the option's alternatives,
                         report what stays
   part_edits.py         click a part in 3D: its edits, the group a change reaches, suggestions, checked previews (/api/part)
+  probe.py              how a design comes out along a handle's way in the 3D view (/api/design/probe)
   fixes.py              one-tap ways out of a failed check: single changes that are built and pass (/api/design/fixes)
   steps.py              the guided path: per step, cards built from the catalog for the design as it stands,
                         no chat turn needed (/api/design/steps)
@@ -235,10 +240,12 @@ src/furniture_configurator/   models, catalog loader, CLI
 evals/                        criteria.yaml (what a good generation is), cases.yaml (regression briefs)
 data/                         quality.sqlite3, generations and ratings (not in git)
 web/                          React + three.js designer (Vite)
+  src/grips.ts          the handles in the 3D view: where they sit, how far they go, what they change
   src/film/             the build film: plan.ts turns the build steps into moves, player.ts is its clock
   src/three/people/     people and everyday things for scale: figures, how they move, where they go
 scripts/import_sheet.py       regenerate catalog YAML from the research Sheet export (.xlsx)
 scripts/render_gallery.js     draw the start gallery's pictures (web/public/gallery) with the app's own 3D view
+scripts/check_*.js            walk through the designer in a real browser (first visit, going back, pulling handles)
 scripts/build_people.py       make the people and shoes (*.glb) from MakeHuman's public-domain data
 scripts/web_fixtures.py       write the designs the web tests run on
 docs/PLAN.md                  architecture, milestones, open decisions
