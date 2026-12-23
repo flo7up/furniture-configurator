@@ -616,6 +616,16 @@ def drawer_widths(ctx: Context, span: float, n: int, min_middle: float,
     return (narrowest, widest) if widest >= narrowest else (0, 0)
 
 
+def drawer_room(
+    ctx: Context, span: float, n: int, min_middle: float, width: float, bounds: tuple[float, float] | None = None,
+) -> float:
+    """How far a row of `n` drawers with fronts `width` mm wide can go from one end of its front to the other: the
+    length `drawer_layout` leaves beside the row."""
+    dp = ctx.template.params["drawers"]
+    front = bounds[1] - bounds[0] if bounds else span - 2 * dp["min_end_mm"]
+    return front - n * (width + 2 * dp["reveal_mm"]) - (n - 1) * max(dp["min_middle_mm"], min_middle)
+
+
 def drawer_layout(
     ctx: Context, span: float, n: int, min_middle: float, width: float | None = None, align: str = "center",
     keep_free: float = 0, bounds: tuple[float, float] | None = None, where: str = "between the legs",

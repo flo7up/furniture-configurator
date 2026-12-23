@@ -93,6 +93,8 @@ export interface DrawerSideLayout {
   drawer_width_mm: [number, number];
   front_width_mm: number | null;
   drawer_align: DrawerAlign;
+  /** How far the row of drawers can go from one end of its side to the other. */
+  room_mm?: number;
   depth_mm: number | null;
   depth_range_mm: [number, number];
 }
@@ -125,6 +127,8 @@ export interface Layout {
   min_gap_mm?: number;
   /** The most compartments a play tray can have on this top. */
   tray_compartments_max?: number;
+  /** The lowest and the highest rim a play tray can have on this top. */
+  rim_height_mm?: [number, number];
   /** A bed's mattress on the slats (mm, API frame): drawn in 3D, not built. */
   mattress?: { center: number[]; size: number[] };
   /** A carcass in columns: how many, the clear width of one, and fronts and contents per column. */

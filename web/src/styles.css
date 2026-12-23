@@ -6167,3 +6167,229 @@ input[type="range"]::-moz-range-thumb {
     min-width: 40px;
   }
 }
+
+/* ---- handles pulled in the 3D view ---- */
+.grips {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+.grip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: none;
+  background: none;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none; /* a finger on a handle pulls it and never scrolls the page */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  outline: none;
+  will-change: transform;
+  transition: opacity 0.2s;
+}
+.grip-dot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2.5px solid var(--accent);
+  box-shadow: 0 1px 4px rgba(20, 24, 22, 0.28);
+  color: var(--accent);
+  transition: width 0.12s, height 0.12s, background 0.12s;
+}
+/* the two arrows, along the way the handle goes on the screen */
+.grip-dot svg {
+  position: absolute;
+  transform: rotate(var(--turn, 0deg)) scale(1.05);
+  filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff);
+}
+.grip-dot svg path {
+  transform-box: view-box;
+}
+.grip:hover .grip-dot,
+.grip:focus-visible .grip-dot,
+.grip.active .grip-dot {
+  width: 20px;
+  height: 20px;
+  background: var(--accent);
+  border-color: #fff;
+}
+.grip:hover .grip-dot svg,
+.grip:focus-visible .grip-dot svg,
+.grip.active .grip-dot svg {
+  transform: rotate(var(--turn, 0deg)) scale(1.35);
+}
+.grip:focus-visible .grip-dot {
+  box-shadow: 0 0 0 4px rgba(47, 93, 78, 0.35);
+}
+.grip.active {
+  cursor: grabbing;
+}
+.grip-name {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - 4px);
+  transform: translateX(-50%);
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: rgba(28, 33, 30, 0.88);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+.grip:hover .grip-name,
+.grip:focus-visible .grip-name {
+  opacity: 1;
+}
+.grips.pulling .grip-name {
+  opacity: 0;
+}
+/* View shows the piece alone: its handles come up while the mouse is over it */
+.grips.soft .grip:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .viewer:hover .grips.soft .grip {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+.grip-snap {
+  padding: 1px 6px;
+  border-radius: 6px;
+  margin-top: 21px;
+  background: rgba(255, 255, 255, 0.86);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.grip-snap.beside {
+  margin: 0;
+  /* the label's middle is put on the stop: this moves its left edge there, clear of the line */
+  left: 0;
+  translate: calc(50% + 16px) 0;
+}
+.grip-snap.on {
+  background: var(--accent);
+  color: #fff;
+}
+.pull-bubble {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  min-width: 150px;
+  max-width: min(300px, calc(100% - 16px));
+  padding: 8px 12px 9px;
+  border-radius: 12px;
+  background: rgba(28, 33, 30, 0.94);
+  color: #fff;
+  box-shadow: 0 4px 18px rgba(20, 24, 22, 0.25);
+  pointer-events: none;
+  will-change: transform;
+}
+.pull-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1px 14px;
+  white-space: nowrap;
+}
+.pull-main b {
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pull-title {
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.72);
+}
+.pull-facts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: #bfe0d1;
+}
+.pull-facts svg {
+  flex: none;
+}
+.pull-bubble.bad .pull-facts {
+  color: #ffbfae;
+}
+.pull-bubble.slim {
+  width: 148px;
+  min-width: 0;
+  padding: 7px 10px 8px;
+}
+.slim .pull-main,
+.slim .pull-facts {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+.slim .pull-price {
+  margin-left: 0;
+  padding-left: 0;
+}
+.pull-wait {
+  color: rgba(255, 255, 255, 0.6);
+}
+.pull-price {
+  margin-left: auto;
+  padding-left: 10px;
+  color: #fff;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pull-price small {
+  color: rgba(255, 255, 255, 0.7);
+}
+@media (pointer: coarse) {
+  .grip {
+    width: 48px;
+    height: 48px;
+  }
+  .grip-dot {
+    width: 20px;
+    height: 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .grip,
+  .grip-dot,
+  .grip-name {
+    transition: none;
+  }
+}
+/* the tools make way while a handle is pulled: it may go where they are */
+.stage-tools,
+.stage-cams {
+  transition: opacity 0.15s;
+}
+.stage.pulling .stage-tools,
+.stage.pulling .stage-cams,
+.stage.pulling .stage-hint {
+  opacity: 0;
+  pointer-events: none;
+}

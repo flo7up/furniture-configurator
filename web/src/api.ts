@@ -1,4 +1,4 @@
-import type { CatalogInfo, DesignResult, DesignSpec, PartInfo, PartPreview, RoomFit, RoomSettings } from "./types";
+import type { CatalogInfo, DesignResult, DesignSpec, PartInfo, PartPreview, RoomFit, RoomSettings, Verdict } from "./types";
 
 export async function fetchCatalog(): Promise<CatalogInfo> {
   const r = await fetch("/api/catalog");
@@ -105,8 +105,9 @@ function scrub<T>(v: T): T {
   return v;
 }
 
-export async function fetchDesign(spec: DesignSpec, signal?: AbortSignal): Promise<DesignResult> {
-  return scrub(await post<DesignResult>("/api/design", spec, "Design", signal));
+/** The design as built. Without its cost levels (`tiers`) it comes back faster, for a handle that is being pulled. */
+export async function fetchDesign(spec: DesignSpec, signal?: AbortSignal, tiers = true): Promise<DesignResult> {
+  return scrub(await post<DesignResult>(`/api/design${tiers ? "" : "?tiers=false"}`, spec, "Design", signal));
 }
 
 /** One change that makes a failing design pass every check, with what the piece then costs. */
@@ -120,6 +121,13 @@ export interface Fix {
 /** Single changes that fix a design that fails a check or cannot be built. */
 export function fetchFixes(spec: DesignSpec, signal?: AbortSignal): Promise<{ fixes: Fix[] }> {
   return post("/api/design/fixes", spec, "Fixes", signal);
+}
+
+/** How the design comes out with each of a few changes: for the handles in the 3D view, which show how far they go. */
+export function fetchProbes(
+  spec: DesignSpec, patches: Partial<DesignSpec>[], signal?: AbortSignal,
+): Promise<{ probes: { verdict: Verdict; total: number | null }[] }> {
+  return post("/api/design/probe", { spec, patches }, "Probe", signal);
 }
 
 /** Only what the 3D view draws: for the pictures on the chat's choice cards. */

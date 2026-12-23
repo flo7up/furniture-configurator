@@ -20,9 +20,13 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { FilmPlayer } from "../film/player";
+import { gripPoint, type Grip } from "../grips";
+import type { Pull } from "../pull";
 import type { CatalogInfo, ModelResult, Vec3 } from "../types";
+import { PullBubble } from "../ui/PullBubble";
 import { easeInOutCubic, fitDistance, PRESET_DIRS, type CameraPreset } from "./camera";
 import { dimMid, Dimensions, dimSpecs } from "./Dimensions";
+import { GripButtons, GripScene, type PullHandlers, type Ruler } from "./Grips";
 import { DrillHoles, holeSize, type HoleMark } from "./Holes";
 import { extents, M, Model, toThree, type LiveState, type PartMenuAt, type ViewState } from "./Model";
 import { planBox, type PersonKind, type ScalePlan } from "./people/scale";
@@ -94,8 +98,16 @@ interface Props {
   onToggleOpen?: (mover: string, open: boolean) => void;
   /** The piece being built, played in place of the piece; nothing else is drawn beside it meanwhile. */
   film?: FilmPlayer | null;
+  /** The handles to pull: the piece's sizes, or what the tapped part can do. */
+  grips?: Grip[];
+  /** Show the handles only while the mouse is over the 3D view (the View mode: the piece alone). */
+  gripsSoft?: boolean;
+  /** The handle being pulled, and how the piece comes out there. */
+  pull?: Pull | null;
+  onPull?: PullHandlers;
 }
 
+const NO_GRIPS: Grip[] = [];
 const NO_SUB = () => () => undefined;
 const NO_PINS: Pin[] = [];
 const NO_HOLES: HoleMark[] = [];
@@ -191,20 +203,29 @@ export interface SceneLabel {
   beside?: boolean;
 }
 
+/** How far a size label keeps from the middle of a handle, sideways (from its edge) and up or down (pixels). */
+const HANDLE_CLEAR = 18;
+const LABEL_CLEAR = 29;
+/** Stops of a handle closer together than this on the screen are not all named (pixels). */
+const STOP_CLEAR = 18;
+
 /**
  * Projects labels onto the overlay every frame. Plain DOM nodes positioned from here, rather than
  * one React root per label, so labels survive the canvas suspending and remounting its children.
  */
 function LabelProjector({
-  labels, nodes, live,
+  labels, nodes, live, handles,
 }: {
   labels: SceneLabel[];
   nodes: MutableRefObject<Map<string, HTMLDivElement>>;
   live: MutableRefObject<LiveState>;
+  /** Where the handles are on the screen: a size label moves up or down to keep clear of them. */
+  handles: MutableRefObject<Map<string, { x: number; y: number }>>;
 }) {
   const v = useMemo(() => new THREE.Vector3(), []);
   useFrame(({ camera, size }) => {
     camera.updateMatrixWorld(); // the camera may have moved earlier in this frame
+    const stops: { x: number; y: number; w: number }[] = [];
     for (const l of labels) {
       if (l.beside) continue;
       const el = nodes.current.get(l.key);
@@ -221,9 +242,21 @@ function LabelProjector({
       v.project(camera);
       const behind = v.z > 1 || v.z < -1;
       const x = ((v.x + 1) / 2) * size.width;
-      const y = ((1 - v.y) / 2) * size.height;
+      let y = ((1 - v.y) / 2) * size.height;
+      if (handles.current.size && l.cls.startsWith("dim")) {
+        const half = el.offsetWidth / 2 + HANDLE_CLEAR;
+        for (const h of handles.current.values()) {
+          if (Math.abs(x - h.x) < half && Math.abs(y - h.y) < LABEL_CLEAR) y = h.y + (y < h.y ? -LABEL_CLEAR : LABEL_CLEAR);
+        }
+      }
       el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
-      el.style.visibility = behind ? "hidden" : "visible";
+      let covered = false;
+      if (l.cls.startsWith("grip-snap")) {
+        const w = el.offsetWidth;
+        covered = stops.some((s) => Math.abs(s.x - x) < (s.w + w) / 2 && Math.abs(s.y - y) < STOP_CLEAR);
+        if (!covered) stops.push({ x, y, w });
+      }
+      el.style.visibility = behind || covered ? "hidden" : "visible";
     }
   });
   return null;
@@ -366,7 +399,7 @@ export interface EyeView {
 }
 
 function CameraDirector({
-  bounds, command, frameKey, instant, insetTop, insetBottom, eye, fly, slow = false,
+  bounds, command, frameKey, instant, insetTop, insetBottom, eye, fly, slow = false, hold = false,
 }: {
   bounds: THREE.Box3;
   command: CameraCommand;
@@ -379,6 +412,8 @@ function CameraDirector({
   fly: MutableRefObject<((point: THREE.Vector3) => void) | null>;
   /** Take longer over each move: the camera of a film. */
   slow?: boolean;
+  /** A handle is being pulled: the view stays where it is, whatever the piece does, until it is let go. */
+  hold?: boolean;
 }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const controls = useThree((s) => s.controls) as unknown as OrbitControlsImpl | null;
@@ -461,10 +496,10 @@ function CameraDirector({
   const eyeKey = eye ? [eye.pos.x, eye.pos.y, eye.pos.z, eye.target.x, eye.target.y, eye.target.z].map((v) => v.toFixed(3)).join(",") : "";
   const lastEye = useRef(eyeKey);
   useEffect(() => {
-    if (lastEye.current === eyeKey) return;
+    if (hold || lastEye.current === eyeKey) return;
     lastEye.current = eyeKey;
     if (inRoom && placed.current) goRef.current(null, instant);
-  }, [eyeKey, inRoom, instant]);
+  }, [eyeKey, inRoom, instant, hold]);
 
   // The lens: a photo from inside the room is taken wider than the model views.
   const fovGoal = inRoom && eye ? eye.fov : BASE_FOV;
@@ -500,10 +535,10 @@ function CameraDirector({
   // Size changes (of the model or of the canvas, as when a side pane opens): only when the model
   // no longer fits, after the sliders settle.
   useEffect(() => {
-    if (!placed.current || flown.current) return;
+    if (!placed.current || flown.current || hold) return;
     const t = window.setTimeout(() => goRef.current(null, false, true), 380);
     return () => window.clearTimeout(t);
-  }, [bounds, insetTop, insetBottom, size.width, size.height]);
+  }, [bounds, insetTop, insetBottom, size.width, size.height, hold]);
 
   // Shift the picture by half the covered strips (a message on top, a sheet below), easing in and out.
   const shift = useRef({ now: 0, w: 0, h: 0 });
@@ -911,7 +946,8 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
   {
     result, product, connections, view, dims, pair, hovered, selected, onHover, onSelect, stale, camera, frameKey,
     insetTop = 0, insetBottom = 0, pins = NO_PINS, scale = null, scaleLabels = null, onPerson, room = null, editableDims = "", onDimEdit,
-    tips = false, holes = NO_HOLES, holeFocus = null, onToggleOpen, film = null,
+    tips = false, holes = NO_HOLES, holeFocus = null, onToggleOpen, film = null, grips = NO_GRIPS, gripsSoft = false,
+    pull = null, onPull,
   },
   ref,
 ) {
@@ -1034,6 +1070,14 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
     pointer.current = { x: e.clientX, y: e.clientY, touch: e.pointerType === "touch" };
   };
 
+  // the handles: buttons over the canvas, put in place from inside it
+  const gripNodes = useRef(new Map<string, HTMLElement>());
+  const bubble = useRef<HTMLDivElement>(null);
+  const ruler = useRef<Ruler | null>(null);
+  const gripSpots = useRef(new Map<string, { x: number; y: number }>());
+  const [pullTouch, setPullTouch] = useState(false);
+  const shownGrips = useMemo(() => (pull ? [pull.grip] : grips), [pull, grips]);
+
   const chapter = useSyncExternalStore(film?.subscribe ?? NO_SUB, () => film?.chapter ?? 0);
   const assembled = view.explode < 0.05 && !film;
   const showDims = dims && assembled;
@@ -1111,6 +1155,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
     const out: SceneLabel[] = [];
     const editable = onEdit.current ? editableDims.split(",") : [];
     for (const d of specs) {
+      if (pull?.grip.key === d.key) continue; // the label at the handle says it
       if (editable.includes(d.key)) {
         out.push({
           key: d.key, pos: dimMid(d), cls: "dim edit",
@@ -1121,6 +1166,15 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
           ),
         });
       } else out.push({ key: d.key, pos: dimMid(d), cls: d.accent ? "dim accent" : "dim", content: d.label });
+    }
+    // the stops of the handle, the one it is at first: where they stand close together, that one is shown
+    const at = pull?.value ?? 0;
+    for (const s of [...(pull?.grip.snaps ?? [])].sort((a, b) => Math.abs(a.value - at) - Math.abs(b.value - at))) {
+      out.push({
+        key: `snap-${s.value}`, pos: toThree(gripPoint(pull!.grip, s.value)),
+        cls: "grip-snap" + (pull!.grip.dir[2] !== 0 ? " beside" : "") + (s.value === pull!.value ? " on" : ""),
+        content: s.label,
+      });
     }
     if (showGhost && ghost) {
       const [x, , z] = ghost.origin;
@@ -1202,7 +1256,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
       });
     }
     return out;
-  }, [specs, showGhost, ghost, scaled, scaleLabels, anyOpen, view.labels, view.focus, tip, partsById, pins, editableDims, hotHole, holes, film]);
+  }, [specs, showGhost, ghost, scaled, scaleLabels, anyOpen, view.labels, view.focus, tip, partsById, pins, editableDims, hotHole, holes, film, pull]);
   const labelNodes = useRef(new Map<string, HTMLDivElement>());
   const wallZ = !showRoom && wallMode(product) !== "none" ? -(result.dimensions.width_mm * M) / 2 : null;
   const span = Math.max(extent.max.x - extent.min.x, extent.max.z - extent.min.z);
@@ -1255,7 +1309,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
         className="canvas"
       >
         {safe && (
-          <Redraw deps={[result, view, dims, pair, hovered, selected, labels, insetTop, insetBottom, camera, frameKey, stale, room, scaled, film, chapter]} />
+          <Redraw deps={[result, view, dims, pair, hovered, selected, labels, insetTop, insetBottom, camera, frameKey, stale, room, scaled, film, chapter, shownGrips, pull]} />
         )}
         <Snapshotter handle={snap} />
         <ThumbStudio connections={connections} />
@@ -1279,6 +1333,7 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
           command={camera}
           frameKey={film ? `film|${chapter}` : frameKey}
           slow={!!film}
+          hold={!!pull}
           instant={view.instant}
           insetTop={insetTop}
           insetBottom={insetBottom}
@@ -1330,7 +1385,11 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
           <Wall z={wallZ} width={Math.max(4, result.dimensions.length_mm * M * 5)} height={Math.max(2.6, footprint.max.y * 1.8)} />
         )}
         {frame && room && <Room look={room} frame={frame} />}
-        <LabelProjector labels={labels} nodes={labelNodes} live={live} />
+        {onPull && !film && (
+          <GripScene grips={shownGrips} pull={pull} result={result} nodes={gripNodes} bubble={bubble} ruler={ruler} spots={gripSpots}
+            live={live} touch={pullTouch} />
+        )}
+        <LabelProjector labels={labels} nodes={labelNodes} live={live} handles={gripSpots} />
         {tip && !film && partsById.has(tip) && <TipPlacer part={tip} labelKey={`tip-${tip}`} nodes={labelNodes} anchor={tipAnchor} />}
         {!frame && <Floor radius={Math.max(2.2, span * 1.6)} />}
         {!safe && (
@@ -1393,6 +1452,10 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer(
           </div>
         ))}
       </div>
+      {onPull && !film && (
+        <GripButtons grips={shownGrips} pull={pull} soft={gripsSoft} nodes={gripNodes} ruler={ruler} on={onPull} onTouch={setPullTouch} />
+      )}
+      {pull && <PullBubble ref={bubble} pull={pull} touch={pullTouch} />}
     </div>
   );
 });
